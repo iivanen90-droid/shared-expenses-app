@@ -1,16 +1,16 @@
-# Google authentication
+# Google and GitHub authentication
 
 Task [Trello #31](https://trello.com/c/4kkCz6jm).
 
 Authentication is optional. Profile opens the independent typed `/auth` route.
 Home, the group form, and local ObjectBox groups remain available without an account.
-The Google button starts the browser OAuth flow. Supabase creates an Auth user on the
+Each provider button starts the browser OAuth flow. Supabase creates an Auth user on the
 first successful sign-in and restores the existing account on later sign-ins.
 The sign-in page returns to Home after confirmed authentication. Profile owns normal sign-out.
 A storage error with an active SDK session keeps an Account action for cleanup in Profile.
 Neither page displays personal profile data or associates local groups with an account.
 
-Apple authentication is deferred by the project owner; a second provider is not part of this refactor. Email/password authentication,
+Apple authentication is deferred by the project owner. Email/password authentication,
 server group synchronization, database tables, and account-based group access are outside this change.
 
 ## Supabase project
@@ -26,12 +26,19 @@ callback URL from the provider page as an authorized redirect URI.
 Keep the consent screen in Testing and add the Google accounts used for testing.
 Configure only the identity scopes required by Supabase.
 
+For GitHub, create a GitHub OAuth App and copy the HTTPS callback shown for GitHub
+in Supabase Authentication > Sign In / Providers. Use that exact URL as the GitHub
+redirect URI and leave wildcard matching and Device Flow disabled. Enable GitHub
+in the Supabase dev project and enter its OAuth Client ID and Client Secret there.
+The client uses the same app callback and does not request repository access scopes.
+See the [GitHub provider setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-github).
+
 In Supabase Authentication → URL Configuration, allow:
 
 - Dev `sharedexpenses-dev://auth-callback`
 - Prod `sharedexpenses-prod://auth-callback` in the separate production project when used
 
-Google redirects to the HTTPS Supabase callback. Supabase exchanges the provider result
+The provider redirects to the HTTPS Supabase callback. Supabase exchanges the provider result
 and returns a PKCE code to the application callback. The app exchanges that code using
 its saved verifier. Callback processing accepts only the current flavor's scheme,
 the exact `auth-callback` host, an empty path, and a code or error query parameter.
@@ -46,8 +53,8 @@ OAuth callbacks to the core SDK adapter instead of treating them as application 
 These settings are necessary for browser sign-in to return to the application.
 
 The repository supports dev/prod build flavors; this does not provision two hosted
-Supabase projects. Only development setup and Android provider-backed login have been
-confirmed. Production Supabase provisioning and credentials are not verified or supplied.
+Supabase projects. The development setup and Android Google sign-in have been
+confirmed. Verify GitHub sign-in separately with the configured provider. Production Supabase provisioning and credentials are not verified or supplied.
 Keep production setup separate; never reuse live user data in development tests.
 
 ## Local configuration and launch
@@ -67,7 +74,7 @@ working directory, and the same arguments. Rebuild after changing dart-defines.
 The app can also start without Supabase configuration. It displays an unavailable notice
 on the authentication page and continues to support local groups.
 
-Keep the Google Client Secret, database password, secret/service-role keys, and Apple
+Keep the Google and GitHub Client Secrets, database password, secret/service-role keys, and Apple
 credentials in the provider dashboard or password manager. They do not belong in
 dart-defines, source code, PR descriptions, screenshots, or logs. Project URLs and
 publishable keys are client configuration, not server authorization boundaries.
@@ -75,7 +82,7 @@ publishable keys are client configuration, not server authorization boundaries.
 ## Ownership and screen lifecycle
 
 AuthCubit uses initial/loading/cancelling/error/authenticated states without a stream
-subscription or independent busy flag. It calls `AuthInteractor.signIn(source: AuthSource.google)`
+subscription or independent busy flag. It calls `AuthInteractor.signIn(source: ...)`
 and awaits one final result. Interactor delegates only `signIn` and `signOut`.
 The command Repository exposes exactly those two methods. Its implementation subscribes
 before opening the browser, combines launch and confirmation into one Future, and cancels
@@ -121,16 +128,17 @@ explicit account ownership and RLS policies when that feature is implemented.
 ## Manual verification
 
 Use the development build from this PR with its ignored public-client configuration
-and a Google account already listed as a test user. Never copy tokens, email addresses,
+and repeat the steps for both providers. Use a Google account already listed as a
+test user for Google, and a GitHub account for GitHub. Never copy tokens, email addresses,
 provider responses or private configuration into screenshots, logs or the PR report.
 
-1. Open Profile -> Account -> Continue with Google. Confirm that the browser opens.
-2. Complete Google consent. The callback must return to the app and navigate to Home;
+1. Open Profile -> Account and select a provider. Confirm that its browser page opens.
+2. Complete provider consent. The callback must return to the app and navigate to Home;
    the auth page does not remain open to display a persistent signed-in notice.
 3. Open Profile and verify Sign out is available. Fully stop and relaunch the app,
-   then open Profile again: Sign out must remain available without another Google login.
-4. Sign out from Profile. The auth route must open with Continue with Google. Fully
-   stop and relaunch the app; Profile -> Account must still offer Google sign-in.
+   then open Profile again: Sign out must remain available without signing in again.
+4. Sign out from Profile. The auth route must offer both sign-in buttons. Fully
+   stop and relaunch the app; Profile -> Account must still offer both providers.
 5. Start a new sign-in, return from the browser before completing consent, and choose
    Cancel sign-in. Verify the cancelled notice and that a new attempt can start.
 6. Start sign-in again and leave the auth page while it is pending. Reopen Account;
@@ -159,7 +167,7 @@ it reports the confirmed session separately through `onAuthStateChange`.
 A successful browser launch is therefore not a final sign-in result.
 `AuthService.launchSignIn(source: ...)` explicitly names that technical SDK action.
 Feature callers use `AuthRepository.signIn(source: ...)`, which waits for confirmation.
-Only Google is implemented; the source parameter does not enable Apple or other providers.
+The source parameter selects Google or GitHub. Apple sign-in is deferred.
 
 The Interactor has no attempt object, subscription, cancellation state, or disposal logic.
 There is no `_PendingSignIn` class. The Repository tracks one active operation, its browser

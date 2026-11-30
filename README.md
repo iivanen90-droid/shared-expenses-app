@@ -126,7 +126,7 @@ Android productFlavors and iOS shared schemes are configured; iOS builds require
 Install CocoaPods on macOS for the native ObjectBox plugin, which uses Flutter's
 [CocoaPods fallback](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers).
 Production signing and store publishing are not configured.
-Optional Google sign-in uses Supabase Auth. See [authentication setup](docs/authentication.md)
+Optional Google and GitHub sign-in use Supabase Auth. See [authentication setup](docs/authentication.md)
 for the ignored local configuration, provider settings, session behavior, and IntelliJ launch arguments.
 
 ## Analyzer and formatting

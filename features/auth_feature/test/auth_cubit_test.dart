@@ -25,8 +25,8 @@ void main() {
     expect(cubit.state.canSignIn, isFalse);
   });
   test('loading blocks duplicate attempts until the final result', () async {
-    final operation = cubit.signInWithGoogle();
-    await cubit.signInWithGoogle();
+    final operation = cubit.signIn(source: AuthSource.google);
+    await cubit.signIn(source: AuthSource.google);
     expect(interactor.launches, 1);
     expect(cubit.state.status, AuthStatus.loading);
     interactor.current = (session: AuthenticationStatus.signedIn, failure: null);
@@ -35,7 +35,7 @@ void main() {
     expect(cubit.state.status, AuthStatus.authenticated);
   });
   test('a failure has an explicit error state and allows retry', () async {
-    final operation = cubit.signInWithGoogle();
+    final operation = cubit.signIn(source: AuthSource.google);
     interactor.result.complete(const Left(AuthenticationFailure(AuthenticationFailureKind.connection)));
     await operation;
     expect(cubit.state.status, AuthStatus.error);
@@ -43,7 +43,7 @@ void main() {
     expect(cubit.state.canSignIn, isTrue);
   });
   test('cancellation is separate from logout and duplicate cancellation is ignored', () async {
-    final operation = cubit.signInWithGoogle();
+    final operation = cubit.signIn(source: AuthSource.google);
     await cubit.cancelSignIn();
     await cubit.cancelSignIn();
     await operation;
@@ -53,7 +53,7 @@ void main() {
     expect(cubit.state.canSignIn, isTrue);
   });
   test('storage failure preserves the real active session for Profile recovery', () async {
-    final operation = cubit.signInWithGoogle();
+    final operation = cubit.signIn(source: AuthSource.google);
     const failure = AuthenticationFailure(AuthenticationFailureKind.storage);
     interactor.current = (session: AuthenticationStatus.signedIn, failure: failure);
     interactor.result.complete(const Left(failure));
@@ -63,7 +63,7 @@ void main() {
     expect(cubit.state.canSignIn, isFalse);
   });
   test('closing cancels pending work and prevents late state emissions', () async {
-    final operation = cubit.signInWithGoogle();
+    final operation = cubit.signIn(source: AuthSource.google);
     await cubit.close();
     await operation;
     expect(cubit.isClosed, isTrue);

@@ -50,6 +50,7 @@ abstract class LocaleKeys {
   static const authTitle = 'authTitle';
   static const authDescription = 'authDescription';
   static const authGoogle = 'authGoogle';
+  static const authGitHub = 'authGitHub';
   static const authSignOut = 'authSignOut';
   static const authSignedIn = 'authSignedIn';
   static const authWaiting = 'authWaiting';

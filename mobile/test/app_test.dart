@@ -449,23 +449,33 @@ void main() {
     }, repository: repository);
   });
 
-  testWidgets('Google sign-in can be cancelled and started again', (tester) async {
+  testWidgets('Google can be cancelled and followed by GitHub sign-in', (tester) async {
     final auth = _AuthService();
     addTearDown(auth.updates.close);
     await _withApp(tester, translations, () async {
       await _openAccount(tester);
       await tester.tap(find.bySemanticsIdentifier('auth_google'));
       await tester.pump();
+      expect(auth.lastSource, AuthSource.google);
       expect(auth.launches, 1);
+      final github = find.bySemanticsIdentifier('auth_github');
+      expect(
+        tester.widget<OutlinedButton>(find.descendant(of: github, matching: find.byType(OutlinedButton))).onPressed,
+        isNull,
+      );
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       await tester.tap(find.text('Скасувати вхід'));
       await tester.pumpAndSettle();
       expect(auth.signOuts, 1);
       expect(find.text('Вхід скасовано.'), findsOneWidget);
-      await tester.tap(find.bySemanticsIdentifier('auth_google'));
+      await tester.tap(github);
       await tester.pump();
+      expect(auth.lastSource, AuthSource.github);
       expect(auth.launches, 2);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      auth.emitSession(AuthenticationStatus.signedIn);
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsIdentifier('home_title'), findsOneWidget);
     }, authService: auth);
   });
 
@@ -496,6 +506,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(auth.signOuts, 1);
         expect(find.text('Continue with Google'), findsOneWidget);
+        expect(find.text('Continue with GitHub'), findsOneWidget);
         expect(await tester.binding.handlePopRoute(), isFalse);
         await tester.pumpAndSettle();
         expect(repository.groups.single.name, 'Saved trip');
@@ -732,6 +743,7 @@ class _AuthService implements AuthService, AuthSessionSource {
   AuthenticationSnapshot get current => (session: _session, failure: _failure);
   final updates = StreamController<AuthenticationSnapshot>.broadcast();
   int launches = 0;
+  AuthSource? lastSource;
   int signOuts = 0;
 
   @override
@@ -749,6 +761,7 @@ class _AuthService implements AuthService, AuthSessionSource {
   @override
   Future<Either<AuthenticationFailure, Unit>> launchSignIn({required AuthSource source}) async {
     launches++;
+    lastSource = source;
     _failure = null;
     return const Right(unit);
   }
