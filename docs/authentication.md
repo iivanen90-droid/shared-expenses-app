@@ -120,15 +120,32 @@ explicit account ownership and RLS policies when that feature is implemented.
 
 ## Manual verification
 
-On an Android dev emulator, open Profile → Account → Continue with Google. Finish consent
-with an authorized test user. Verify the signed-in notice, restart the app, reopen Account,
-and verify Profile shows Sign out. Sign out from Profile, restart, and verify the Account entry opens the Google action.
-Also close the browser before consenting, cancel on the page, and retry. Check that
-Home and existing local groups work throughout.
+Use the development build from this PR with its ignored public-client configuration
+and a Google account already listed as a test user. Never copy tokens, email addresses,
+provider responses or private configuration into screenshots, logs or the PR report.
 
-iOS callback and Keychain changes require a macOS/Xcode build and device verification.
-Provider-backed sign-in requires the configured project and user interaction with Google.
-Automated tests use fake sessions and do not prove a live provider login.
+1. Open Profile -> Account -> Continue with Google. Confirm that the browser opens.
+2. Complete Google consent. The callback must return to the app and navigate to Home;
+   the auth page does not remain open to display a persistent signed-in notice.
+3. Open Profile and verify Sign out is available. Fully stop and relaunch the app,
+   then open Profile again: Sign out must remain available without another Google login.
+4. Sign out from Profile. The auth route must open with Continue with Google. Fully
+   stop and relaunch the app; Profile -> Account must still offer Google sign-in.
+5. Start a new sign-in, return from the browser before completing consent, and choose
+   Cancel sign-in. Verify the cancelled notice and that a new attempt can start.
+6. Start sign-in again and leave the auth page while it is pending. Reopen Account;
+   a fresh attempt must be available. A cancelled late callback must not sign the user in.
+7. Verify that Home and previously saved local groups remain usable after these steps.
+
+A live test confirms the normal browser/callback flow. Precisely delayed PKCE responses,
+early signed-in events and failed persistence are covered by deterministic SDK/Repository
+tests; do not report them as manually reproduced unless they were actually observed.
+Record the tested commit, device/OS, each scenario and its result. Keep unexecuted checks
+marked as pending. Automated fake sessions alone do not prove provider-backed login.
+
+iOS callback and Keychain changes still require a macOS/Xcode build and a device check.
+An iOS check and independent collaborator approval are separate remaining requirements;
+a successful Android run or Codex Review does not replace either one.
 
 Sources [Supabase Google setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google),
 [Flutter OAuth](https://supabase.com/docs/reference/dart/auth-signinwithoauth),
@@ -160,3 +177,29 @@ it contains no separate encrypted-storage engine or write queue.
 Regression tests cover early signed-in events followed by cancellation or actual Cubit
 closure, duplicate callers, failed cleanup, atomic session/storage-error delivery, encrypted
 key compatibility, delayed writes, session restoration, and offline cleanup.
+
+## Service responsibility audit (2026-11-30)
+
+The current command path is Page -> AuthCubit -> AuthInteractor -> AuthRepository ->
+AuthService. The Interactor delegates commands. The command Repository combines browser
+launch and SDK confirmation into a final Future and coordinates cancellation. Account
+reads use the separate AuthSessionSource/Repository/Interactor path. Historical review
+replies describing attempt ownership in Interactor refer to the older implementation.
+
+The remaining SupabaseAuthService fields have these transport/lifecycle responsibilities:
+
+| Mechanism | Reason it remains |
+|---|---|
+| SDK instance and configuration | Initialize and call the configured project without exposing SDK details to the page |
+| SDK and app-link subscriptions | Receive token/session updates and browser callbacks, and detach them during disposal |
+| Session notification queue | Wait for SDK-triggered secure writes before reporting their outcome |
+| Callback queue and acceptance flag | Drain an already-started PKCE exchange and reject later callbacks during cancellation |
+| Shared sign-out Future | Concurrent cleanup callers wait for the same SDK cleanup |
+| Initialization Future and disposed flag | Avoid repeated SDK initialization and repeated disposal |
+
+AuthSessionStore owns the observable account state. SecureStorageImpl owns ordered writes
+and sanitized persistence failures; SupabaseStorageAdapter only maps SDK storage methods.
+No UI states, navigation, per-screen attempt objects or generic storage write queues remain
+inside SupabaseAuthService. Removing callback draining would reintroduce the late-session
+regression covered by the SDK tests. Further extraction solely to shorten the file would
+add indirection without eliminating that required protocol.
