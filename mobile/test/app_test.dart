@@ -459,10 +459,9 @@ void main() {
       expect(auth.lastSource, AuthSource.google);
       expect(auth.launches, 1);
       final github = find.bySemanticsIdentifier('auth_github');
-      expect(
-        tester.widget<OutlinedButton>(find.descendant(of: github, matching: find.byType(OutlinedButton))).onPressed,
-        isNull,
-      );
+      final githubButtonFinder = find.descendant(of: github, matching: find.byType(OutlinedButton));
+      final githubButton = tester.widget<OutlinedButton>(githubButtonFinder);
+      expect(githubButton.onPressed, isNull);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       await tester.tap(find.text('Скасувати вхід'));
       await tester.pumpAndSettle();
