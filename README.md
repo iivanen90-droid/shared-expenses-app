@@ -128,7 +128,7 @@ Android productFlavors and iOS shared schemes are configured; iOS builds require
 Install CocoaPods on macOS for the native ObjectBox plugin, which uses Flutter's
 [CocoaPods fallback](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers).
 Production signing and store publishing are not configured.
-Optional Google sign-in uses Supabase Auth. See [authentication setup](docs/authentication.md)
+Optional Google and GitHub sign-in use Supabase Auth. See [authentication setup](docs/authentication.md)
 for the ignored local configuration, provider settings, session behavior, and IntelliJ launch arguments.
 
 ## Analyzer and formatting
@@ -269,6 +269,10 @@ which ignores emit after close. Feature registration and error-handler lifecycle
 in the [architecture](docs/architecture.md).
 
 ## Tab navigation
+
+Flutter splash shows a centered temporary group emblem and the localized working
+app name on the shared theme's primary background. It proceeds as soon as startup
+is ready; failure still offers retry. Native launch screens are unchanged.
 
 After initialization, /splash is replaced by /home. The Home and Profile tabs retain their state
 through the typed StatefulShellRoute. Home reads the local ObjectBox group list and handles an empty list.

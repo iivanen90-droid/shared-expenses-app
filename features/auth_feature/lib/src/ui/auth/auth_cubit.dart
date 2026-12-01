@@ -17,10 +17,10 @@ final class AuthCubit extends SafeCubitWrapper<AuthState> {
     emit(AuthState(status: status, session: current.session, failure: current.failure?.kind));
   }
 
-  Future<void> signInWithGoogle() async {
+  Future<void> signIn({required AuthSource source}) async {
     if (isClosed || !state.canSignIn) return;
     emit(state.copyWith(status: AuthStatus.loading, failure: null));
-    final result = await _interactor.signIn(source: AuthSource.google);
+    final result = await _interactor.signIn(source: source);
     if (isClosed || state.status == AuthStatus.cancelling) return;
     result.match(
       _showFailure,

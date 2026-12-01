@@ -134,7 +134,7 @@ void main() {
       interactor: AuthInteractorImpl(repository: repository),
       sessions: AuthSessionInteractorImpl(repository: AuthSessionRepositoryImpl(source: gateway)),
     )..initialize();
-    final operation = cubit.signInWithGoogle();
+    final operation = cubit.signIn(source: AuthSource.google);
     gateway.publish(const Right(AuthenticationStatus.signedIn));
     await flush();
     final closing = cubit.close();
