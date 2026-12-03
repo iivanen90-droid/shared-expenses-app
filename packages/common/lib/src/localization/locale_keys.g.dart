@@ -50,6 +50,7 @@ abstract class LocaleKeys {
   static const authTitle = 'authTitle';
   static const authDescription = 'authDescription';
   static const authGoogle = 'authGoogle';
+  static const authGitHub = 'authGitHub';
   static const authSignOut = 'authSignOut';
   static const authSignedIn = 'authSignedIn';
   static const authWaiting = 'authWaiting';
@@ -58,6 +59,9 @@ abstract class LocaleKeys {
   static const authNotConfigured = 'authNotConfigured';
   static const authFailed = 'authFailed';
   static const authStorageFailed = 'authStorageFailed';
+  static const groupLocalOnly = 'groupLocalOnly';
+  static const groupUploaded = 'groupUploaded';
+  static const groupRemoteNotConfirmed = 'groupRemoteNotConfirmed';
   static const authCancelling = 'authCancelling';
   static const profileNameMissing = 'profileNameMissing';
   static const profileEmailMissing = 'profileEmailMissing';

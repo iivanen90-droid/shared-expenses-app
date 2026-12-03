@@ -66,14 +66,23 @@ class _AuthView extends StatelessWidget {
                     ),
                     const SizedBox(height: 24),
                     if (state.isBusy) const Center(child: CircularProgressIndicator()),
-                    if (state.session == AuthenticationStatus.signedOut)
+                    if (state.session == AuthenticationStatus.signedOut) ...[
                       Semantics(
                         identifier: 'auth_google',
                         child: FilledButton(
-                          onPressed: state.canSignIn ? cubit.signInWithGoogle : null,
+                          onPressed: state.canSignIn ? () => cubit.signIn(source: AuthSource.google) : null,
                           child: Text(LocaleKeys.authGoogle.tr(context: context)),
                         ),
                       ),
+                      const SizedBox(height: 8),
+                      Semantics(
+                        identifier: 'auth_github',
+                        child: OutlinedButton(
+                          onPressed: state.canSignIn ? () => cubit.signIn(source: AuthSource.github) : null,
+                          child: Text(LocaleKeys.authGitHub.tr(context: context)),
+                        ),
+                      ),
+                    ],
                     if (state.status == AuthStatus.loading)
                       TextButton(
                         onPressed: cubit.cancelSignIn,

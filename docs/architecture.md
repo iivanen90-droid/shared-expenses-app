@@ -17,7 +17,7 @@ Each member uses `resolution: workspace`, `publish_to: 'none'`, and its own `lib
 | `packages/router/` | Typed splash/tab routes, separate Navigators, navigation extensions |
 | `features/splash_feature/` | Readiness checks, loading/loaded/failed, retry after failure, transition to home |
 | `features/main_shell_feature/` | Home/Profile tab shell, optional account entry and sign-out, data/domain/ui resolvers |
-| `features/auth_feature/` | Independent Google sign-in page, final attempt result, and cancellation |
+| `features/auth_feature/` | Independent Google and GitHub sign-in page, final attempt result, and cancellation |
 | `features/home_feature/` | Existing home screen, state, and opened event; no financial features |
 | `envs/` | Safe dev/prod examples; private configurations are ignored by Git |
 | `tools/` | Workspace commands, codegen, localization, formatting, analysis, and tests |
@@ -129,6 +129,12 @@ Add DTO/json_serializable and business modules with the first agreed scenario th
 
 ## Local database: ObjectBox
 
+Supabase online database access uses the core `RemoteDatabase` interface and the
+same client/session initialized by auth. Home retains table names, payload mapping
+and upload decisions in its feature data layer. ObjectBox remains the UI's local
+source. See [database setup and offline findings](supabase-database.md) for atomic
+initial uploads, stable UUIDs, owner-only RLS, failure states and deferred sync work.
+
 Core exports ObjectBoxDatabase. The mobile package supplies the native Flutter libraries. The
 application owns one store per database directory and opens it with the schema owner's generated
 opener. Startup does not open a database until a feature provides a schema and wires the lifecycle.
@@ -217,6 +223,12 @@ The page calls goBranch directly from NavigationBar without resetting initialLoc
 
 After successful initialization, splash calls context.goTo(const HomeRoute()). go replaces the route,
 so Back at a tab root does not reopen splash. No separate native splash has been added.
+
+The Flutter splash uses the ui_kit primary background and onPrimary content colors.
+A centered group icon is a temporary emblem above the localized working app name;
+it is not a final logo. Startup failures retain the same background, visible error
+and retry action. Content scrolls on small screens with enlarged text. No minimum
+display duration, animation or extra initialization is added. Task: [Trello 34](https://trello.com/c/OgM4K0A8).
 Home at /home observes ObjectBox through its repository, interactor, and Cubit. An empty list shows
 a localized message. Start a new group opens the form from the modal sheet. The form saves the group
 and its participant names in one ObjectBox record, then replaces the form with a confirmation route.

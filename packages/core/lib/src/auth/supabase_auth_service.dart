@@ -36,6 +36,9 @@ final class SupabaseAuthService implements AuthService {
   bool _acceptCallbacks = true;
   bool _disposed = false;
 
+  // Database access shares the initialized client and its authenticated session.
+  SupabaseClient? get client => _supabase?.client;
+
   AuthenticationProfile? get _currentProfile {
     final user = _supabase?.client.auth.currentSession?.user;
     if (user == null) return null;
@@ -138,10 +141,11 @@ final class SupabaseAuthService implements AuthService {
       final launched = await supabase.client.auth.signInWithOAuth(
         switch (source) {
           AuthSource.google => OAuthProvider.google,
+          AuthSource.github => OAuthProvider.github,
         },
         redirectTo: _configuration.redirectUrl,
         authScreenLaunchMode: LaunchMode.externalApplication,
-        queryParams: const {'prompt': 'select_account'},
+        queryParams: source == AuthSource.google ? const {'prompt': 'select_account'} : null,
       );
       return launched ? const Right(unit) : const Left(AuthenticationFailure(AuthenticationFailureKind.connection));
     } on Object catch (error) {

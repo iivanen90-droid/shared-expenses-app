@@ -22,7 +22,7 @@ final class AuthenticationFailure extends Failure implements Exception {
 
 typedef AuthenticationSnapshot = ({AuthenticationStatus session, AuthenticationFailure? failure});
 
-enum AuthSource { google }
+enum AuthSource { google, github }
 
 /// SDK commands. launchSignIn opens the provider; the session source confirms sign-in.
 abstract interface class AuthService {
