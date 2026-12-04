@@ -53,7 +53,7 @@ void main() {
     expect(cubit.state.language, AppLanguage.uk);
   });
   test('a remote session removal immediately clears displayed identity', () async {
-    interactor.updates.add(const Right((session: AuthenticationStatus.signedOut, profile: null, failure: null)));
+    interactor.updates.add(const (session: AuthenticationStatus.signedOut, profile: null, failure: null));
     await flush();
     expect(cubit.state.profile, isNull);
     expect(cubit.state.session, AuthenticationStatus.signedOut);
@@ -61,7 +61,7 @@ void main() {
   test('a session event does not finish logout while cleanup is pending', () async {
     interactor.pendingLogout = Completer();
     final operation = cubit.signOut();
-    interactor.updates.add(const Right((session: AuthenticationStatus.signedOut, profile: null, failure: null)));
+    interactor.updates.add(const (session: AuthenticationStatus.signedOut, profile: null, failure: null));
     await flush();
     expect(cubit.state.status, ProfileStatus.signingOut);
     interactor.pendingLogout!.complete(const Right(unit));
@@ -69,13 +69,11 @@ void main() {
     expect(cubit.state.status, ProfileStatus.signedOut);
   });
   test('a storage failure still exposes the actual session and identity', () async {
-    interactor.updates.add(
-      Right((
-        session: interactor.current.session,
-        profile: interactor.current.profile,
-        failure: const AuthenticationFailure(AuthenticationFailureKind.storage),
-      )),
-    );
+    interactor.updates.add((
+      session: interactor.current.session,
+      profile: interactor.current.profile,
+      failure: const AuthenticationFailure(AuthenticationFailureKind.storage),
+    ));
     await flush();
     expect(cubit.state.session, AuthenticationStatus.signedIn);
     expect(cubit.state.profile?.name, 'Test Person');
@@ -92,7 +90,7 @@ void main() {
 }
 
 class _Interactor implements ProfileInteractor {
-  final updates = StreamController<Either<AuthenticationFailure, ProfileSnapshot>>.broadcast();
+  final updates = StreamController<ProfileSnapshot>.broadcast();
   bool failLanguage = false;
   int logouts = 0;
   Completer<Either<AuthenticationFailure, Unit>>? pendingLogout;
@@ -103,7 +101,7 @@ class _Interactor implements ProfileInteractor {
     failure: null,
   );
   @override
-  Stream<Either<AuthenticationFailure, ProfileSnapshot>> watch() => updates.stream;
+  Stream<ProfileSnapshot> watch() => updates.stream;
 
   @override
   Future<Either<ProfilePreferencesFailure, Unit>> saveLanguage(AppLanguage language) async =>

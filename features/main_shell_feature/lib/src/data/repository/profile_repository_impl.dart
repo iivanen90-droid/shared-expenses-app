@@ -8,7 +8,7 @@ final class ProfileRepositoryImpl implements ProfileRepository {
   @override
   ProfileSnapshot get current => _source.current;
   @override
-  Stream<Either<AuthenticationFailure, ProfileSnapshot>> watch() => _source.watch();
+  Stream<ProfileSnapshot> watch() => _source.watch();
 
   @override
   Future<Either<AuthenticationFailure, Unit>> signOut() async {

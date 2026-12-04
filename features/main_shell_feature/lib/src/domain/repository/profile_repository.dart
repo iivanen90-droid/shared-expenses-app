@@ -12,7 +12,7 @@ final class ProfilePreferencesFailure extends Failure {
 
 abstract interface class ProfileRepository {
   ProfileSnapshot get current;
-  Stream<Either<AuthenticationFailure, ProfileSnapshot>> watch();
+  Stream<ProfileSnapshot> watch();
   Future<Either<AuthenticationFailure, Unit>> signOut();
   Future<Either<ProfilePreferencesFailure, Unit>> saveLanguage(AppLanguage language);
 }

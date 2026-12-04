@@ -9,7 +9,7 @@ import 'package:main_shell_feature/src/ui/profile/profile_state.dart';
 final class ProfileCubit extends SafeCubitWrapper<ProfileState> {
   ProfileCubit({required this._interactor}) : super(const ProfileState());
   final ProfileInteractor _interactor;
-  StreamSubscription<Either<AuthenticationFailure, ProfileSnapshot>>? _subscription;
+  StreamSubscription<ProfileSnapshot>? _subscription;
 
   void initialize(AppLanguage language) {
     if (_subscription != null || isClosed) {
@@ -17,12 +17,7 @@ final class ProfileCubit extends SafeCubitWrapper<ProfileState> {
     }
 
     emit(state.copyWith(language: language));
-    _subscription = _interactor.watch().listen((result) {
-      result.match((_) {
-        final statusAfterFailure = state.status == ProfileStatus.loading ? ProfileStatus.ready : state.status;
-        emit(state.copyWith(failure: ProfileFailure.loading, status: statusAfterFailure));
-      }, _publish);
-    });
+    _subscription = _interactor.watch().listen(_publish);
     _publish(_interactor.current);
   }
 

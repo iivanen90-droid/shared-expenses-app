@@ -3,7 +3,7 @@ import 'package:main_shell_feature/src/domain/repository/profile_repository.dart
 
 abstract interface class ProfileInteractor {
   ProfileSnapshot get current;
-  Stream<Either<AuthenticationFailure, ProfileSnapshot>> watch();
+  Stream<ProfileSnapshot> watch();
   Future<Either<AuthenticationFailure, Unit>> signOut();
   Future<Either<ProfilePreferencesFailure, Unit>> saveLanguage(AppLanguage language);
 }
@@ -14,7 +14,7 @@ final class ProfileInteractorImpl implements ProfileInteractor {
   @override
   ProfileSnapshot get current => _repository.current;
   @override
-  Stream<Either<AuthenticationFailure, ProfileSnapshot>> watch() => _repository.watch();
+  Stream<ProfileSnapshot> watch() => _repository.watch();
   @override
   Future<Either<AuthenticationFailure, Unit>> signOut() => _repository.signOut();
   @override
