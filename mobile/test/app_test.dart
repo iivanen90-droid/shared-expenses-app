@@ -616,7 +616,9 @@ void main() {
   });
 
   testWidgets('failed Profile logout stays retryable and does not navigate early', (tester) async {
-    final auth = _AuthService(initialStatus: AuthenticationStatus.signedIn)..failSignOut = true;
+    final auth = _AuthService(initialStatus: AuthenticationStatus.signedIn)
+      ..profile = const AuthenticationProfile(name: 'Test Person', email: 'test@example.invalid')
+      ..failSignOut = true;
     addTearDown(auth.updates.close);
     await _withApp(tester, translations, () async {
       await tester.pumpAndSettle();
@@ -625,13 +627,19 @@ void main() {
       await tester.tap(find.bySemanticsIdentifier('profile_logout'));
       await tester.pumpAndSettle();
       expect(find.text('Не вдалося вийти. Спробуйте ще раз.'), findsOneWidget);
+      expect(find.text('Test Person'), findsOneWidget);
       expect(find.bySemanticsIdentifier('profile_logout'), findsOneWidget);
       expect(find.bySemanticsIdentifier('auth_google'), findsNothing);
+
+      await tester.element(find.bySemanticsIdentifier('profile_logout')).setLocale(const Locale('en'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unable to sign out. Please try again.'), findsOneWidget);
+
       auth.failSignOut = false;
       await tester.tap(find.bySemanticsIdentifier('profile_logout'));
       await tester.pumpAndSettle();
       expect(auth.signOuts, 2);
-      expect(find.text('Продовжити з Google'), findsOneWidget);
+      expect(find.text('Continue with Google'), findsOneWidget);
     }, authService: auth);
   });
 
@@ -656,12 +664,10 @@ void main() {
   });
 
   testWidgets(
-    'Profile shows identity, applies and persists language, then clears navigation only after successful logout',
+    'Profile shows account details, persists the chosen language, clears navigation on logout and retains local groups',
     (tester) async {
-      final auth = _AuthService()
-        ..session = AuthenticationStatus.signedIn
-        ..profile = const AuthenticationProfile(name: 'Test Person', email: 'test@example.invalid')
-        ..failSignOut = true;
+      final auth = _AuthService(initialStatus: AuthenticationStatus.signedIn)
+        ..profile = const AuthenticationProfile(name: 'Test Person', email: 'test@example.invalid');
       final groups = _GroupsRepository()
         ..groups.add(const HomeGroup(id: 1, name: 'Local group', emoji: '🌍', currencyCode: 'UAH', participants: []));
       try {
@@ -681,11 +687,6 @@ void main() {
             expect(find.text('Language'), findsOneWidget);
             expect(find.text('Home'), findsOneWidget);
             expect(await DependencyProvider.get<PreferencesStorage>().readString(key: 'app.language'), 'en');
-            await tester.tap(find.bySemanticsIdentifier('profile_logout'));
-            await tester.pumpAndSettle();
-            expect(find.text('Unable to sign out. Please try again.'), findsOneWidget);
-            expect(find.text('Test Person'), findsOneWidget);
-            auth.failSignOut = false;
             await tester.tap(find.bySemanticsIdentifier('profile_logout'));
             await tester.pumpAndSettle();
             expect(find.text('Continue with Google'), findsOneWidget);
