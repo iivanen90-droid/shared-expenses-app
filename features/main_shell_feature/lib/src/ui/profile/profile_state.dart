@@ -15,6 +15,7 @@ abstract class ProfileState with _$ProfileState {
     AuthenticationProfile? profile,
     @Default(AppLanguage.en) AppLanguage language,
     ProfileFailure? failure,
+    @Default(false) bool sessionLoadFailed,
   }) = _ProfileState;
   bool get busy => status != ProfileStatus.ready;
   @override

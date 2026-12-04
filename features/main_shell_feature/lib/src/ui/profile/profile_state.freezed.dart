@@ -14,7 +14,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$ProfileState {
 
- ProfileStatus get status; AuthenticationStatus get session; AuthenticationProfile? get profile; AppLanguage get language; ProfileFailure? get failure;
+ ProfileStatus get status; AuthenticationStatus get session; AuthenticationProfile? get profile; AppLanguage get language; ProfileFailure? get failure; bool get sessionLoadFailed;
 /// Create a copy of ProfileState
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -25,12 +25,12 @@ $ProfileStateCopyWith<ProfileState> get copyWith => _$ProfileStateCopyWithImpl<P
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ProfileState&&(identical(other.status, status) || other.status == status)&&(identical(other.session, session) || other.session == session)&&(identical(other.profile, profile) || other.profile == profile)&&(identical(other.language, language) || other.language == language)&&(identical(other.failure, failure) || other.failure == failure));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ProfileState&&(identical(other.status, status) || other.status == status)&&(identical(other.session, session) || other.session == session)&&(identical(other.profile, profile) || other.profile == profile)&&(identical(other.language, language) || other.language == language)&&(identical(other.failure, failure) || other.failure == failure)&&(identical(other.sessionLoadFailed, sessionLoadFailed) || other.sessionLoadFailed == sessionLoadFailed));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,status,session,profile,language,failure);
+int get hashCode => Object.hash(runtimeType,status,session,profile,language,failure,sessionLoadFailed);
 
 
 
@@ -41,7 +41,7 @@ abstract mixin class $ProfileStateCopyWith<$Res>  {
   factory $ProfileStateCopyWith(ProfileState value, $Res Function(ProfileState) _then) = _$ProfileStateCopyWithImpl;
 @useResult
 $Res call({
- ProfileStatus status, AuthenticationStatus session, AuthenticationProfile? profile, AppLanguage language, ProfileFailure? failure
+ ProfileStatus status, AuthenticationStatus session, AuthenticationProfile? profile, AppLanguage language, ProfileFailure? failure, bool sessionLoadFailed
 });
 
 
@@ -58,14 +58,15 @@ class _$ProfileStateCopyWithImpl<$Res>
 
 /// Create a copy of ProfileState
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? status = null,Object? session = null,Object? profile = freezed,Object? language = null,Object? failure = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? status = null,Object? session = null,Object? profile = freezed,Object? language = null,Object? failure = freezed,Object? sessionLoadFailed = null,}) {
   return _then(_self.copyWith(
 status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as ProfileStatus,session: null == session ? _self.session : session // ignore: cast_nullable_to_non_nullable
 as AuthenticationStatus,profile: freezed == profile ? _self.profile : profile // ignore: cast_nullable_to_non_nullable
 as AuthenticationProfile?,language: null == language ? _self.language : language // ignore: cast_nullable_to_non_nullable
 as AppLanguage,failure: freezed == failure ? _self.failure : failure // ignore: cast_nullable_to_non_nullable
-as ProfileFailure?,
+as ProfileFailure?,sessionLoadFailed: null == sessionLoadFailed ? _self.sessionLoadFailed : sessionLoadFailed // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 
@@ -150,10 +151,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( ProfileStatus status,  AuthenticationStatus session,  AuthenticationProfile? profile,  AppLanguage language,  ProfileFailure? failure)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( ProfileStatus status,  AuthenticationStatus session,  AuthenticationProfile? profile,  AppLanguage language,  ProfileFailure? failure,  bool sessionLoadFailed)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ProfileState() when $default != null:
-return $default(_that.status,_that.session,_that.profile,_that.language,_that.failure);case _:
+return $default(_that.status,_that.session,_that.profile,_that.language,_that.failure,_that.sessionLoadFailed);case _:
   return orElse();
 
 }
@@ -171,10 +172,10 @@ return $default(_that.status,_that.session,_that.profile,_that.language,_that.fa
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( ProfileStatus status,  AuthenticationStatus session,  AuthenticationProfile? profile,  AppLanguage language,  ProfileFailure? failure)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( ProfileStatus status,  AuthenticationStatus session,  AuthenticationProfile? profile,  AppLanguage language,  ProfileFailure? failure,  bool sessionLoadFailed)  $default,) {final _that = this;
 switch (_that) {
 case _ProfileState():
-return $default(_that.status,_that.session,_that.profile,_that.language,_that.failure);case _:
+return $default(_that.status,_that.session,_that.profile,_that.language,_that.failure,_that.sessionLoadFailed);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -191,10 +192,10 @@ return $default(_that.status,_that.session,_that.profile,_that.language,_that.fa
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( ProfileStatus status,  AuthenticationStatus session,  AuthenticationProfile? profile,  AppLanguage language,  ProfileFailure? failure)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( ProfileStatus status,  AuthenticationStatus session,  AuthenticationProfile? profile,  AppLanguage language,  ProfileFailure? failure,  bool sessionLoadFailed)?  $default,) {final _that = this;
 switch (_that) {
 case _ProfileState() when $default != null:
-return $default(_that.status,_that.session,_that.profile,_that.language,_that.failure);case _:
+return $default(_that.status,_that.session,_that.profile,_that.language,_that.failure,_that.sessionLoadFailed);case _:
   return null;
 
 }
@@ -206,7 +207,7 @@ return $default(_that.status,_that.session,_that.profile,_that.language,_that.fa
 
 
 class _ProfileState extends ProfileState {
-  const _ProfileState({this.status = ProfileStatus.loading, this.session = AuthenticationStatus.unconfigured, this.profile, this.language = AppLanguage.en, this.failure}): super._();
+  const _ProfileState({this.status = ProfileStatus.loading, this.session = AuthenticationStatus.unconfigured, this.profile, this.language = AppLanguage.en, this.failure, this.sessionLoadFailed = false}): super._();
 
 
 @override@JsonKey() final  ProfileStatus status;
@@ -214,6 +215,7 @@ class _ProfileState extends ProfileState {
 @override final  AuthenticationProfile? profile;
 @override@JsonKey() final  AppLanguage language;
 @override final  ProfileFailure? failure;
+@override@JsonKey() final  bool sessionLoadFailed;
 
 /// Create a copy of ProfileState
 /// with the given fields replaced by the non-null parameter values.
@@ -225,12 +227,12 @@ _$ProfileStateCopyWith<_ProfileState> get copyWith => __$ProfileStateCopyWithImp
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ProfileState&&(identical(other.status, status) || other.status == status)&&(identical(other.session, session) || other.session == session)&&(identical(other.profile, profile) || other.profile == profile)&&(identical(other.language, language) || other.language == language)&&(identical(other.failure, failure) || other.failure == failure));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ProfileState&&(identical(other.status, status) || other.status == status)&&(identical(other.session, session) || other.session == session)&&(identical(other.profile, profile) || other.profile == profile)&&(identical(other.language, language) || other.language == language)&&(identical(other.failure, failure) || other.failure == failure)&&(identical(other.sessionLoadFailed, sessionLoadFailed) || other.sessionLoadFailed == sessionLoadFailed));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,status,session,profile,language,failure);
+int get hashCode => Object.hash(runtimeType,status,session,profile,language,failure,sessionLoadFailed);
 
 
 
@@ -241,7 +243,7 @@ abstract mixin class _$ProfileStateCopyWith<$Res> implements $ProfileStateCopyWi
   factory _$ProfileStateCopyWith(_ProfileState value, $Res Function(_ProfileState) _then) = __$ProfileStateCopyWithImpl;
 @override @useResult
 $Res call({
- ProfileStatus status, AuthenticationStatus session, AuthenticationProfile? profile, AppLanguage language, ProfileFailure? failure
+ ProfileStatus status, AuthenticationStatus session, AuthenticationProfile? profile, AppLanguage language, ProfileFailure? failure, bool sessionLoadFailed
 });
 
 
@@ -258,14 +260,15 @@ class __$ProfileStateCopyWithImpl<$Res>
 
 /// Create a copy of ProfileState
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? status = null,Object? session = null,Object? profile = freezed,Object? language = null,Object? failure = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? status = null,Object? session = null,Object? profile = freezed,Object? language = null,Object? failure = freezed,Object? sessionLoadFailed = null,}) {
   return _then(_ProfileState(
 status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as ProfileStatus,session: null == session ? _self.session : session // ignore: cast_nullable_to_non_nullable
 as AuthenticationStatus,profile: freezed == profile ? _self.profile : profile // ignore: cast_nullable_to_non_nullable
 as AuthenticationProfile?,language: null == language ? _self.language : language // ignore: cast_nullable_to_non_nullable
 as AppLanguage,failure: freezed == failure ? _self.failure : failure // ignore: cast_nullable_to_non_nullable
-as ProfileFailure?,
+as ProfileFailure?,sessionLoadFailed: null == sessionLoadFailed ? _self.sessionLoadFailed : sessionLoadFailed // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 

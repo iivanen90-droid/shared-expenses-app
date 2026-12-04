@@ -31,6 +31,11 @@ void main() {
     await cubit.changeLanguage(AppLanguage.en);
     expect(cubit.state.language, AppLanguage.uk);
     expect(cubit.state.failure, ProfileFailure.language);
+
+    interactor.updates.add(interactor.current);
+    await flush();
+    expect(cubit.state.failure, ProfileFailure.language);
+
     interactor.failLanguage = false;
     await cubit.changeLanguage(AppLanguage.en);
     expect(cubit.state.language, AppLanguage.en);
@@ -46,6 +51,11 @@ void main() {
     expect(cubit.state.session, AuthenticationStatus.signedIn);
     expect(cubit.state.profile?.name, 'Test Person');
     expect(cubit.state.failure, ProfileFailure.logout);
+
+    interactor.updates.add(interactor.current);
+    await flush();
+    expect(cubit.state.failure, ProfileFailure.logout);
+
     interactor.pendingLogout = null;
     await cubit.signOut();
     expect(cubit.state.status, ProfileStatus.signedOut);
@@ -77,7 +87,11 @@ void main() {
     await flush();
     expect(cubit.state.session, AuthenticationStatus.signedIn);
     expect(cubit.state.profile?.name, 'Test Person');
-    expect(cubit.state.failure, ProfileFailure.loading);
+    expect(cubit.state.sessionLoadFailed, isTrue);
+
+    interactor.updates.add(interactor.current);
+    await flush();
+    expect(cubit.state.sessionLoadFailed, isFalse);
   });
   test('a completion after disposal is ignored', () async {
     interactor.pendingLogout = Completer();

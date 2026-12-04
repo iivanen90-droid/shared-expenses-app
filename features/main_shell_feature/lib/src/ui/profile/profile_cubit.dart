@@ -27,7 +27,7 @@ final class ProfileCubit extends SafeCubitWrapper<ProfileState> {
       state.copyWith(
         session: snapshot.session,
         profile: snapshot.profile,
-        failure: snapshot.failure == null ? null : ProfileFailure.loading,
+        sessionLoadFailed: snapshot.failure != null,
         status: nextStatus,
       ),
     );

@@ -35,7 +35,8 @@ class _ProfileView extends StatelessWidget {
     },
     builder: (context, state) {
       final cubit = context.read<ProfileCubit>();
-      final failureKey = switch (state.failure) {
+      final visibleFailure = state.failure ?? (state.sessionLoadFailed ? ProfileFailure.loading : null);
+      final failureKey = switch (visibleFailure) {
         ProfileFailure.loading => LocaleKeys.profileLoadFailed,
         ProfileFailure.language => LocaleKeys.profileLanguageFailed,
         ProfileFailure.logout => LocaleKeys.profileLogoutFailed,
