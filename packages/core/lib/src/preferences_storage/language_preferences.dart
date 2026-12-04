@@ -20,7 +20,7 @@ final class LanguagePreferencesImpl implements LanguagePreferences {
     final legacy = await SharedPreferences.getInstance();
     final code = stored ?? legacy.getString('locale');
     final language = AppLanguage.values.where((value) => value.name == code).firstOrNull ?? fallback;
-    if (stored == null || stored != language.name) await save(language);
+    if (stored != language.name) await save(language);
     // easy_localization 3.0.8 otherwise gives its cached legacy value precedence
     // over startLocale. Bootstrap runs ensureInitialized AFTER this migration.
     if (legacy.containsKey('locale') && !await legacy.remove('locale')) {
