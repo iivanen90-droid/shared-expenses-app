@@ -43,7 +43,14 @@ final class SupabaseAuthService implements AuthService {
     final user = _supabase?.client.auth.currentSession?.user;
     if (user == null) return null;
     final metadata = user.userMetadata;
-    String? text(Object? value) => value is String && value.trim().isNotEmpty ? value.trim() : null;
+
+    String? text(Object? value) {
+      if (value is! String) return null;
+
+      final cleaned = value.trim();
+      return cleaned.isEmpty ? null : cleaned;
+    }
+
     return AuthenticationProfile(
       name: text(metadata?['full_name']) ?? text(metadata?['name']),
       email: text(user.email),
