@@ -1,12 +1,19 @@
 import 'package:core/core.dart';
-import 'package:main_shell_feature/src/data/repository/profile_account_repository_impl.dart';
-import 'package:main_shell_feature/src/domain/repository/profile_account_repository.dart';
+import 'package:main_shell_feature/src/data/source/profile_source.dart';
+import 'package:main_shell_feature/src/data/repository/profile_repository_impl.dart';
+import 'package:main_shell_feature/src/domain/repository/profile_repository.dart';
 
 abstract interface class MainShellDataDependencyModuleResolver {
-  static void register() => DependencyProvider.registerLazySingleton<ProfileAccountRepository>(
-    () => ProfileAccountRepositoryImpl(
-      service: DependencyProvider.get<AuthService>(),
-      sessions: DependencyProvider.get<AuthSessionSource>(),
-    ),
-  );
+  static void register() {
+    DependencyProvider.registerLazySingleton<ProfileSource>(
+      () => ProfileSourceImpl(
+        auth: DependencyProvider.get<AuthService>(),
+        sessions: DependencyProvider.get<AuthSessionSource>(),
+        languages: DependencyProvider.get<LanguagePreferences>(),
+      ),
+    );
+    DependencyProvider.registerLazySingleton<ProfileRepository>(
+      () => ProfileRepositoryImpl(source: DependencyProvider.get<ProfileSource>()),
+    );
+  }
 }

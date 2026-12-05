@@ -39,6 +39,24 @@ final class SupabaseAuthService implements AuthService {
   // Database access shares the initialized client and its authenticated session.
   SupabaseClient? get client => _supabase?.client;
 
+  AuthenticationProfile? get _currentProfile {
+    final user = _supabase?.client.auth.currentSession?.user;
+    if (user == null) return null;
+    final metadata = user.userMetadata;
+
+    String? text(Object? value) {
+      if (value is! String) return null;
+
+      final cleaned = value.trim();
+      return cleaned.isEmpty ? null : cleaned;
+    }
+
+    return AuthenticationProfile(
+      name: text(metadata?['full_name']) ?? text(metadata?['name']),
+      email: text(user.email),
+    );
+  }
+
   @override
   Future<void> initialize() => _disposed ? Future.value() : _initialization ??= _initialize();
 
@@ -80,7 +98,7 @@ final class SupabaseAuthService implements AuthService {
     try {
       await _storage.flush();
       if (!_acceptCallbacks && _sessionStatus == AuthenticationStatus.signedIn) return;
-      _session.update(_sessionStatus);
+      _session.update(_sessionStatus, profile: _currentProfile);
     } on SecureStorageFailure {
       _publishFailure(const AuthenticationFailure(AuthenticationFailureKind.storage));
     }
@@ -115,7 +133,8 @@ final class SupabaseAuthService implements AuthService {
     return const AuthenticationFailure(AuthenticationFailureKind.connection);
   }
 
-  void _publishFailure(AuthenticationFailure failure) => _session.update(_sessionStatus, failure: failure);
+  void _publishFailure(AuthenticationFailure failure) =>
+      _session.update(_sessionStatus, failure: failure, profile: _currentProfile);
 
   @override
   Future<Either<AuthenticationFailure, Unit>> launchSignIn({required AuthSource source}) async {
@@ -125,7 +144,7 @@ final class SupabaseAuthService implements AuthService {
       await _signOutOperation;
       await _callbackQueue;
       _acceptCallbacks = true;
-      _session.update(_sessionStatus);
+      _session.update(_sessionStatus, profile: _currentProfile);
       final launched = await supabase.client.auth.signInWithOAuth(
         switch (source) {
           AuthSource.google => OAuthProvider.google,
@@ -157,14 +176,14 @@ final class SupabaseAuthService implements AuthService {
       await _storage.delete('$_storageNamespace:session');
       await supabase.client.auth.signOut(scope: SignOutScope.local);
       await _storage.flush();
-      _session.update(_sessionStatus);
+      _session.update(_sessionStatus, profile: _currentProfile);
       return const Right(unit);
     } on Object catch (error) {
       // The SDK clears local auth before attempting remote token revocation.
       if (supabase.client.auth.currentSession == null) {
         try {
           await _storage.flush();
-          _session.update(_sessionStatus);
+          _session.update(_sessionStatus, profile: _currentProfile);
           return const Right(unit);
         } on SecureStorageFailure {
           /* Report failed persistence below. */

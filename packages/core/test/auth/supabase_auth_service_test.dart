@@ -17,6 +17,29 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
+  test('profile uses current SDK identity and disappears after sign-out', () async {
+    final harness = await _AuthHarness.create();
+    try {
+      expect(harness.service.sessionSource.currentProfile, isNull);
+      await harness.startCallback();
+      final data = jsonDecode(_sessionResponse().body) as Map<String, dynamic>;
+      final user = data['user'] as Map<String, dynamic>;
+      user['email'] = 'test@example.invalid';
+      user['user_metadata'] = {'full_name': '  Test Person  '};
+      harness.response.complete(http.Response(jsonEncode(data), 200));
+      await harness.service.sessionSource.watchChanges().firstWhere(
+        (account) => account.session == AuthenticationStatus.signedIn,
+      );
+      expect(harness.service.sessionSource.currentProfile?.name, 'Test Person');
+      expect(harness.service.sessionSource.currentProfile?.email, 'test@example.invalid');
+      expect(harness.service.sessionSource.currentProfile.toString(), isNot(contains('test@example.invalid')));
+      await harness.service.signOut();
+      expect(harness.service.sessionSource.currentProfile, isNull);
+    } finally {
+      await harness.dispose();
+    }
+  });
+
   test('unreadable storage fails before SDK initialization and a later service can start cleanly', () async {
     final backend = TestSecureStorageBackend()..failSessionReads = true;
     final secure = SecureStorageImpl(storage: backend);

@@ -14,6 +14,7 @@ import 'package:core/src/secure_storage/secure_storage.dart';
 import 'package:core/src/auth/supabase_auth_service.dart';
 import 'package:core/src/database/remote_database.dart';
 import 'package:core/src/database/supabase_database.dart';
+import 'package:core/src/preferences_storage/language_preferences.dart';
 
 abstract interface class CoreDependenciesModuleResolver {
   static void register({required EnvironmentType environment}) {
@@ -54,6 +55,9 @@ abstract interface class CoreDependenciesModuleResolver {
     );
     DependencyProvider.registerLazySingleton<PreferencesStorage>(
       () => PreferencesStorageImpl(preferences: SharedPreferencesAsync()),
+    );
+    DependencyProvider.registerLazySingleton<LanguagePreferences>(
+      () => LanguagePreferencesImpl(preferences: DependencyProvider.get<PreferencesStorage>()),
     );
   }
 }

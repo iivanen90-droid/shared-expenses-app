@@ -39,7 +39,7 @@ void main() {
   setUp(() async {
     previousPlatform = SharedPreferencesAsyncPlatform.instance;
     SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
-    SharedPreferences.setMockInitialValues({'locale': 'uk'});
+    SharedPreferences.setMockInitialValues({});
     await EasyLocalization.ensureInitialized();
   });
   tearDown(() {
@@ -58,12 +58,16 @@ void main() {
           }
           return null;
         });
+        SharedPreferences.setMockInitialValues({'locale': 'uk'});
+        await SharedPreferencesAsync().setString('app.language', 'en');
         await bootstrap.run(environment: EnvironmentType.dev);
       });
       expect(orientationRequests, 1);
       expect(DependencyProvider.get<StartupStatus>().isReady, isTrue);
       await tester.pumpAndSettle();
       expect(find.byType(LocalizationsWrapper), findsOneWidget);
+      expect(tester.widget<LocalizationsWrapper>(find.byType(LocalizationsWrapper)).initialLocale, const Locale('en'));
+      expect((await SharedPreferences.getInstance()).getString('locale'), isNull);
     } finally {
       messenger.setMockMethodCallHandler(SystemChannels.platform, null);
       await _disposeBootstrapApp(tester);
@@ -571,10 +575,10 @@ void main() {
         await tester.tap(find.bySemanticsIdentifier('tab_profile').hitTestable());
         await tester.pumpAndSettle();
         expect(find.text('Вийти'), findsOneWidget);
-        await tester.element(find.bySemanticsIdentifier('profile_sign_out')).setLocale(const Locale('en'));
+        await tester.element(find.bySemanticsIdentifier('profile_logout')).setLocale(const Locale('en'));
         await tester.pumpAndSettle();
         expect(find.text('Sign out'), findsOneWidget);
-        await tester.tap(find.bySemanticsIdentifier('profile_sign_out'));
+        await tester.tap(find.bySemanticsIdentifier('profile_logout'));
         await tester.pumpAndSettle();
         expect(auth.signOuts, 1);
         expect(find.text('Continue with Google'), findsOneWidget);
@@ -604,30 +608,38 @@ void main() {
       expect(find.bySemanticsIdentifier('auth_google'), findsNothing);
       await tester.tap(find.text('Обліковий запис'));
       await tester.pumpAndSettle();
-      expect(find.bySemanticsIdentifier('profile_sign_out'), findsOneWidget);
-      await tester.tap(find.bySemanticsIdentifier('profile_sign_out'));
+      expect(find.bySemanticsIdentifier('profile_logout'), findsOneWidget);
+      await tester.tap(find.bySemanticsIdentifier('profile_logout'));
       await tester.pumpAndSettle();
       expect(find.text('Продовжити з Google'), findsOneWidget);
     }, authService: auth);
   });
 
   testWidgets('failed Profile logout stays retryable and does not navigate early', (tester) async {
-    final auth = _AuthService(initialStatus: AuthenticationStatus.signedIn)..failSignOut = true;
+    final auth = _AuthService(initialStatus: AuthenticationStatus.signedIn)
+      ..profile = const AuthenticationProfile(name: 'Test Person', email: 'test@example.invalid')
+      ..failSignOut = true;
     addTearDown(auth.updates.close);
     await _withApp(tester, translations, () async {
       await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsIdentifier('tab_profile').hitTestable());
       await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsIdentifier('profile_sign_out'));
+      await tester.tap(find.bySemanticsIdentifier('profile_logout'));
       await tester.pumpAndSettle();
-      expect(find.text('Не вдалося безпечно зберегти або видалити сесію. Спробуйте ще раз.'), findsOneWidget);
-      expect(find.bySemanticsIdentifier('profile_sign_out'), findsOneWidget);
+      expect(find.text('Не вдалося вийти. Спробуйте ще раз.'), findsOneWidget);
+      expect(find.text('Test Person'), findsOneWidget);
+      expect(find.bySemanticsIdentifier('profile_logout'), findsOneWidget);
       expect(find.bySemanticsIdentifier('auth_google'), findsNothing);
+
+      await tester.element(find.bySemanticsIdentifier('profile_logout')).setLocale(const Locale('en'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unable to sign out. Please try again.'), findsOneWidget);
+
       auth.failSignOut = false;
-      await tester.tap(find.bySemanticsIdentifier('profile_sign_out'));
+      await tester.tap(find.bySemanticsIdentifier('profile_logout'));
       await tester.pumpAndSettle();
       expect(auth.signOuts, 2);
-      expect(find.text('Продовжити з Google'), findsOneWidget);
+      expect(find.text('Continue with Google'), findsOneWidget);
     }, authService: auth);
   });
 
@@ -650,6 +662,51 @@ void main() {
       await tester.pumpAndSettle();
     }, authService: auth);
   });
+
+  testWidgets(
+    'Profile shows account details, persists the chosen language, clears navigation on logout and retains local groups',
+    (tester) async {
+      final auth = _AuthService(initialStatus: AuthenticationStatus.signedIn)
+        ..profile = const AuthenticationProfile(name: 'Test Person', email: 'test@example.invalid');
+      final groups = _GroupsRepository()
+        ..groups.add(const HomeGroup(id: 1, name: 'Local group', emoji: '🌍', currencyCode: 'UAH', participants: []));
+      try {
+        await _withApp(
+          tester,
+          translations,
+          () async {
+            await tester.pumpAndSettle();
+            await tester.tap(find.bySemanticsIdentifier('tab_profile'));
+            await tester.pumpAndSettle();
+            expect(find.text('Test Person'), findsOneWidget);
+            expect(find.text('test@example.invalid'), findsOneWidget);
+            await tester.tap(find.bySemanticsIdentifier('profile_language'));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('English').last);
+            await tester.pumpAndSettle();
+            expect(find.text('Language'), findsOneWidget);
+            expect(find.text('Home'), findsOneWidget);
+            expect(await DependencyProvider.get<PreferencesStorage>().readString(key: 'app.language'), 'en');
+            await tester.tap(find.bySemanticsIdentifier('profile_logout'));
+            await tester.pumpAndSettle();
+            expect(find.text('Continue with Google'), findsOneWidget);
+            expect(find.byType(NavigationBar), findsNothing);
+            expect(find.text('Test Person'), findsNothing);
+            expect(GoRouterConfig.rootNavigatorKey.currentState?.canPop(), isFalse);
+            await tester.binding.handlePopRoute();
+            await tester.pumpAndSettle();
+            expect(find.bySemanticsIdentifier('profile_page'), findsNothing);
+            expect(groups.groups.single.name, 'Local group');
+            expect(await DependencyProvider.get<PreferencesStorage>().readString(key: 'app.language'), 'en');
+          },
+          authService: auth,
+          repository: groups,
+        );
+      } finally {
+        await auth.updates.close();
+      }
+    },
+  );
 
   testWidgets('startup failure offers a semantic retry button and recovers', (tester) async {
     final initializer = _RetryInitializer();
@@ -710,7 +767,7 @@ Future<void> _withApp(
     await tester.pumpWidget(
       DefaultAssetBundle(
         bundle: _TestAssetBundle(),
-        child: LocalizationsWrapper(assetLoader: translations, child: const App()),
+        child: LocalizationsWrapper(initialLocale: const Locale('uk'), assetLoader: translations, child: const App()),
       ),
     );
     await testBody();
@@ -809,29 +866,30 @@ class _BlockingInitializer implements ApplicationInitializer {
 }
 
 class _AuthService implements AuthService, AuthSessionSource {
-  _AuthService({this.initialStatus = AuthenticationStatus.signedOut});
-  final AuthenticationStatus initialStatus;
-  late AuthenticationStatus _session = initialStatus;
+  _AuthService({AuthenticationStatus initialStatus = AuthenticationStatus.signedOut}) : session = initialStatus;
+  AuthenticationStatus session;
+  AuthenticationProfile? profile;
   AuthenticationFailure? _failure;
   @override
-  AuthenticationSnapshot get current => (session: _session, failure: _failure);
+  AuthenticationProfile? get currentProfile => session == AuthenticationStatus.signedIn ? profile : null;
+  @override
+  AuthenticationSnapshot get current => (session: session, failure: _failure);
   final updates = StreamController<AuthenticationSnapshot>.broadcast();
   int launches = 0;
   AuthSource? lastSource;
   int signOuts = 0;
-
+  bool failSignOut = false;
   @override
   Future<void> initialize() async {}
-
-  void emitSession(AuthenticationStatus session, {AuthenticationFailure? failure}) {
-    _session = session;
+  void emitSession(AuthenticationStatus value, {AuthenticationFailure? failure}) {
+    session = value;
     _failure = failure;
+    if (value != AuthenticationStatus.signedIn) profile = null;
     updates.add(current);
   }
 
   @override
   Stream<AuthenticationSnapshot> watchChanges() => updates.stream;
-
   @override
   Future<Either<AuthenticationFailure, Unit>> launchSignIn({required AuthSource source}) async {
     launches++;
@@ -840,7 +898,6 @@ class _AuthService implements AuthService, AuthSessionSource {
     return const Right(unit);
   }
 
-  bool failSignOut = false;
   @override
   Future<Either<AuthenticationFailure, Unit>> signOut() async {
     signOuts++;

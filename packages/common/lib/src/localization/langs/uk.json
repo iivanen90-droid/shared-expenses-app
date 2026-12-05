@@ -58,5 +58,11 @@
   "groupLocalOnly": "Збережено лише на цьому пристрої",
   "groupUploaded": "Записано на сервері",
   "groupRemoteNotConfirmed": "Збережено на цьому пристрої. Запис на сервер не підтверджено; автоматичний повтор поки недоступний.",
-  "authCancelling": "Скасовуємо вхід…"
+  "authCancelling": "Скасовуємо вхід…",
+  "profileNameMissing": "Ім’я недоступне",
+  "profileEmailMissing": "Email недоступний",
+  "profileLanguage": "Мова",
+  "profileLoadFailed": "Не вдалося завантажити дані акаунта.",
+  "profileLanguageFailed": "Не вдалося зберегти мову. Спробуйте ще раз.",
+  "profileLogoutFailed": "Не вдалося вийти. Спробуйте ще раз."
 }

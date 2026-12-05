@@ -8,8 +8,9 @@ Each provider button starts the browser OAuth flow. Supabase creates an Auth use
 first successful sign-in and restores the existing account on later sign-ins.
 The sign-in page returns to Home after confirmed authentication. Profile owns normal sign-out.
 A storage error with an active SDK session keeps an Account action for cleanup in Profile.
-Neither page displays personal profile data. Existing local groups remain independent of accounts;
-new signed-in group uploads use the ownership rules in [database setup](supabase-database.md).
+Profile displays the signed-in user's name and email through the read-only account source.
+Existing local groups remain device-wide. New groups uploaded while signed in use the
+ownership rules in [database setup](supabase-database.md).
 
 Apple authentication is deferred by the project owner. Email/password authentication
 and full server group synchronization remain outside the authentication scope.
