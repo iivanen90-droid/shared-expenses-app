@@ -670,41 +670,38 @@ void main() {
         ..profile = const AuthenticationProfile(name: 'Test Person', email: 'test@example.invalid');
       final groups = _GroupsRepository()
         ..groups.add(const HomeGroup(id: 1, name: 'Local group', emoji: '🌍', currencyCode: 'UAH', participants: []));
-      try {
-        await _withApp(
-          tester,
-          translations,
-          () async {
-            await tester.pumpAndSettle();
-            await tester.tap(find.bySemanticsIdentifier('tab_profile'));
-            await tester.pumpAndSettle();
-            expect(find.text('Test Person'), findsOneWidget);
-            expect(find.text('test@example.invalid'), findsOneWidget);
-            await tester.tap(find.bySemanticsIdentifier('profile_language'));
-            await tester.pumpAndSettle();
-            await tester.tap(find.text('English').last);
-            await tester.pumpAndSettle();
-            expect(find.text('Language'), findsOneWidget);
-            expect(find.text('Home'), findsOneWidget);
-            expect(await DependencyProvider.get<PreferencesStorage>().readString(key: 'app.language'), 'en');
-            await tester.tap(find.bySemanticsIdentifier('profile_logout'));
-            await tester.pumpAndSettle();
-            expect(find.text('Continue with Google'), findsOneWidget);
-            expect(find.byType(NavigationBar), findsNothing);
-            expect(find.text('Test Person'), findsNothing);
-            expect(GoRouterConfig.rootNavigatorKey.currentState?.canPop(), isFalse);
-            await tester.binding.handlePopRoute();
-            await tester.pumpAndSettle();
-            expect(find.bySemanticsIdentifier('profile_page'), findsNothing);
-            expect(groups.groups.single.name, 'Local group');
-            expect(await DependencyProvider.get<PreferencesStorage>().readString(key: 'app.language'), 'en');
-          },
-          authService: auth,
-          repository: groups,
-        );
-      } finally {
-        await auth.updates.close();
-      }
+      addTearDown(auth.updates.close);
+      await _withApp(
+        tester,
+        translations,
+        () async {
+          await tester.pumpAndSettle();
+          await tester.tap(find.bySemanticsIdentifier('tab_profile'));
+          await tester.pumpAndSettle();
+          expect(find.text('Test Person'), findsOneWidget);
+          expect(find.text('test@example.invalid'), findsOneWidget);
+          await tester.tap(find.bySemanticsIdentifier('profile_language'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('English').last);
+          await tester.pumpAndSettle();
+          expect(find.text('Language'), findsOneWidget);
+          expect(find.text('Home'), findsOneWidget);
+          expect(await DependencyProvider.get<PreferencesStorage>().readString(key: 'app.language'), 'en');
+          await tester.tap(find.bySemanticsIdentifier('profile_logout'));
+          await tester.pumpAndSettle();
+          expect(find.text('Continue with Google'), findsOneWidget);
+          expect(find.byType(NavigationBar), findsNothing);
+          expect(find.text('Test Person'), findsNothing);
+          expect(GoRouterConfig.rootNavigatorKey.currentState?.canPop(), isFalse);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(find.bySemanticsIdentifier('profile_page'), findsNothing);
+          expect(groups.groups.single.name, 'Local group');
+          expect(await DependencyProvider.get<PreferencesStorage>().readString(key: 'app.language'), 'en');
+        },
+        authService: auth,
+        repository: groups,
+      );
     },
   );
 
