@@ -5,11 +5,12 @@ import 'package:main_shell_feature/src/data/repository/profile_repository_impl.d
 import 'package:main_shell_feature/src/domain/interactor/profile_interactor.dart';
 
 void main() {
-  test('signed-out snapshots exclude stale profile fields', () async {
+  test('signed-out snapshots exclude stale profile fields', () {
     final auth = _Auth();
     final interactor = ProfileInteractorImpl(
       repository: ProfileRepositoryImpl(
-        source: ProfileSourceImpl(auth: auth, sessions: auth, languages: _Languages()),
+        source: ProfileSourceImpl(auth: auth, sessions: auth),
+        preferences: _Preferences(),
       ),
     );
     final snapshot = interactor.current;
@@ -17,24 +18,35 @@ void main() {
     expect(snapshot.profile, isNull);
   });
   test('storage and unexpected logout exceptions become safe typed failures', () async {
+    final auth = _Auth();
+    final preferences = _Preferences();
     final interactor = ProfileInteractorImpl(
       repository: ProfileRepositoryImpl(
-        source: ProfileSourceImpl(auth: _Auth(), sessions: _Auth(), languages: _Languages()..fail = true),
+        source: ProfileSourceImpl(auth: auth, sessions: auth),
+        preferences: preferences,
       ),
     );
+    expect((await interactor.saveLanguage(AppLanguage.en)).isRight(), isTrue);
+    expect(preferences.values, {appLanguageKey: 'en'});
+    preferences.fail = true;
     expect((await interactor.saveLanguage(AppLanguage.uk)).isLeft(), isTrue);
+    expect(preferences.values, {appLanguageKey: 'en'});
     expect((await interactor.signOut()).isLeft(), isTrue);
   });
 }
 
-class _Languages implements LanguagePreferences {
+class _Preferences implements PreferencesStorage {
+  final values = <String, String>{};
   bool fail = false;
+
   @override
-  Future<AppLanguage> load({AppLanguage fallback = AppLanguage.en}) async => fallback;
-  @override
-  Future<void> save(AppLanguage language) async {
+  Future<void> writeString({required String key, required String value}) async {
     if (fail) throw StateError('Test write failure');
+    values[key] = value;
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _Auth implements AuthService, AuthSessionSource {

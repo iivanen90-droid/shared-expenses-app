@@ -18,7 +18,14 @@ Future<void> run({required EnvironmentType environment}) async {
   final fallback = binding.platformDispatcher.locale.languageCode == 'uk' ? AppLanguage.uk : AppLanguage.en;
   AppLanguage language = fallback;
   try {
-    language = await DependencyProvider.get<LanguagePreferences>().load(fallback: fallback);
+    final preferences = DependencyProvider.get<PreferencesStorage>();
+    final code = await preferences.readString(key: appLanguageKey);
+    language = AppLanguage.values.where((value) => value.name == code).firstOrNull ?? fallback;
+  } on Object catch (error, stackTrace) {
+    DependencyProvider.get<CrashReportingService>().recordError(error, stackTrace);
+  }
+  try {
+    await clearLegacyLocale();
   } on Object catch (error, stackTrace) {
     DependencyProvider.get<CrashReportingService>().recordError(error, stackTrace);
   }

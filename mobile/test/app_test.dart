@@ -46,6 +46,8 @@ void main() {
     SharedPreferencesAsyncPlatform.instance = previousPlatform;
   });
   testWidgets('bootstrap requests portrait before DI and prepares the first frame', (tester) async {
+    tester.platformDispatcher.localeTestValue = const Locale('uk');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
     var orientationRequests = 0;
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     try {
@@ -59,7 +61,7 @@ void main() {
           return null;
         });
         SharedPreferences.setMockInitialValues({'locale': 'uk'});
-        await SharedPreferencesAsync().setString('app.language', 'en');
+        await SharedPreferencesAsync().setString(appLanguageKey, 'en');
         await bootstrap.run(environment: EnvironmentType.dev);
       });
       expect(orientationRequests, 1);
@@ -67,9 +69,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(LocalizationsWrapper), findsOneWidget);
       expect(tester.widget<LocalizationsWrapper>(find.byType(LocalizationsWrapper)).initialLocale, const Locale('en'));
+      expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).locale, const Locale('en'));
       expect((await SharedPreferences.getInstance()).getString('locale'), isNull);
     } finally {
       messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      await _disposeBootstrapApp(tester);
+    }
+  });
+
+  testWidgets('bootstrap falls back to the device language when only the legacy key exists', (tester) async {
+    tester.platformDispatcher.localeTestValue = const Locale('en');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    try {
+      await tester.runAsync(() async {
+        SharedPreferences.setMockInitialValues({'locale': 'uk'});
+        await bootstrap.run(environment: EnvironmentType.dev);
+      });
+      await tester.pumpAndSettle();
+      expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).locale, const Locale('en'));
+      expect((await SharedPreferences.getInstance()).getString('locale'), isNull);
+      expect(await SharedPreferencesAsync().getString(appLanguageKey), isNull);
+    } finally {
       await _disposeBootstrapApp(tester);
     }
   });
@@ -686,7 +706,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('Language'), findsOneWidget);
           expect(find.text('Home'), findsOneWidget);
-          expect(await DependencyProvider.get<PreferencesStorage>().readString(key: 'app.language'), 'en');
+          expect(await DependencyProvider.get<PreferencesStorage>().readString(key: appLanguageKey), 'en');
           await tester.tap(find.bySemanticsIdentifier('profile_logout'));
           await tester.pumpAndSettle();
           expect(find.text('Continue with Google'), findsOneWidget);
@@ -697,7 +717,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.bySemanticsIdentifier('profile_page'), findsNothing);
           expect(groups.groups.single.name, 'Local group');
-          expect(await DependencyProvider.get<PreferencesStorage>().readString(key: 'app.language'), 'en');
+          expect(await DependencyProvider.get<PreferencesStorage>().readString(key: appLanguageKey), 'en');
         },
         authService: auth,
         repository: groups,

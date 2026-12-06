@@ -104,8 +104,8 @@ Tests use the official in-memory async backend; shared_preferences_platform_inte
 of core and mobile with its version constrained at the root.
 
 The store is for noncritical settings, not financial records or secrets. The wrapper adds no business keys,
-logs neither keys nor values. LanguagePreferences owns the canonical language choice;
-easy_localization's old key is migrated and its own persistence is disabled.
+logs neither keys nor values. Profile and startup write and read the shared app.language key.
+Startup clears easy_localization's old key, and easy_localization's own persistence is disabled.
 Profile exposes language selection. See [Profile and language preferences](profile.md).
 
 ## UI, generation, and environments

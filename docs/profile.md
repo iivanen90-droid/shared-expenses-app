@@ -22,24 +22,20 @@ Supabase's existing encrypted session storage still owns session persistence.
 
 ## One durable language preference
 
-`LanguagePreferences` in core owns the `app.language` key through PreferencesStorage
-and supports `en` and `uk`. The bootstrap loads it before the first application
-frame, using a supported device language or English when no choice exists.
+Profile writes the shared app.language key through PreferencesStorage.
+Bootstrap reads the same key before the first application frame. It accepts en
+and uk, using a supported device language or English when no choice exists.
 Profile saves the choice first, then applies it with easy_localization to the
 whole application without recreating the router. A failed write shows an error
 and retains the previous language. Sign-out never clears this setting.
 
 easy_localization runs with `saveLocale: false`. It renders translations and handles
-runtime locale changes; it does not write a competing setting. The first load
-migrates its old `locale` key from legacy SharedPreferences into the canonical
-PreferencesStorage backend, then removes the legacy key. An existing canonical
-choice wins. Failed migration preserves the old value for retry.
-
-For easy_localization 3.0.8, `ensureInitialized()` caches that legacy value even
-when persistence will be disabled. Bootstrap therefore migrates preferences before
-calling it. Startup order is binding/debug semantics, awaited portrait request,
-DI registration, language restore/migration, localization initialization,
-ApplicationInitializer, then runApp with the restored locale.
+runtime locale changes. Bootstrap clears the old locale key in legacy
+SharedPreferences before initializing easy_localization 3.0.8 so its cached value
+cannot override the startup locale. An existing app.language choice is retained.
+A device with only the legacy key falls back to the supported device language or
+English. Startup restores the language and clears the old key after DI setup and
+before localization initialization.
 
 ## Logout and local data
 
@@ -59,7 +55,7 @@ Do not describe logout as deleting local data or providing account-isolated stor
 ## Verification
 
 Tests cover real SDK profile mapping/removal, safe diagnostic strings, persistence,
-legacy migration and conflicting settings, failed language writes, profile/session
+legacy key cleanup and language fallback, failed language writes, profile/session
 changes, duplicate/failed logout and disposal. Mobile integration exercises visible
 identity, immediate translation of the navigation labels, persisted language,
 logout retry, cleared navigation history, and preserved local groups. Bootstrap

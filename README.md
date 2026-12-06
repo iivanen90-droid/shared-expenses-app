@@ -169,7 +169,7 @@ After `WidgetsFlutterBinding.ensureInitialized()`, mobile calls
 A saved language takes precedence; otherwise, a supported system language is selected.
 English (`en`) is the fallback for unsupported languages and missing translations.
 MaterialApp receives delegates, supportedLocales, and the current `context.locale`, so
-Profile persists the choice through core LanguagePreferences / PreferencesStorage, then
+Profile persists the choice through the core PreferencesStorage, then
 `context.setLocale` updates the UI. easy_localization's own persistence is disabled.
 Bootstrap restores the choice before runApp. See [Profile and language preferences](docs/profile.md).
 There is no language-selection screen yet.
@@ -265,7 +265,7 @@ Direct pushes, force pushes, deleting develop, and administrator bypass are proh
 Agent rules are in [AGENTS.md](AGENTS.md); the development workflow is in [CLAUDE.md](CLAUDE.md).
 
 Application startup: Flutter binding → debug semantics → await portraitUp → register core and feature DI →
-restore/migrate language → localization → await ApplicationInitializer.initialize() (error handlers and startup readiness) → runApp.
+restore language and clear the old locale key → localization → await ApplicationInitializer.initialize() (error handlers and startup readiness) → runApp.
 Splash retains recovery after initialization failure. New Cubits extend SafeCubitWrapper,
 which ignores emit after close. Feature registration and error-handler lifecycle are documented
 in the [architecture](docs/architecture.md).

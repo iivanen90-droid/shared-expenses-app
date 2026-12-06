@@ -5,14 +5,12 @@ abstract interface class ProfileSource {
   ProfileSnapshot get current;
   Stream<ProfileSnapshot> watch();
   Future<Either<AuthenticationFailure, Unit>> signOut();
-  Future<void> saveLanguage(AppLanguage language);
 }
 
 final class ProfileSourceImpl implements ProfileSource {
-  const ProfileSourceImpl({required this._auth, required this._sessions, required this._languages});
+  const ProfileSourceImpl({required this._auth, required this._sessions});
   final AuthService _auth;
   final AuthSessionSource _sessions;
-  final LanguagePreferences _languages;
   @override
   ProfileSnapshot get current {
     final account = _sessions.current;
@@ -27,6 +25,4 @@ final class ProfileSourceImpl implements ProfileSource {
   Stream<ProfileSnapshot> watch() => _sessions.watchChanges().map((_) => current);
   @override
   Future<Either<AuthenticationFailure, Unit>> signOut() => _auth.signOut();
-  @override
-  Future<void> saveLanguage(AppLanguage language) => _languages.save(language);
 }

@@ -9,11 +9,13 @@ abstract interface class MainShellDataDependencyModuleResolver {
       () => ProfileSourceImpl(
         auth: DependencyProvider.get<AuthService>(),
         sessions: DependencyProvider.get<AuthSessionSource>(),
-        languages: DependencyProvider.get<LanguagePreferences>(),
       ),
     );
     DependencyProvider.registerLazySingleton<ProfileRepository>(
-      () => ProfileRepositoryImpl(source: DependencyProvider.get<ProfileSource>()),
+      () => ProfileRepositoryImpl(
+        source: DependencyProvider.get<ProfileSource>(),
+        preferences: DependencyProvider.get<PreferencesStorage>(),
+      ),
     );
   }
 }
