@@ -11,10 +11,9 @@ void main() {
   late _Interactor interactor;
   late ProfileCubit cubit;
   Future<void> flush() => Future<void>.delayed(Duration.zero);
-  setUp(() async {
+  setUp(() {
     interactor = _Interactor();
     cubit = ProfileCubit(interactor: interactor)..initialize(AppLanguage.uk);
-    await flush();
   });
   tearDown(() async {
     await cubit.close();
