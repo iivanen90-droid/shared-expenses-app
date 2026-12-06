@@ -1,0 +1,13 @@
+import 'package:core/core.dart';
+import 'package:home_feature/src/domain/entity/expense_draft.dart';
+import 'package:home_feature/src/domain/entity/group_expense.dart';
+import 'package:home_feature/src/domain/entity/home_group.dart';
+
+final class ExpensesStorageFailure extends Failure {
+  const ExpensesStorageFailure();
+}
+
+abstract interface class GroupExpensesRepository {
+  Future<Either<ExpensesStorageFailure, List<GroupExpense>>> load(HomeGroup group);
+  Future<Either<ExpensesStorageFailure, Unit>> add(HomeGroup group, NewGroupExpense expense);
+}

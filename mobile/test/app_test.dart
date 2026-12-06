@@ -262,6 +262,67 @@ void main() {
     });
   });
 
+  testWidgets('expense entry validates, retries a failed save and refreshes the group list', (tester) async {
+    final groups = _GroupsRepository()
+      ..groups.add(
+        const HomeGroup(
+          id: 40,
+          stableId: 'city-trip',
+          name: 'City trip',
+          emoji: '🧳',
+          currencyCode: 'UAH',
+          participants: ['Alex', 'Sam', 'Kim'],
+        ),
+      );
+    final expenses = _ExpensesRepository();
+
+    await _withApp(
+      tester,
+      translations,
+      () async {
+        Future<void> tapAndSettle(Finder target) async {
+          await tester.ensureVisible(target);
+          await tester.tap(target);
+          await tester.pumpAndSettle();
+        }
+
+        await tester.pumpAndSettle();
+        await tapAndSettle(find.text('City trip'));
+        await tapAndSettle(find.text('Додати витрату'));
+        final submit = find.bySemanticsIdentifier('expense_submit');
+        await tapAndSettle(submit);
+        expect(find.text('Введіть назву.'), findsOneWidget);
+        expect(find.text('Виберіть, хто сплатив.'), findsOneWidget);
+        expect(expenses.attempts, 0);
+
+        await tester.enterText(find.bySemanticsIdentifier('expense_title'), '  Coffee  ');
+        await tester.enterText(find.bySemanticsIdentifier('expense_amount'), '100,00');
+        await tester.pumpAndSettle();
+        expect(find.text('33,34 UAH'), findsOneWidget);
+        expect(find.text('33,33 UAH'), findsNWidgets(2));
+        await tapAndSettle(find.byType(DropdownButtonFormField<int>));
+        await tapAndSettle(find.text('Sam').last);
+        await tapAndSettle(find.widgetWithText(CheckboxListTile, 'Sam'));
+        expect(find.text('50,00 UAH'), findsNWidgets(2));
+
+        await tapAndSettle(submit);
+        expect(find.text('Не вдалося зберегти витрату. Спробуйте ще раз.'), findsOneWidget);
+        expect(expenses.attempts, 1);
+        await tapAndSettle(submit);
+        expect(expenses.attempts, 2);
+        expect(expenses.saved?.splitIndices, [0, 2]);
+        expect(expenses.saved?.payerIndex, 1);
+        expect(find.text('City trip'), findsOneWidget);
+        expect(find.text('Coffee'), findsOneWidget);
+        expect(find.text('Сплатив(-ла) Sam'), findsOneWidget);
+        expect(find.text('100,00 UAH'), findsOneWidget);
+        expect(find.text('Сьогодні'), findsOneWidget);
+      },
+      repository: groups,
+      expensesRepository: expenses,
+    );
+  });
+
   testWidgets('the open modal translates both options when the locale changes', (tester) async {
     await _withApp(tester, translations, () async {
       await tester.pumpAndSettle();
@@ -690,11 +751,16 @@ Future<void> _withApp(
   Future<void> Function() testBody, {
   ApplicationInitializer? initializer,
   _GroupsRepository? repository,
+  GroupExpensesRepository? expensesRepository,
   AuthService? authService,
 }) async {
   final groups = repository ?? _GroupsRepository();
   try {
     MainDependenciesModuleResolver.register(environment: EnvironmentType.dev);
+    if (expensesRepository != null) {
+      await GetIt.instance.unregister<GroupExpensesRepository>();
+      DependencyProvider.registerLazySingleton<GroupExpensesRepository>(() => expensesRepository);
+    }
     if (authService != null) {
       await GetIt.instance.unregister<AuthService>();
       DependencyProvider.registerLazySingleton<AuthService>(() => authService);
@@ -724,6 +790,36 @@ Future<void> _disposeApp(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox.shrink());
   } finally {
     await DependencyProvider.reset();
+  }
+}
+
+class _ExpensesRepository implements GroupExpensesRepository {
+  NewGroupExpense? saved;
+  int attempts = 0;
+
+  @override
+  Future<Either<ExpensesStorageFailure, Unit>> add(HomeGroup group, NewGroupExpense expense) async {
+    attempts++;
+    if (attempts == 1) return const Left(ExpensesStorageFailure());
+    saved = expense;
+    return const Right(unit);
+  }
+
+  @override
+  Future<Either<ExpensesStorageFailure, List<GroupExpense>>> load(HomeGroup group) async {
+    final expense = saved;
+    if (expense == null) return const Right([]);
+    return Right([
+      GroupExpense(
+        stableId: 'expense',
+        categoryEmoji: expense.categoryEmoji,
+        title: expense.title,
+        payer: group.participants[expense.payerIndex],
+        occurredAt: expense.date,
+        amountInMinorUnits: expense.amountInMinorUnits,
+        currencyCode: group.currencyCode,
+      ),
+    ]);
   }
 }
 

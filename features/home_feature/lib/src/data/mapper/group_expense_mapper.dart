@@ -1,0 +1,35 @@
+import 'package:home_feature/src/data/model/group_expense_record.dart';
+import 'package:home_feature/src/domain/entity/expense_draft.dart';
+import 'package:home_feature/src/domain/entity/group_expense.dart';
+import 'package:home_feature/src/domain/entity/home_group.dart';
+import 'package:uuid/uuid.dart';
+
+final class GroupExpenseMapper {
+  const GroupExpenseMapper();
+
+  GroupExpenseRecord toRecord(HomeGroup group, NewGroupExpense expense) => GroupExpenseRecord(
+    stableId: const Uuid().v4(),
+    groupStableId: group.stableId,
+    categoryEmoji: expense.categoryEmoji,
+    title: expense.title,
+    payerIndex: expense.payerIndex,
+    payerName: group.participants[expense.payerIndex],
+    day: DateTime.utc(expense.date.year, expense.date.month, expense.date.day),
+    amountInMinorUnits: expense.amountInMinorUnits,
+    currencyCode: group.currencyCode,
+    splitParticipantIndices: expense.splitIndices,
+  );
+
+  GroupExpense toDomain(GroupExpenseRecord expense) {
+    final day = expense.day.toUtc();
+    return GroupExpense(
+      stableId: expense.stableId,
+      categoryEmoji: expense.categoryEmoji,
+      title: expense.title,
+      payer: expense.payerName,
+      occurredAt: DateTime(day.year, day.month, day.day),
+      amountInMinorUnits: expense.amountInMinorUnits,
+      currencyCode: expense.currencyCode,
+    );
+  }
+}

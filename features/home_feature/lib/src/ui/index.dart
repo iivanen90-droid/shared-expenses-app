@@ -1,3 +1,4 @@
+export 'add_expense/add_expense_page.dart';
 export 'di/home_ui_dependency_module_resolver.dart';
 export 'home/home_page.dart';
 export 'group/group_details_page.dart';
