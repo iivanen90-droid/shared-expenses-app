@@ -67,8 +67,6 @@ void main() {
   });
 
   testWidgets('an explicitly restored English locale is used on launch', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    await EasyLocalization.ensureInitialized();
     await tester.pumpWidget(
       LocalizationsWrapper(
         initialLocale: const Locale('en'),
@@ -84,8 +82,6 @@ void main() {
   });
 
   testWidgets('an unsupported launch locale falls back to English', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    await EasyLocalization.ensureInitialized();
     await tester.pumpWidget(
       LocalizationsWrapper(
         initialLocale: const Locale('de'),
