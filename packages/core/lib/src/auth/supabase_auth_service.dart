@@ -63,7 +63,7 @@ final class SupabaseAuthService implements AuthService {
   Future<void> _initialize() async {
     if (_configuration.isEmpty) return;
     if (!_configuration.isValid) {
-      _publishFailure(const AuthenticationFailure(AuthenticationFailureKind.configuration));
+      _publishSession(failure: const AuthenticationFailure(AuthenticationFailureKind.configuration));
       return;
     }
     final storage = SupabaseStorageAdapter(namespace: _storageNamespace, storage: _storage);
@@ -84,13 +84,13 @@ final class SupabaseAuthService implements AuthService {
       await _publishStoredSession();
       _sessionSubscription = _supabase!.client.auth.onAuthStateChange.listen((_) {
         _sessionNotifications = _sessionNotifications.then((_) => _publishStoredSession());
-      }, onError: (Object error, StackTrace stack) => _publishFailure(_mapFailure(error)));
+      }, onError: (Object error, StackTrace stack) => _publishSession(failure: _mapFailure(error)));
       _linkSubscription = (_callbackLinks ?? AppLinks().uriLinkStream).listen(
         _handleCallback,
-        onError: (Object error, StackTrace stack) => _publishFailure(_mapFailure(error)),
+        onError: (Object error, StackTrace stack) => _publishSession(failure: _mapFailure(error)),
       );
     } on Object catch (error) {
-      _publishFailure(_mapFailure(error));
+      _publishSession(failure: _mapFailure(error));
     }
   }
 
@@ -98,9 +98,9 @@ final class SupabaseAuthService implements AuthService {
     try {
       await _storage.flush();
       if (!_acceptCallbacks && _sessionStatus == AuthenticationStatus.signedIn) return;
-      _session.update(_sessionStatus, profile: _currentProfile);
+      _publishSession();
     } on SecureStorageFailure {
-      _publishFailure(const AuthenticationFailure(AuthenticationFailureKind.storage));
+      _publishSession(failure: const AuthenticationFailure(AuthenticationFailureKind.storage));
     }
   }
 
@@ -111,7 +111,7 @@ final class SupabaseAuthService implements AuthService {
       try {
         await _supabase!.client.auth.getSessionFromUrl(uri);
       } on Object catch (error) {
-        if (_acceptCallbacks) _publishFailure(_mapFailure(error));
+        if (_acceptCallbacks) _publishSession(failure: _mapFailure(error));
       }
     });
   }
@@ -133,8 +133,8 @@ final class SupabaseAuthService implements AuthService {
     return const AuthenticationFailure(AuthenticationFailureKind.connection);
   }
 
-  void _publishFailure(AuthenticationFailure failure) =>
-      _session.update(_sessionStatus, failure: failure, profile: _currentProfile);
+  void _publishSession({AuthenticationFailure? failure}) =>
+      _session.update(_sessionStatus, profile: _currentProfile, failure: failure);
 
   @override
   Future<Either<AuthenticationFailure, Unit>> launchSignIn({required AuthSource source}) async {
@@ -144,7 +144,7 @@ final class SupabaseAuthService implements AuthService {
       await _signOutOperation;
       await _callbackQueue;
       _acceptCallbacks = true;
-      _session.update(_sessionStatus, profile: _currentProfile);
+      _publishSession();
       final launched = await supabase.client.auth.signInWithOAuth(
         switch (source) {
           AuthSource.google => OAuthProvider.google,
@@ -176,21 +176,21 @@ final class SupabaseAuthService implements AuthService {
       await _storage.delete('$_storageNamespace:session');
       await supabase.client.auth.signOut(scope: SignOutScope.local);
       await _storage.flush();
-      _session.update(_sessionStatus, profile: _currentProfile);
+      _publishSession();
       return const Right(unit);
     } on Object catch (error) {
       // The SDK clears local auth before attempting remote token revocation.
       if (supabase.client.auth.currentSession == null) {
         try {
           await _storage.flush();
-          _session.update(_sessionStatus, profile: _currentProfile);
+          _publishSession();
           return const Right(unit);
         } on SecureStorageFailure {
           /* Report failed persistence below. */
         }
       }
       final failure = _mapFailure(error);
-      _publishFailure(failure);
+      _publishSession(failure: failure);
       return Left(failure);
     }
   }
