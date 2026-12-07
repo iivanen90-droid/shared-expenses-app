@@ -48,6 +48,11 @@ Future<void> _openGroup(WidgetTester tester, List<GroupExpense> expenses, Locale
   await tester.pumpAndSettle();
 }
 
+Future<void> _tapAndSettle(WidgetTester tester, Finder target) async {
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
@@ -66,21 +71,17 @@ void main() {
     expect(find.byType(Tab), findsNWidgets(2));
     expect(find.text('No expenses yet'), findsOneWidget);
 
-    await tester.tap(find.text('Add Expense'));
-    await tester.pumpAndSettle();
+    await _tapAndSettle(tester, find.text('Add Expense'));
     expect(find.text('This action will be available later'), findsOneWidget);
-    await tester.tap(find.byTooltip('Group actions'));
-    await tester.pumpAndSettle();
+    await _tapAndSettle(tester, find.byTooltip('Group actions'));
     for (final label in ['Edit', 'Share', 'Insights', 'Delete']) {
       expect(find.text(label), findsOneWidget);
     }
     expect(find.text('Archive'), findsNothing);
-    await tester.tap(find.text('Delete'));
-    await tester.pumpAndSettle();
+    await _tapAndSettle(tester, find.text('Delete'));
     expect(find.text('Trip'), findsOneWidget);
 
-    await tester.tap(find.text('Balances'));
-    await tester.pumpAndSettle();
+    await _tapAndSettle(tester, find.text('Balances'));
     expect(find.text('Balances will be available later'), findsOneWidget);
     expect(find.text('Add Expense'), findsNothing);
   });
@@ -126,8 +127,7 @@ void main() {
     expect(find.text('1\u00a0200 JPY'), findsOneWidget);
     expect(find.text('-0,50 UAH'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Пошук витрат'));
-    await tester.pumpAndSettle();
+    await _tapAndSettle(tester, find.byTooltip('Пошук витрат'));
     await tester.enterText(find.byType(TextField), ' COFFEE ');
     await tester.pumpAndSettle();
     expect(recent, findsOneWidget);
@@ -141,8 +141,7 @@ void main() {
     expect(find.text('За вашим запитом витрат не знайдено'), findsOneWidget);
     expect(recent, findsNothing);
 
-    await tester.tap(find.byTooltip('Закрити пошук витрат'));
-    await tester.pumpAndSettle();
+    await _tapAndSettle(tester, find.byTooltip('Закрити пошук витрат'));
     expect(find.text('Train'), findsOneWidget);
   });
 }
