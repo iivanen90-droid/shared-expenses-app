@@ -149,6 +149,8 @@ void main() {
 }
 
 class _Gateway implements AuthService, AuthSessionSource {
+  @override
+  AuthenticationProfile? get currentProfile => null;
   final updates = StreamController<AuthenticationSnapshot>.broadcast();
   final launch = Completer<Either<AuthenticationFailure, Unit>>();
   @override

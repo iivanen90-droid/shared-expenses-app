@@ -75,5 +75,11 @@
   "groupLocalOnly": "Saved on this device only",
   "groupUploaded": "Uploaded to the server",
   "groupRemoteNotConfirmed": "Saved on this device. Upload is not confirmed; automatic retry is not available yet.",
-  "authCancelling": "Cancelling sign-in…"
+  "authCancelling": "Cancelling sign-in…",
+  "profileNameMissing": "Name unavailable",
+  "profileEmailMissing": "Email unavailable",
+  "profileLanguage": "Language",
+  "profileLoadFailed": "Unable to load your account details.",
+  "profileLanguageFailed": "Unable to save the language. Try again.",
+  "profileLogoutFailed": "Unable to sign out. Please try again."
 }
