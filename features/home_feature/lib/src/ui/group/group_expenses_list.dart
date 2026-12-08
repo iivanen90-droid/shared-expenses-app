@@ -14,8 +14,9 @@ class GroupExpensesList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final search = query.trim().toLowerCase();
-    final matches = expenses.where((expense) => expense.title.toLowerCase().contains(search)).toList()
-      ..sort((first, second) => second.occurredAt.compareTo(first.occurredAt));
+    final matches = expenses.where((expense) => expense.title.toLowerCase().contains(search)).toList();
+
+    matches.sort((first, second) => second.occurredAt.compareTo(first.occurredAt));
     if (matches.isEmpty) {
       final emptyGroup = expenses.isEmpty;
       return Center(
@@ -52,7 +53,7 @@ class GroupExpensesList extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
       children: [
-        for (final MapEntry(key: day, value: entries) in expensesByDay.entries) ...[
+        for (final MapEntry(key: day, value: dailyExpenses) in expensesByDay.entries) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
             child: Semantics(
@@ -63,7 +64,7 @@ class GroupExpensesList extends StatelessWidget {
               ),
             ),
           ),
-          for (final expense in entries) _ExpenseRow(expense: expense, locale: locale),
+          for (final expense in dailyExpenses) _ExpenseRow(expense: expense, locale: locale),
         ],
       ],
     );

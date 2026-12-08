@@ -43,9 +43,11 @@ class _GroupDetailsContentState extends State<GroupDetailsContent> with SingleTi
   }
 
   void _showUnavailable() {
+    final message = LocaleKeys.groupActionUnavailable.tr(context: context);
+
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(LocaleKeys.groupActionUnavailable.tr(context: context))));
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
