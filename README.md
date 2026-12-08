@@ -265,7 +265,7 @@ Direct pushes, force pushes, deleting develop, and administrator bypass are proh
 Agent rules are in [AGENTS.md](AGENTS.md); the development workflow is in [CLAUDE.md](CLAUDE.md).
 
 Application startup: Flutter binding → debug semantics → await portraitUp → register core and feature DI →
-restore language and clear the old locale key → localization → await ApplicationInitializer.initialize() (error handlers and startup readiness) → runApp.
+restore language → localization → await ApplicationInitializer.initialize() (error handlers and startup readiness) → runApp.
 Splash retains recovery after initialization failure. New Cubits extend SafeCubitWrapper,
 which ignores emit after close. Feature registration and error-handler lifecycle are documented
 in the [architecture](docs/architecture.md).

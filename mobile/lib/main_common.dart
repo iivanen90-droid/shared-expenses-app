@@ -24,11 +24,6 @@ Future<void> run({required EnvironmentType environment}) async {
   } on Object catch (error, stackTrace) {
     DependencyProvider.get<CrashReportingService>().recordError(error, stackTrace);
   }
-  try {
-    await clearLegacyLocale();
-  } on Object catch (error, stackTrace) {
-    DependencyProvider.get<CrashReportingService>().recordError(error, stackTrace);
-  }
   await EasyLocalization.ensureInitialized();
   try {
     await DependencyProvider.get<ApplicationInitializer>().initialize();

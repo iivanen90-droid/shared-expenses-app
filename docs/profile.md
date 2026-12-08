@@ -30,12 +30,8 @@ whole application without recreating the router. A failed write shows an error
 and retains the previous language. Sign-out never clears this setting.
 
 easy_localization runs with `saveLocale: false`. It renders translations and handles
-runtime locale changes. Bootstrap clears the old locale key in legacy
-SharedPreferences before initializing easy_localization 3.0.8 so its cached value
-cannot override the startup locale. An existing app.language choice is retained.
-A device with only the legacy key falls back to the supported device language or
-English. Startup restores the language and clears the old key after DI setup and
-before localization initialization.
+runtime locale changes. Startup reads the saved language after DI setup and
+passes the result to the localization wrapper.
 
 ## Logout and local data
 
@@ -55,7 +51,7 @@ Do not describe logout as deleting local data or providing account-isolated stor
 ## Verification
 
 Tests cover real SDK profile mapping/removal, safe diagnostic strings, persistence,
-legacy key cleanup and language fallback, failed language writes, profile/session
+startup language fallback, failed language writes, profile/session
 changes, duplicate/failed logout and disposal. Mobile integration exercises visible
 identity, immediate translation of the navigation labels, persisted language,
 logout retry, cleared navigation history, and preserved local groups. Bootstrap
