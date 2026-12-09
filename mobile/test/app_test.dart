@@ -282,6 +282,59 @@ void main() {
     });
   });
 
+  testWidgets('expense fields retain their text after scrolling through a long form', (tester) async {
+    final groups = _GroupsRepository()
+      ..groups.add(
+        HomeGroup(
+          id: 40,
+          stableId: 'long-trip',
+          name: 'Long trip',
+          emoji: '🧳',
+          currencyCode: 'UAH',
+          participants: List.generate(40, (index) => 'Participant ${index + 1}'),
+        ),
+      );
+
+    await _withApp(
+      tester,
+      translations,
+      () async {
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Long trip'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Додати витрату'));
+        await tester.pumpAndSettle();
+
+        final title = find.bySemanticsIdentifier('expense_title');
+        final amount = find.bySemanticsIdentifier('expense_amount');
+        final form = find.byType(ListView);
+        await tester.enterText(title, 'Coffee');
+        await tester.enterText(amount, '100,00');
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
+
+        await tester.drag(form, const Offset(0, -2400));
+        await tester.pumpAndSettle();
+        expect(title, findsNothing);
+        expect(amount, findsNothing);
+
+        await tester.drag(form, const Offset(0, 2800));
+        await tester.pumpAndSettle();
+        expect(find.descendant(of: title, matching: find.byType(EditableText)), findsOneWidget);
+        expect(
+          tester.widget<EditableText>(find.descendant(of: title, matching: find.byType(EditableText))).controller.text,
+          'Coffee',
+        );
+        expect(
+          tester.widget<EditableText>(find.descendant(of: amount, matching: find.byType(EditableText))).controller.text,
+          '100,00',
+        );
+      },
+      repository: groups,
+      expensesRepository: _ExpensesRepository(),
+    );
+  });
+
   testWidgets('expense entry validates, retries a failed save and refreshes the group list', (tester) async {
     final groups = _GroupsRepository()
       ..groups.add(

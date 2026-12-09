@@ -30,11 +30,12 @@ Future<void> _openGroup(
   Locale locale, {
   Future<bool> Function()? onAddExpense,
 }) async {
-  SharedPreferences.setMockInitialValues({'locale': locale.languageCode});
+  SharedPreferences.setMockInitialValues({});
   await EasyLocalization.ensureInitialized();
   final theme = AppTheme.main();
   await tester.pumpWidget(
     LocalizationsWrapper(
+      initialLocale: locale,
       assetLoader: _translations,
       child: Builder(
         builder: (context) => AppThemeProvider(
@@ -103,6 +104,33 @@ void main() {
     await _tapAndSettle(tester, find.text('Balances'));
     expect(find.text('Balances will be available later'), findsOneWidget);
     expect(find.text('Add Expense'), findsNothing);
+  });
+
+  testWidgets('same-day expenses keep their input order before and after search', (tester) async {
+    final recentDay = DateTime(2025, 1, 2);
+    final earlierDay = DateTime(2025, 1, 1);
+    final expenses = List.generate(
+      48,
+      (index) => GroupExpense(
+        stableId: 'expense-$index',
+        categoryEmoji: '☕',
+        title: index == 1 ? 'Train' : 'Coffee $index',
+        payer: 'Sam',
+        occurredAt: index.isEven ? recentDay : earlierDay,
+        amountInMinorUnits: 100,
+        currencyCode: 'UAH',
+      ),
+    );
+    await _openGroup(tester, expenses, const Locale('en'));
+
+    final first = find.text('Coffee 0');
+    final second = find.text('Coffee 2');
+    expect(tester.getTopLeft(first).dy, lessThan(tester.getTopLeft(second).dy));
+
+    await _tapAndSettle(tester, find.byTooltip('Search expenses'));
+    await tester.enterText(find.byType(TextField), 'coffee');
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(first).dy, lessThan(tester.getTopLeft(second).dy));
   });
 
   testWidgets('search filters by title and keeps localized date sections in descending order', (tester) async {

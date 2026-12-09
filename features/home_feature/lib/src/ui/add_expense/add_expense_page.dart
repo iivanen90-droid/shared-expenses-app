@@ -62,11 +62,26 @@ class AddExpensePage extends StatelessWidget {
   );
 }
 
-class _ExpenseForm extends StatelessWidget {
+class _ExpenseForm extends StatefulWidget {
   const _ExpenseForm({required this.group, required this.state});
 
   final HomeGroup group;
   final AddExpenseState state;
+
+  @override
+  State<_ExpenseForm> createState() => _ExpenseFormState();
+}
+
+class _ExpenseFormState extends State<_ExpenseForm> {
+  late final _titleController = TextEditingController(text: widget.state.title);
+  late final _amountController = TextEditingController(text: widget.state.amount);
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _amountController.dispose();
+    super.dispose();
+  }
 
   Future<void> _chooseCategory(BuildContext context, AddExpenseCubit cubit) async {
     final emoji = await showModalBottomSheet<String>(
@@ -82,7 +97,7 @@ class _ExpenseForm extends StatelessWidget {
     final now = DateTime.now();
     final date = await showDatePicker(
       context: context,
-      initialDate: state.date,
+      initialDate: widget.state.date,
       firstDate: DateTime(now.year - 100),
       lastDate: DateTime(now.year + 100, 12, 31),
     );
@@ -92,11 +107,12 @@ class _ExpenseForm extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<AddExpenseCubit>();
+    final state = widget.state;
     final enabled = state.status == AddExpenseStatus.editing;
-    final currency = group.currencyCode;
+    final currency = widget.group.currencyCode;
     final digits = expenseFractionDigits(currency);
     final locale = context.locale.toString();
-    final participants = group.participants.asMap();
+    final participants = widget.group.participants.asMap();
     final titleError = state.errors.contains(ExpenseField.title);
     final amountError = state.errors.contains(ExpenseField.amount);
     final payerError = state.errors.contains(ExpenseField.payer);
@@ -111,6 +127,7 @@ class _ExpenseForm extends StatelessWidget {
               child: Semantics(
                 identifier: 'expense_title',
                 child: TextField(
+                  controller: _titleController,
                   enabled: enabled,
                   onChanged: cubit.changeTitle,
                   textCapitalization: TextCapitalization.sentences,
@@ -137,6 +154,7 @@ class _ExpenseForm extends StatelessWidget {
               child: Semantics(
                 identifier: 'expense_amount',
                 child: TextField(
+                  controller: _amountController,
                   enabled: enabled,
                   onChanged: cubit.changeAmount,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),

@@ -1,5 +1,6 @@
 import 'package:common/common.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/material.dart';
 import 'package:home_feature/src/domain/entity/group_expense.dart';
 import 'package:home_feature/src/ui/group/expense_amount_format.dart';
@@ -16,7 +17,7 @@ class GroupExpensesList extends StatelessWidget {
     final search = query.trim().toLowerCase();
     final matches = expenses.where((expense) => expense.title.toLowerCase().contains(search)).toList();
 
-    matches.sort((first, second) => second.occurredAt.compareTo(first.occurredAt));
+    mergeSort(matches, compare: (first, second) => second.occurredAt.compareTo(first.occurredAt));
     if (matches.isEmpty) {
       final emptyGroup = expenses.isEmpty;
       return Center(
