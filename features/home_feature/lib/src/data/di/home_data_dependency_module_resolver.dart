@@ -16,9 +16,11 @@ abstract interface class HomeDataDependencyModuleResolver {
       dispose: (source) => source.close(),
     );
     DependencyProvider.registerLazySingleton<HomeGroupsSource>(DependencyProvider.get<BoxHomeGroupsSource>);
-    DependencyProvider.registerLazySingleton<GroupExpensesSource>(
-      () => BoxGroupExpensesSource(openDatabase: DependencyProvider.get<BoxHomeGroupsSource>().openDatabase),
-    );
+
+    DependencyProvider.registerLazySingleton<GroupExpensesSource>(() {
+      final groupsSource = DependencyProvider.get<BoxHomeGroupsSource>();
+      return BoxGroupExpensesSource(openDatabase: groupsSource.openDatabase);
+    });
     DependencyProvider.registerLazySingleton<GroupExpenseMapper>(GroupExpenseMapper.new);
     DependencyProvider.registerLazySingleton<GroupExpensesRepository>(
       () => GroupExpensesRepositoryImpl(
@@ -26,6 +28,7 @@ abstract interface class HomeDataDependencyModuleResolver {
         mapper: DependencyProvider.get<GroupExpenseMapper>(),
       ),
     );
+
     DependencyProvider.registerLazySingleton<HomeGroupMapper>(() => const HomeGroupMapper());
     DependencyProvider.registerLazySingleton<HomeGroupsRemoteSource>(
       () => HomeGroupsRemoteSourceImpl(database: DependencyProvider.get<RemoteDatabase>()),
