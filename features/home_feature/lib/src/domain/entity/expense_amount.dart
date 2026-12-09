@@ -7,8 +7,10 @@ int? parseExpenseAmount(String input, int fractionDigits) {
   final parts = text.split(RegExp(r'[.,]'));
   final fraction = parts.length == 2 ? parts.last : '';
   if (fraction.length > fractionDigits) return null;
-  final units = int.tryParse('${parts.first}${fraction.padRight(fractionDigits, '0')}');
-  return units != null && units > 0 && units <= _maxMinorUnits ? units : null;
+  final paddedFraction = fraction.padRight(fractionDigits, '0');
+  final units = int.tryParse('${parts.first}$paddedFraction');
+  if (units == null || units <= 0 || units > _maxMinorUnits) return null;
+  return units;
 }
 
 /// Input order is the group participant order. Give spare minor units to its first entries.

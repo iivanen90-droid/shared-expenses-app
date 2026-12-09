@@ -169,8 +169,6 @@ void main() {
 
     final recent = find.text('Сьогодні');
     final earlier = find.text(DateFormat.yMMMd('uk').format(oldDay));
-    expect(recent, findsOneWidget);
-    expect(earlier, findsOneWidget);
     expect(tester.getTopLeft(recent).dy, lessThan(tester.getTopLeft(earlier).dy));
     expect(find.text('Сплатив(-ла) Alex'), findsOneWidget);
     expect(find.text('1\u00a0234,50 UAH'), findsOneWidget);

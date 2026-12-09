@@ -169,9 +169,10 @@ class _ExpenseFormState extends State<_ExpenseForm> {
             const SizedBox(width: 8),
             OutlinedButton(
               onPressed: enabled
-                  ? () => ScaffoldMessenger.of(
-                      context,
-                    ).showSnackBar(SnackBar(content: Text(LocaleKeys.expenseCurrencyUnavailable.tr(context: context))))
+                  ? () {
+                      final message = LocaleKeys.expenseCurrencyUnavailable.tr(context: context);
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+                    }
                   : null,
               child: Text(currency),
             ),
@@ -256,10 +257,10 @@ class _ExpenseSplit extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<AddExpenseCubit>();
-    final selection = state.splitIndices.toList()..sort();
+    final selectedIndices = participants.keys.where(state.splitIndices.contains).toList();
     final amount = parseExpenseAmount(state.amount, digits) ?? 0;
-    final shares = equalExpenseShares(amount, selection.length);
-    final shareByParticipant = {for (var i = 0; i < selection.length; i++) selection[i]: shares[i]};
+    final shares = equalExpenseShares(amount, selectedIndices.length);
+    final shareByParticipant = Map<int, int>.fromIterables(selectedIndices, shares);
     final locale = context.locale.toString();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
