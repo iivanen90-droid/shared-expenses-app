@@ -1,4 +1,5 @@
 import 'package:core/core.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:home_feature/objectbox.g.dart';
 import 'package:home_feature/src/data/model/group_expense_record.dart';
 import 'package:home_feature/src/data/model/home_group_record.dart';
@@ -37,8 +38,7 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
       if (group == null || group.stableId != expense.groupStableId || group.currencyCode != expense.currencyCode) {
         throw StateError('Expense group changed');
       }
-      if (group.participants.length != participants.length ||
-          group.participants.indexed.any((entry) => participants[entry.$1] != entry.$2)) {
+      if (!listEquals(group.participants, participants)) {
         throw StateError('Expense participants changed');
       }
       database.box<GroupExpenseRecord>().put(expense, mode: PutMode.insert);
