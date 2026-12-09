@@ -12,21 +12,27 @@ final class GroupDetailsCubit extends SafeCubitWrapper<GroupDetailsState> {
   Future<void> initialize(int groupId) async {
     emit(const GroupDetailsState());
     final result = await _interactor.getGroupById(groupId);
-    await result.match((_) async => emit(const GroupDetailsState(status: GroupDetailsStatus.failed)), (group) async {
-      if (group == null) {
-        emit(const GroupDetailsState(status: GroupDetailsStatus.missing));
-        return;
-      }
-      final expenses = await _expenses.load(group);
-      emit(
-        GroupDetailsState(
-          status: GroupDetailsStatus.ready,
-          group: group,
-          expenses: expenses.getOrElse((_) => const []),
-          expensesFailed: expenses.isLeft(),
-        ),
-      );
-    });
+
+    if (result.isLeft()) {
+      emit(const GroupDetailsState(status: GroupDetailsStatus.failed));
+      return;
+    }
+
+    final group = result.getOrElse((_) => null);
+    if (group == null) {
+      emit(const GroupDetailsState(status: GroupDetailsStatus.missing));
+      return;
+    }
+
+    final expenses = await _expenses.load(group);
+    emit(
+      GroupDetailsState(
+        status: GroupDetailsStatus.ready,
+        group: group,
+        expenses: expenses.getOrElse((_) => const []),
+        expensesFailed: expenses.isLeft(),
+      ),
+    );
   }
 
   Future<void> refreshExpenses() async {
