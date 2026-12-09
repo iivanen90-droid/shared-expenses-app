@@ -320,15 +320,10 @@ void main() {
 
         await tester.drag(form, const Offset(0, 2800));
         await tester.pumpAndSettle();
-        expect(find.descendant(of: title, matching: find.byType(EditableText)), findsOneWidget);
-        expect(
-          tester.widget<EditableText>(find.descendant(of: title, matching: find.byType(EditableText))).controller.text,
-          'Coffee',
-        );
-        expect(
-          tester.widget<EditableText>(find.descendant(of: amount, matching: find.byType(EditableText))).controller.text,
-          '100,00',
-        );
+        final titleInput = find.descendant(of: title, matching: find.byType(EditableText));
+        final amountInput = find.descendant(of: amount, matching: find.byType(EditableText));
+        expect(tester.widget<EditableText>(titleInput).controller.text, 'Coffee');
+        expect(tester.widget<EditableText>(amountInput).controller.text, '100,00');
       },
       repository: groups,
       expensesRepository: _ExpensesRepository(),
