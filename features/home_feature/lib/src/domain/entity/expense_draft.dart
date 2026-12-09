@@ -1,6 +1,7 @@
 typedef ExpenseDraft = ({
   String title,
   String categoryEmoji,
+  int? categoryId,
   String amount,
   int? payerIndex,
   DateTime date,
@@ -10,6 +11,7 @@ typedef ExpenseDraft = ({
 typedef NewGroupExpense = ({
   String title,
   String categoryEmoji,
+  int? categoryId,
   int amountInMinorUnits,
   int payerIndex,
   DateTime date,

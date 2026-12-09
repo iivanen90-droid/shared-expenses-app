@@ -54,7 +54,7 @@
     },
     {
       "id": "2:7076545015424803779",
-      "lastPropertyId": "11:4639573168359763561",
+      "lastPropertyId": "12:4838281505800793375",
       "name": "GroupExpenseRecord",
       "properties": [
         {
@@ -116,13 +116,59 @@
           "id": "11:4639573168359763561",
           "name": "splitParticipantIndices",
           "type": 26
+        },
+        {
+          "id": "12:4838281505800793375",
+          "name": "categoryId",
+          "indexId": "3:7856424885004352928",
+          "type": 6,
+          "flags": 8
+        }
+      ],
+      "relations": []
+    },
+    {
+      "id": "3:3622843585985069518",
+      "lastPropertyId": "6:1755783057325086115",
+      "name": "ExpenseCategoryRecord",
+      "properties": [
+        {
+          "id": "1:1485238825880631032",
+          "name": "id",
+          "type": 6,
+          "flags": 1
+        },
+        {
+          "id": "2:5053397761900121710",
+          "name": "name",
+          "type": 9
+        },
+        {
+          "id": "3:3118228350352120772",
+          "name": "emoji",
+          "type": 9
+        },
+        {
+          "id": "4:7510167184199793061",
+          "name": "position",
+          "type": 6
+        },
+        {
+          "id": "5:1936065809548467512",
+          "name": "isBuiltIn",
+          "type": 1
+        },
+        {
+          "id": "6:1755783057325086115",
+          "name": "isRemoved",
+          "type": 1
         }
       ],
       "relations": []
     }
   ],
-  "lastEntityId": "2:7076545015424803779",
-  "lastIndexId": "2:6353758006159027313",
+  "lastEntityId": "3:3622843585985069518",
+  "lastIndexId": "3:7856424885004352928",
   "lastRelationId": "0:0",
   "lastSequenceId": "0:0",
   "modelVersion": 5,

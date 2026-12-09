@@ -13,6 +13,7 @@ import 'package:objectbox/internal.dart' as obx_int; // generated code can acces
 import 'package:objectbox/objectbox.dart' as obx;
 import 'package:objectbox_flutter_libs/objectbox_flutter_libs.dart';
 
+import 'src/data/model/expense_category_record.dart';
 import 'src/data/model/group_expense_record.dart';
 import 'src/data/model/home_group_record.dart';
 
@@ -40,7 +41,7 @@ final _entities = <obx_int.ModelEntity>[
   obx_int.ModelEntity(
     id: const obx_int.IdUid(2, 7076545015424803779),
     name: 'GroupExpenseRecord',
-    lastPropertyId: const obx_int.IdUid(11, 4639573168359763561),
+    lastPropertyId: const obx_int.IdUid(12, 4838281505800793375),
     flags: 0,
     properties: <obx_int.ModelProperty>[
       obx_int.ModelProperty(id: const obx_int.IdUid(1, 6753796743906259576), name: 'id', type: 6, flags: 1),
@@ -76,6 +77,29 @@ final _entities = <obx_int.ModelEntity>[
         type: 26,
         flags: 0,
       ),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(12, 4838281505800793375),
+        name: 'categoryId',
+        type: 6,
+        flags: 8,
+        indexId: const obx_int.IdUid(3, 7856424885004352928),
+      ),
+    ],
+    relations: <obx_int.ModelRelation>[],
+    backlinks: <obx_int.ModelBacklink>[],
+  ),
+  obx_int.ModelEntity(
+    id: const obx_int.IdUid(3, 3622843585985069518),
+    name: 'ExpenseCategoryRecord',
+    lastPropertyId: const obx_int.IdUid(6, 1755783057325086115),
+    flags: 0,
+    properties: <obx_int.ModelProperty>[
+      obx_int.ModelProperty(id: const obx_int.IdUid(1, 1485238825880631032), name: 'id', type: 6, flags: 1),
+      obx_int.ModelProperty(id: const obx_int.IdUid(2, 5053397761900121710), name: 'name', type: 9, flags: 0),
+      obx_int.ModelProperty(id: const obx_int.IdUid(3, 3118228350352120772), name: 'emoji', type: 9, flags: 0),
+      obx_int.ModelProperty(id: const obx_int.IdUid(4, 7510167184199793061), name: 'position', type: 6, flags: 0),
+      obx_int.ModelProperty(id: const obx_int.IdUid(5, 1936065809548467512), name: 'isBuiltIn', type: 1, flags: 0),
+      obx_int.ModelProperty(id: const obx_int.IdUid(6, 1755783057325086115), name: 'isRemoved', type: 1, flags: 0),
     ],
     relations: <obx_int.ModelRelation>[],
     backlinks: <obx_int.ModelBacklink>[],
@@ -125,8 +149,8 @@ obx_int.ModelDefinition getObjectBoxModel() {
     // Typically, this is done with `dart run build_runner build`.
     generatorVersion: obx_int.GeneratorVersion.v2025_12_16,
     entities: _entities,
-    lastEntityId: const obx_int.IdUid(2, 7076545015424803779),
-    lastIndexId: const obx_int.IdUid(2, 6353758006159027313),
+    lastEntityId: const obx_int.IdUid(3, 3622843585985069518),
+    lastIndexId: const obx_int.IdUid(3, 7856424885004352928),
     lastRelationId: const obx_int.IdUid(0, 0),
     lastSequenceId: const obx_int.IdUid(0, 0),
     retiredEntityUids: const [],
@@ -211,7 +235,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
         final payerNameOffset = fbb.writeString(object.payerName);
         final currencyCodeOffset = fbb.writeString(object.currencyCode);
         final splitParticipantIndicesOffset = fbb.writeListInt32(object.splitParticipantIndices);
-        fbb.startTable(12);
+        fbb.startTable(13);
         fbb.addInt64(0, object.id);
         fbb.addOffset(1, stableIdOffset);
         fbb.addOffset(2, groupStableIdOffset);
@@ -223,6 +247,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
         fbb.addInt64(8, object.amountInMinorUnits);
         fbb.addOffset(9, currencyCodeOffset);
         fbb.addOffset(10, splitParticipantIndicesOffset);
+        fbb.addInt64(11, object.categoryId);
         fbb.finish(fbb.endTable());
         return object.id;
       },
@@ -233,6 +258,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
         final stableIdParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 6, '');
         final groupStableIdParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 8, '');
         final categoryEmojiParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 10, '');
+        final categoryIdParam = const fb.Int64Reader().vTableGetNullable(buffer, rootOffset, 26);
         final titleParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 12, '');
         final payerIndexParam = const fb.Int64Reader().vTableGet(buffer, rootOffset, 14, 0);
         final payerNameParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 16, '');
@@ -250,6 +276,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
           stableId: stableIdParam,
           groupStableId: groupStableIdParam,
           categoryEmoji: categoryEmojiParam,
+          categoryId: categoryIdParam,
           title: titleParam,
           payerIndex: payerIndexParam,
           payerName: payerNameParam,
@@ -257,6 +284,48 @@ obx_int.ModelDefinition getObjectBoxModel() {
           amountInMinorUnits: amountInMinorUnitsParam,
           currencyCode: currencyCodeParam,
           splitParticipantIndices: splitParticipantIndicesParam,
+        );
+
+        return object;
+      },
+    ),
+    ExpenseCategoryRecord: obx_int.EntityDefinition<ExpenseCategoryRecord>(
+      model: _entities[2],
+      toOneRelations: (ExpenseCategoryRecord object) => [],
+      toManyRelations: (ExpenseCategoryRecord object) => {},
+      getId: (ExpenseCategoryRecord object) => object.id,
+      setId: (ExpenseCategoryRecord object, int id) {
+        object.id = id;
+      },
+      objectToFB: (ExpenseCategoryRecord object, fb.Builder fbb) {
+        final nameOffset = fbb.writeString(object.name);
+        final emojiOffset = fbb.writeString(object.emoji);
+        fbb.startTable(7);
+        fbb.addInt64(0, object.id);
+        fbb.addOffset(1, nameOffset);
+        fbb.addOffset(2, emojiOffset);
+        fbb.addInt64(3, object.position);
+        fbb.addBool(4, object.isBuiltIn);
+        fbb.addBool(5, object.isRemoved);
+        fbb.finish(fbb.endTable());
+        return object.id;
+      },
+      objectFromFB: (obx.Store store, ByteData fbData) {
+        final buffer = fb.BufferContext(fbData);
+        final rootOffset = buffer.derefObject(0);
+        final idParam = const fb.Int64Reader().vTableGet(buffer, rootOffset, 4, 0);
+        final nameParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 6, '');
+        final emojiParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 8, '');
+        final positionParam = const fb.Int64Reader().vTableGet(buffer, rootOffset, 10, 0);
+        final isBuiltInParam = const fb.BoolReader().vTableGet(buffer, rootOffset, 12, false);
+        final isRemovedParam = const fb.BoolReader().vTableGet(buffer, rootOffset, 14, false);
+        final object = ExpenseCategoryRecord(
+          id: idParam,
+          name: nameParam,
+          emoji: emojiParam,
+          position: positionParam,
+          isBuiltIn: isBuiltInParam,
+          isRemoved: isRemovedParam,
         );
 
         return object;
@@ -330,4 +399,28 @@ class GroupExpenseRecord_ {
   static final splitParticipantIndices = obx.QueryIntegerVectorProperty<GroupExpenseRecord>(
     _entities[1].properties[10],
   );
+
+  /// See [GroupExpenseRecord.categoryId].
+  static final categoryId = obx.QueryIntegerProperty<GroupExpenseRecord>(_entities[1].properties[11]);
+}
+
+/// [ExpenseCategoryRecord] entity fields to define ObjectBox queries.
+class ExpenseCategoryRecord_ {
+  /// See [ExpenseCategoryRecord.id].
+  static final id = obx.QueryIntegerProperty<ExpenseCategoryRecord>(_entities[2].properties[0]);
+
+  /// See [ExpenseCategoryRecord.name].
+  static final name = obx.QueryStringProperty<ExpenseCategoryRecord>(_entities[2].properties[1]);
+
+  /// See [ExpenseCategoryRecord.emoji].
+  static final emoji = obx.QueryStringProperty<ExpenseCategoryRecord>(_entities[2].properties[2]);
+
+  /// See [ExpenseCategoryRecord.position].
+  static final position = obx.QueryIntegerProperty<ExpenseCategoryRecord>(_entities[2].properties[3]);
+
+  /// See [ExpenseCategoryRecord.isBuiltIn].
+  static final isBuiltIn = obx.QueryBooleanProperty<ExpenseCategoryRecord>(_entities[2].properties[4]);
+
+  /// See [ExpenseCategoryRecord.isRemoved].
+  static final isRemoved = obx.QueryBooleanProperty<ExpenseCategoryRecord>(_entities[2].properties[5]);
 }

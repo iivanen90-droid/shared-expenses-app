@@ -46,6 +46,7 @@ void main() {
     final result = await repository.add(group, (
       title: 'Coffee',
       categoryEmoji: '☕',
+      categoryId: null,
       amountInMinorUnits: 10000,
       payerIndex: 1,
       date: date,

@@ -1,8 +1,10 @@
 import 'package:core/core.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:home_feature/objectbox.g.dart';
+import 'package:home_feature/src/data/model/expense_category_record.dart';
 import 'package:home_feature/src/data/model/group_expense_record.dart';
 import 'package:home_feature/src/data/model/home_group_record.dart';
+import 'package:home_feature/src/domain/entity/expense_category.dart';
 
 abstract interface class GroupExpensesSource {
   Future<List<GroupExpenseRecord>> load(String groupStableId);
@@ -40,6 +42,16 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
       }
       if (!listEquals(group.participants, participants)) {
         throw StateError('Expense participants changed');
+      }
+      final categoryId = expense.categoryId;
+      if (categoryId != null) {
+        final category = database.box<ExpenseCategoryRecord>().get(categoryId);
+        if (category == null || category.isRemoved) {
+          expense.categoryId = null;
+          expense.categoryEmoji = uncategorizedExpenseEmoji;
+        } else {
+          expense.categoryEmoji = category.emoji;
+        }
       }
       database.box<GroupExpenseRecord>().put(expense, mode: PutMode.insert);
     });
