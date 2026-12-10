@@ -35,6 +35,16 @@ void main() {
     final reordered = withCustom.reversed.map((category) => category.id).toList();
     await categories.reorder(reordered);
 
+    final invalidOrders = [
+      reordered.skip(1).toList(),
+      [reordered[1], ...reordered.skip(1)],
+      [0, ...reordered.skip(1)],
+    ];
+    for (final order in invalidOrders) {
+      await expectLater(categories.reorder(order), throwsStateError);
+      expect((await categories.load()).map((category) => category.id), reordered);
+    }
+
     final group = await writer.insert(
       HomeGroupRecord(stableId: 'trip', name: 'Trip', emoji: '🧳', currencyCode: 'UAH', participants: ['Alex']),
     );

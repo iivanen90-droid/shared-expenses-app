@@ -23,16 +23,17 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
 
   final Future<ObjectBoxDatabase> Function() _openDatabase;
 
-  List<ExpenseCategoryRecord> _activeRecords(Box<ExpenseCategoryRecord> box) {
-    if (box.isEmpty()) {
-      final defaults = [
-        for (final entry in _builtInCategories.entries.indexed)
-          ExpenseCategoryRecord(name: entry.$2.key, emoji: entry.$2.value, position: entry.$1, isBuiltIn: true),
-      ];
-      box.putMany(defaults, mode: PutMode.insert);
-      return defaults;
-    }
+  void _ensureBuiltInCategories(Box<ExpenseCategoryRecord> box) {
+    if (!box.isEmpty()) return;
 
+    final defaults = [
+      for (final (position, entry) in _builtInCategories.entries.indexed)
+        ExpenseCategoryRecord(name: entry.key, emoji: entry.value, position: position, isBuiltIn: true),
+    ];
+    box.putMany(defaults, mode: PutMode.insert);
+  }
+
+  List<ExpenseCategoryRecord> _loadActiveRecords(Box<ExpenseCategoryRecord> box) {
     final records = box.getAll().where((record) => !record.isRemoved).toList();
     records.sort((first, second) => first.position.compareTo(second.position));
     return records;
@@ -41,7 +42,11 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
   @override
   Future<List<ExpenseCategory>> load() async {
     final database = await _openDatabase();
-    final records = database.write(() => _activeRecords(database.box<ExpenseCategoryRecord>()));
+    final records = database.write(() {
+      final box = database.box<ExpenseCategoryRecord>();
+      _ensureBuiltInCategories(box);
+      return _loadActiveRecords(box);
+    });
     return [
       for (final record in records)
         ExpenseCategory(id: record.id, name: record.name, emoji: record.emoji, isBuiltIn: record.isBuiltIn),
@@ -56,7 +61,8 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
     final database = await _openDatabase();
     database.write(() {
       final box = database.box<ExpenseCategoryRecord>();
-      final records = _activeRecords(box);
+      _ensureBuiltInCategories(box);
+      final records = _loadActiveRecords(box);
       final position = records.isEmpty ? 0 : records.last.position + 1;
       box.put(
         ExpenseCategoryRecord(name: title, emoji: emoji, position: position),
@@ -70,11 +76,22 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
     final database = await _openDatabase();
     database.write(() {
       final box = database.box<ExpenseCategoryRecord>();
-      final records = {for (final record in _activeRecords(box)) record.id: record};
-      if (ids.length != records.length || ids.toSet().length != records.length || !ids.every(records.containsKey)) {
+      _ensureBuiltInCategories(box);
+      final records = {for (final record in _loadActiveRecords(box)) record.id: record};
+      final hasSameCount = ids.length == records.length;
+      final hasUniqueIds = ids.toSet().length == ids.length;
+      final allCategoriesExist = ids.every(records.containsKey);
+
+      if (!hasSameCount || !hasUniqueIds || !allCategoriesExist) {
         throw StateError('Categories changed while reordering');
       }
-      final reordered = [for (final (position, id) in ids.indexed) records[id]!..position = position];
+
+      final reordered = <ExpenseCategoryRecord>[];
+      for (final (position, id) in ids.indexed) {
+        final category = records[id]!;
+        category.position = position;
+        reordered.add(category);
+      }
       box.putMany(reordered, mode: PutMode.update);
     });
   }
