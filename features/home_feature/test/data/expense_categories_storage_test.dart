@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:core/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:home_feature/objectbox.g.dart';
 import 'package:home_feature/src/data/model/group_expense_record.dart';
@@ -10,7 +11,21 @@ import 'package:home_feature/src/data/source/home_groups_source.dart';
 import 'package:home_feature/src/domain/entity/expense_category.dart';
 import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
 
+T _success<T>(Either<ExpenseCategoriesFailure, T> result) =>
+    result.getOrElse((failure) => throw StateError('Category operation failed: $failure'));
+
 void main() {
+  test('reports storage errors while unexpected errors still propagate', () async {
+    final unavailable = BoxExpenseCategoriesRepository(
+      openDatabase: () async => throw ObjectBoxException('Test storage error'),
+    );
+    final result = await unavailable.load();
+    expect(result.match((failure) => failure, (_) => null), ExpenseCategoriesFailure.storage);
+
+    final unexpected = BoxExpenseCategoriesRepository(openDatabase: () async => throw StateError('Test bug'));
+    await expectLater(unexpected.load(), throwsStateError);
+  });
+
   test('category order survives reopening and removal preserves linked and legacy expenses', () async {
     final directory = await Directory.systemTemp.createTemp('tricount-categories-test-');
     BoxHomeGroupsSource open() =>
@@ -25,16 +40,16 @@ void main() {
     });
 
     final categories = BoxExpenseCategoriesRepository(openDatabase: writer.openDatabase);
-    final defaults = await categories.load();
+    final defaults = _success(await categories.load());
     expect(defaults, isNotEmpty);
     expect(defaults.map((category) => category.id), everyElement(greaterThan(0)));
-    await categories.add(name: '  Coffee  ', emoji: '☕');
-    await categories.add(name: 'Tea', emoji: '☕');
-    final withCustom = await categories.load();
+    _success(await categories.add(name: '  Coffee  ', emoji: '☕'));
+    _success(await categories.add(name: 'Tea', emoji: '☕'));
+    final withCustom = _success(await categories.load());
     final coffee = withCustom.singleWhere((category) => category.name == 'Coffee');
     final tea = withCustom.singleWhere((category) => category.name == 'Tea');
     final reordered = withCustom.reversed.map((category) => category.id).toList();
-    await categories.reorder(reordered);
+    _success(await categories.reorder(reordered));
 
     final invalidOrders = [
       reordered.skip(1).toList(),
@@ -42,8 +57,9 @@ void main() {
       [0, ...reordered.skip(1)],
     ];
     for (final order in invalidOrders) {
-      await expectLater(categories.reorder(order), throwsStateError);
-      expect((await categories.load()).map((category) => category.id), reordered);
+      final result = await categories.reorder(order);
+      expect(result.match((failure) => failure, (_) => null), ExpenseCategoriesFailure.orderChanged);
+      expect(_success(await categories.load()).map((category) => category.id), reordered);
     }
 
     final group = await writer.insert(
@@ -66,7 +82,10 @@ void main() {
     await writeExpenses.insert(group.id, group.participants, expense('linked', coffee.id));
     await writeExpenses.insert(group.id, group.participants, expense('same-emoji', tea.id));
     await writeExpenses.insert(group.id, group.participants, expense('legacy', null));
-    expect(await categories.remove(coffee.id, confirmUsed: false), CategoryRemovalResult.confirmationRequired);
+    expect(
+      _success(await categories.remove(coffee.id, confirmUsed: false)),
+      CategoryRemovalResult.confirmationRequired,
+    );
     expect(
       (await writeExpenses.load(group.stableId)).singleWhere((item) => item.stableId == 'linked').categoryId,
       coffee.id,
@@ -74,8 +93,8 @@ void main() {
     await writer.close();
 
     final reopened = BoxExpenseCategoriesRepository(openDatabase: reader.openDatabase);
-    expect((await reopened.load()).map((category) => category.id), reordered);
-    expect(await reopened.remove(coffee.id, confirmUsed: true), CategoryRemovalResult.removed);
+    expect(_success(await reopened.load()).map((category) => category.id), reordered);
+    expect(_success(await reopened.remove(coffee.id, confirmUsed: true)), CategoryRemovalResult.removed);
     final readExpenses = BoxGroupExpensesSource(openDatabase: reader.openDatabase);
     await readExpenses.insert(group.id, group.participants, expense('stale-selection', coffee.id));
     final stored = {for (final item in await readExpenses.load(group.stableId)) item.stableId: item};
@@ -88,10 +107,10 @@ void main() {
     expect(stored['stale-selection']!.categoryId, isNull);
     expect(stored['stale-selection']!.categoryEmoji, uncategorizedExpenseEmoji);
 
-    expect(await reopened.remove(tea.id, confirmUsed: true), CategoryRemovalResult.removed);
+    expect(_success(await reopened.remove(tea.id, confirmUsed: true)), CategoryRemovalResult.removed);
     for (final category in defaults) {
-      expect(await reopened.remove(category.id, confirmUsed: false), CategoryRemovalResult.removed);
+      expect(_success(await reopened.remove(category.id, confirmUsed: false)), CategoryRemovalResult.removed);
     }
-    expect(await reopened.load(), isEmpty);
+    expect(_success(await reopened.load()), isEmpty);
   }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
 }

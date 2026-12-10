@@ -1,11 +1,14 @@
+import 'package:core/core.dart';
 import 'package:home_feature/src/domain/entity/expense_category.dart';
+
+enum ExpenseCategoriesFailure { storage, invalidInput, orderChanged }
 
 enum CategoryRemovalResult { removed, confirmationRequired }
 
 abstract interface class ExpenseCategoriesRepository {
-  Future<List<ExpenseCategory>> load();
-  Future<void> add({required String name, required String emoji});
-  Future<void> reorder(List<int> ids);
+  Future<Either<ExpenseCategoriesFailure, List<ExpenseCategory>>> load();
+  Future<Either<ExpenseCategoriesFailure, Unit>> add({required String name, required String emoji});
+  Future<Either<ExpenseCategoriesFailure, Unit>> reorder(List<int> ids);
 
-  Future<CategoryRemovalResult> remove(int id, {required bool confirmUsed});
+  Future<Either<ExpenseCategoriesFailure, CategoryRemovalResult>> remove(int id, {required bool confirmUsed});
 }

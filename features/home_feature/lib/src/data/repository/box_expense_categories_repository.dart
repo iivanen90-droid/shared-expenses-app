@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:core/core.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:home_feature/objectbox.g.dart';
 import 'package:home_feature/src/data/model/expense_category_record.dart';
 import 'package:home_feature/src/data/model/group_expense_record.dart';
@@ -18,10 +21,28 @@ const _builtInCategories = {
   'expenseCategoryOther': '✋',
 };
 
+final class _CategoryOrderChanged implements Exception {
+  const _CategoryOrderChanged();
+}
+
 final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepository {
   const BoxExpenseCategoriesRepository({required this._openDatabase});
 
   final Future<ObjectBoxDatabase> Function() _openDatabase;
+
+  Future<Either<ExpenseCategoriesFailure, T>> _withDatabase<T>(T Function(ObjectBoxDatabase) operation) async {
+    try {
+      return Right(operation(await _openDatabase()));
+    } on _CategoryOrderChanged {
+      return const Left(ExpenseCategoriesFailure.orderChanged);
+    } on ObjectBoxException {
+      return const Left(ExpenseCategoriesFailure.storage);
+    } on IOException {
+      return const Left(ExpenseCategoriesFailure.storage);
+    } on PlatformException {
+      return const Left(ExpenseCategoriesFailure.storage);
+    }
+  }
 
   void _ensureBuiltInCategories(Box<ExpenseCategoryRecord> box) {
     if (!box.isEmpty()) return;
@@ -40,8 +61,7 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
   }
 
   @override
-  Future<List<ExpenseCategory>> load() async {
-    final database = await _openDatabase();
+  Future<Either<ExpenseCategoriesFailure, List<ExpenseCategory>>> load() => _withDatabase((database) {
     final records = database.write(() {
       final box = database.box<ExpenseCategoryRecord>();
       _ensureBuiltInCategories(box);
@@ -51,29 +71,30 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
       for (final record in records)
         ExpenseCategory(id: record.id, name: record.name, emoji: record.emoji, isBuiltIn: record.isBuiltIn),
     ];
-  }
+  });
 
   @override
-  Future<void> add({required String name, required String emoji}) async {
+  Future<Either<ExpenseCategoriesFailure, Unit>> add({required String name, required String emoji}) async {
     final title = name.trim();
-    if (title.isEmpty || emoji.trim().isEmpty) throw ArgumentError('Category needs a name and emoji');
+    if (title.isEmpty || emoji.trim().isEmpty) return const Left(ExpenseCategoriesFailure.invalidInput);
 
-    final database = await _openDatabase();
-    database.write(() {
-      final box = database.box<ExpenseCategoryRecord>();
-      _ensureBuiltInCategories(box);
-      final records = _loadActiveRecords(box);
-      final position = records.isEmpty ? 0 : records.last.position + 1;
-      box.put(
-        ExpenseCategoryRecord(name: title, emoji: emoji, position: position),
-        mode: PutMode.insert,
-      );
+    return _withDatabase((database) {
+      database.write(() {
+        final box = database.box<ExpenseCategoryRecord>();
+        _ensureBuiltInCategories(box);
+        final records = _loadActiveRecords(box);
+        final position = records.isEmpty ? 0 : records.last.position + 1;
+        box.put(
+          ExpenseCategoryRecord(name: title, emoji: emoji, position: position),
+          mode: PutMode.insert,
+        );
+      });
+      return unit;
     });
   }
 
   @override
-  Future<void> reorder(List<int> ids) async {
-    final database = await _openDatabase();
+  Future<Either<ExpenseCategoriesFailure, Unit>> reorder(List<int> ids) => _withDatabase((database) {
     database.write(() {
       final box = database.box<ExpenseCategoryRecord>();
       _ensureBuiltInCategories(box);
@@ -83,7 +104,7 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
       final allCategoriesExist = ids.every(records.containsKey);
 
       if (!hasSameCount || !hasUniqueIds || !allCategoriesExist) {
-        throw StateError('Categories changed while reordering');
+        throw const _CategoryOrderChanged();
       }
 
       final reordered = <ExpenseCategoryRecord>[];
@@ -94,35 +115,36 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
       }
       box.putMany(reordered, mode: PutMode.update);
     });
-  }
+    return unit;
+  });
 
   @override
-  Future<CategoryRemovalResult> remove(int id, {required bool confirmUsed}) async {
-    final database = await _openDatabase();
-    return database.write(() {
-      final categories = database.box<ExpenseCategoryRecord>();
-      final category = categories.get(id);
-      if (category == null || category.isRemoved) {
-        return CategoryRemovalResult.removed;
-      }
+  Future<Either<ExpenseCategoriesFailure, CategoryRemovalResult>> remove(int id, {required bool confirmUsed}) =>
+      _withDatabase((database) {
+        return database.write(() {
+          final categories = database.box<ExpenseCategoryRecord>();
+          final category = categories.get(id);
+          if (category == null || category.isRemoved) {
+            return CategoryRemovalResult.removed;
+          }
 
-      final expenses = database.box<GroupExpenseRecord>();
-      final query = expenses.query(GroupExpenseRecord_.categoryId.equals(id)).build();
-      try {
-        if (!confirmUsed && query.count() > 0) {
-          return CategoryRemovalResult.confirmationRequired;
-        }
-        if (confirmUsed) {
-          _clearCategoryFromExpenses(expenses, query.find());
-        }
-      } finally {
-        query.close();
-      }
+          final expenses = database.box<GroupExpenseRecord>();
+          final query = expenses.query(GroupExpenseRecord_.categoryId.equals(id)).build();
+          try {
+            if (!confirmUsed && query.count() > 0) {
+              return CategoryRemovalResult.confirmationRequired;
+            }
+            if (confirmUsed) {
+              _clearCategoryFromExpenses(expenses, query.find());
+            }
+          } finally {
+            query.close();
+          }
 
-      _removeCategoryRecord(categories, category);
-      return CategoryRemovalResult.removed;
-    });
-  }
+          _removeCategoryRecord(categories, category);
+          return CategoryRemovalResult.removed;
+        });
+      });
 
   void _clearCategoryFromExpenses(Box<GroupExpenseRecord> expenses, List<GroupExpenseRecord> linkedExpenses) {
     for (final expense in linkedExpenses) {

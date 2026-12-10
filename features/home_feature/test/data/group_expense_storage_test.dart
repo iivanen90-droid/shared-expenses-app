@@ -46,7 +46,7 @@ void main() {
     final writeSource = BoxGroupExpensesSource(openDatabase: writer.openDatabase);
     final repository = GroupExpensesRepositoryImpl(source: writeSource, mapper: const GroupExpenseMapper());
     final categories = BoxExpenseCategoriesRepository(openDatabase: writer.openDatabase);
-    final category = (await categories.load()).first;
+    final category = (await categories.load()).getOrElse((_) => throw StateError('Category load failed')).first;
     final date = DateTime(2026, 11, 30);
     final draft = ExpenseDraft(
       title: 'Coffee',

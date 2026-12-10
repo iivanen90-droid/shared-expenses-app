@@ -1,9 +1,9 @@
 import 'package:common/common.dart';
-import 'package:core/core.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:home_feature/src/domain/entity/expense_category.dart';
-import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
+import 'package:home_feature/src/ui/add_expense/expense_categories_cubit.dart';
 import 'package:home_feature/src/ui/add_expense/expense_category_editor.dart';
 import 'package:home_feature/src/ui/add_expense/expense_category_manager.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -44,37 +44,32 @@ class _ExpenseCategoryButtonState extends State<ExpenseCategoryButton> {
     if (_opening) return;
     _opening = true;
     try {
-      final repository = DependencyProvider.get<ExpenseCategoriesRepository>();
+      final cubit = context.read<ExpenseCategoriesCubit>();
       while (mounted) {
-        final categories = await repository.load();
-        if (!mounted) return;
-        final choice = await _showMenu(categories);
+        final loaded = await cubit.loadCategories();
+        if (!mounted || !loaded) return;
+        final choice = await _showMenu(cubit.state.categories);
         if (!mounted) return;
         switch (choice) {
           case _CategorySelected(:final category):
             widget.onSelected(category);
             return;
           case _CategoryActionSelected(action: _CategoryAction.manage):
-            await _showCategoryManager(categories, repository);
+            await _showCategoryManager(cubit);
             return;
           case _CategoryActionSelected(action: _CategoryAction.add):
-            final added = await _showCategoryEditor(repository);
+            final added = await _showCategoryEditor(cubit);
             if (!added) return;
           case null:
             return;
         }
-      }
-    } on Object {
-      if (mounted) {
-        final message = LocaleKeys.expenseCategoriesFailed.tr(context: context);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
       _opening = false;
     }
   }
 
-  Future<void> _showCategoryManager(List<ExpenseCategory> categories, ExpenseCategoriesRepository repository) {
+  Future<void> _showCategoryManager(ExpenseCategoriesCubit cubit) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -82,8 +77,7 @@ class _ExpenseCategoryButtonState extends State<ExpenseCategoryButton> {
       isDismissible: false,
       useSafeArea: true,
       builder: (_) => ExpenseCategoryManager(
-        categories: categories,
-        repository: repository,
+        cubit: cubit,
         onRemoved: (id) {
           if (mounted && widget.selected?.id == id) widget.onSelected(null);
         },
@@ -91,11 +85,11 @@ class _ExpenseCategoryButtonState extends State<ExpenseCategoryButton> {
     );
   }
 
-  Future<bool> _showCategoryEditor(ExpenseCategoriesRepository repository) async {
+  Future<bool> _showCategoryEditor(ExpenseCategoriesCubit cubit) async {
     final added = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => ExpenseCategoryEditor(repository: repository),
+      builder: (_) => ExpenseCategoryEditor(cubit: cubit),
     );
     return added == true;
   }
@@ -134,9 +128,17 @@ class _ExpenseCategoryButtonState extends State<ExpenseCategoryButton> {
   }
 
   @override
-  Widget build(BuildContext context) => IconButton.outlined(
-    tooltip: LocaleKeys.expenseCategory.tr(context: context),
-    onPressed: widget.enabled ? _open : null,
-    icon: Text(widget.selected?.emoji ?? uncategorizedExpenseEmoji, style: context.texts.title),
+  Widget build(BuildContext context) => BlocListener<ExpenseCategoriesCubit, ExpenseCategoriesState>(
+    listenWhen: (previous, current) =>
+        previous.error != current.error && current.error?.operation == ExpenseCategoriesOperation.load,
+    listener: (context, state) {
+      final message = LocaleKeys.expenseCategoriesFailed.tr(context: context);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    },
+    child: IconButton.outlined(
+      tooltip: LocaleKeys.expenseCategory.tr(context: context),
+      onPressed: widget.enabled ? _open : null,
+      icon: Text(widget.selected?.emoji ?? uncategorizedExpenseEmoji, style: context.texts.title),
+    ),
   );
 }

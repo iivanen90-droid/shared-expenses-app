@@ -4,10 +4,13 @@ import 'package:common/common.dart';
 import 'package:core/core.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:home_feature/src/domain/entity/expense_category.dart';
+import 'package:home_feature/src/domain/interactor/expense_categories_interactor.dart';
 import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
+import 'package:home_feature/src/ui/add_expense/expense_categories_cubit.dart';
 import 'package:home_feature/src/ui/add_expense/expense_category_button.dart';
 import 'package:home_feature/src/ui/create_group/group_emoji_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,9 +27,7 @@ void main() {
   testWidgets('selecting updates the icon and removing a used category requires confirmation', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await EasyLocalization.ensureInitialized();
-    final repository = _Categories();
-    DependencyProvider.registerLazySingleton<ExpenseCategoriesRepository>(() => repository);
-    addTearDown(DependencyProvider.reset);
+    final repository = _Categories()..failLoad = true;
     final theme = AppTheme.main();
     ExpenseCategory? selected;
     await tester.pumpWidget(
@@ -42,11 +43,15 @@ void main() {
               localizationsDelegates: context.appLocalizationDelegates,
               theme: theme.material,
               home: Scaffold(
-                body: StatefulBuilder(
-                  builder: (context, setState) => ExpenseCategoryButton(
-                    selected: selected,
-                    enabled: true,
-                    onSelected: (value) => setState(() => selected = value),
+                body: BlocProvider(
+                  create: (_) =>
+                      ExpenseCategoriesCubit(interactor: ExpenseCategoriesInteractor(repository: repository)),
+                  child: StatefulBuilder(
+                    builder: (context, setState) => ExpenseCategoryButton(
+                      selected: selected,
+                      enabled: true,
+                      onSelected: (value) => setState(() => selected = value),
+                    ),
                   ),
                 ),
               ),
@@ -68,6 +73,14 @@ void main() {
     );
 
     final categoryButton = find.byTooltip('Expense category');
+    final categoryError = find.text('Could not update categories. Try again.');
+    await tap(categoryButton);
+    expect(categoryError, findsOneWidget);
+    expect(menuOption('☕  Coffee'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    repository.failLoad = false;
     await tap(categoryButton);
     await tap(menuOption('☕  Coffee'));
     expect(find.text('☕'), findsOneWidget);
@@ -102,7 +115,14 @@ void main() {
     await tap(find.text('Choose an emoji'));
     Navigator.of(tester.element(find.byType(GroupEmojiPicker))).pop('🚲');
     await tester.pumpAndSettle();
-    await tap(find.widgetWithText(FilledButton, 'Save category'));
+    final save = find.widgetWithText(FilledButton, 'Save category');
+    repository.failAdd = true;
+    await tap(save);
+    expect(categoryError, findsOneWidget);
+    expect(find.text('Cycling'), findsOneWidget);
+
+    repository.failAdd = false;
+    await tap(save);
     await tap(menuOption('🚲  Cycling'));
     expect(find.text('🚲'), findsOneWidget);
 
@@ -114,6 +134,23 @@ void main() {
     await tap(categoryButton);
     await tap(menuOption('No category'));
     expect(find.text(uncategorizedExpenseEmoji), findsOneWidget);
+  });
+
+  test('failed reorder keeps the last saved category order', () async {
+    final repository = _Categories();
+    await repository.add(name: 'Cycling', emoji: '🚲');
+    final cubit = ExpenseCategoriesCubit(interactor: ExpenseCategoriesInteractor(repository: repository));
+    addTearDown(cubit.close);
+    expect(await cubit.loadCategories(), isTrue);
+
+    await cubit.reorderCategories(0, 1);
+
+    expect(cubit.state.categories.map((category) => category.name), ['Coffee', 'Cycling']);
+    expect(cubit.state.isBusy, isFalse);
+    expect(cubit.state.error, (
+      operation: ExpenseCategoriesOperation.reorder,
+      failure: ExpenseCategoriesFailure.orderChanged,
+    ));
   });
 }
 
@@ -128,22 +165,30 @@ final class _Translations extends AssetLoader {
 
 final class _Categories implements ExpenseCategoriesRepository {
   final _items = [const ExpenseCategory(id: 1, name: 'Coffee', emoji: '☕', isBuiltIn: false)];
+  bool failLoad = false;
+  bool failAdd = false;
 
   @override
-  Future<List<ExpenseCategory>> load() async => List.of(_items);
+  Future<Either<ExpenseCategoriesFailure, List<ExpenseCategory>>> load() async {
+    if (failLoad) return const Left(ExpenseCategoriesFailure.storage);
+    return Right(List.of(_items));
+  }
 
   @override
-  Future<CategoryRemovalResult> remove(int id, {required bool confirmUsed}) async {
-    if (!confirmUsed) return CategoryRemovalResult.confirmationRequired;
+  Future<Either<ExpenseCategoriesFailure, CategoryRemovalResult>> remove(int id, {required bool confirmUsed}) async {
+    if (!confirmUsed) return const Right(CategoryRemovalResult.confirmationRequired);
     _items.removeWhere((category) => category.id == id);
-    return CategoryRemovalResult.removed;
+    return const Right(CategoryRemovalResult.removed);
   }
 
   @override
-  Future<void> add({required String name, required String emoji}) async {
+  Future<Either<ExpenseCategoriesFailure, Unit>> add({required String name, required String emoji}) async {
+    if (failAdd) return const Left(ExpenseCategoriesFailure.storage);
     _items.add(ExpenseCategory(id: 2, name: name, emoji: emoji, isBuiltIn: false));
+    return const Right(unit);
   }
 
   @override
-  Future<void> reorder(List<int> ids) async => throw UnimplementedError();
+  Future<Either<ExpenseCategoriesFailure, Unit>> reorder(List<int> ids) async =>
+      const Left(ExpenseCategoriesFailure.orderChanged);
 }
