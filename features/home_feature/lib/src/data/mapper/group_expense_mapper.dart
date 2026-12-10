@@ -1,7 +1,7 @@
 import 'package:home_feature/src/data/model/group_expense_record.dart';
-import 'package:home_feature/src/domain/entity/expense_draft.dart';
 import 'package:home_feature/src/domain/entity/group_expense.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
+import 'package:home_feature/src/domain/entity/new_group_expense.dart';
 import 'package:uuid/uuid.dart';
 
 final class GroupExpenseMapper {

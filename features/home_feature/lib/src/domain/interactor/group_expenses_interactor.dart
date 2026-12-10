@@ -3,6 +3,7 @@ import 'package:home_feature/src/domain/entity/expense_amount.dart';
 import 'package:home_feature/src/domain/entity/expense_draft.dart';
 import 'package:home_feature/src/domain/entity/group_expense.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
+import 'package:home_feature/src/domain/entity/new_group_expense.dart';
 import 'package:home_feature/src/domain/repository/group_expenses_repository.dart';
 
 enum ExpenseField { title, amount, payer, split }
@@ -39,13 +40,15 @@ final class GroupExpensesInteractorImpl implements GroupExpensesInteractor {
         ExpenseField.split,
     };
     if (amount == null || payer == null || errors.isNotEmpty) return Left(errors);
-    return Right((
-      title: title,
-      categoryEmoji: draft.categoryEmoji,
-      amountInMinorUnits: amount,
-      payerIndex: payer,
-      date: draft.date,
-      splitIndices: draft.splitIndices.toList()..sort(),
-    ));
+    return Right(
+      NewGroupExpense(
+        title: title,
+        categoryEmoji: draft.categoryEmoji,
+        amountInMinorUnits: amount,
+        payerIndex: payer,
+        date: draft.date,
+        splitIndices: draft.splitIndices.toList()..sort(),
+      ),
+    );
   }
 }

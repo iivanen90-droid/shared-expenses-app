@@ -1,9 +1,9 @@
 import 'package:core/core.dart';
 import 'package:home_feature/src/data/mapper/group_expense_mapper.dart';
 import 'package:home_feature/src/data/source/group_expenses_source.dart';
-import 'package:home_feature/src/domain/entity/expense_draft.dart';
 import 'package:home_feature/src/domain/entity/group_expense.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
+import 'package:home_feature/src/domain/entity/new_group_expense.dart';
 import 'package:home_feature/src/domain/repository/group_expenses_repository.dart';
 
 final class GroupExpensesRepositoryImpl implements GroupExpensesRepository {

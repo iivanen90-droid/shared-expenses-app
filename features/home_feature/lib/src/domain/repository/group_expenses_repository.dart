@@ -1,7 +1,7 @@
 import 'package:core/core.dart';
-import 'package:home_feature/src/domain/entity/expense_draft.dart';
 import 'package:home_feature/src/domain/entity/group_expense.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
+import 'package:home_feature/src/domain/entity/new_group_expense.dart';
 
 final class ExpensesStorageFailure extends Failure {
   const ExpensesStorageFailure();

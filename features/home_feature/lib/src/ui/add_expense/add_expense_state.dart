@@ -24,7 +24,7 @@ abstract class AddExpenseState with _$AddExpenseState {
     @Default(false) bool saveFailed,
   }) = _AddExpenseState;
 
-  ExpenseDraft get draft => (
+  ExpenseDraft get draft => ExpenseDraft(
     title: title,
     categoryEmoji: categoryEmoji,
     amount: amount,

@@ -8,6 +8,7 @@ import 'package:home_feature/src/data/model/home_group_record.dart';
 import 'package:home_feature/src/data/repository/group_expenses_repository_impl.dart';
 import 'package:home_feature/src/data/source/group_expenses_source.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
+import 'package:home_feature/src/domain/entity/new_group_expense.dart';
 
 void main() {
   test('expenses survive reopening ObjectBox and stay in their original group', () async {
@@ -43,14 +44,17 @@ void main() {
     final writeSource = BoxGroupExpensesSource(openDatabase: writer.openDatabase);
     final repository = GroupExpensesRepositoryImpl(source: writeSource, mapper: const GroupExpenseMapper());
     final date = DateTime(2026, 11, 30);
-    final result = await repository.add(group, (
-      title: 'Coffee',
-      categoryEmoji: '☕',
-      amountInMinorUnits: 10000,
-      payerIndex: 1,
-      date: date,
-      splitIndices: [0, 2],
-    ));
+    final result = await repository.add(
+      group,
+      NewGroupExpense(
+        title: 'Coffee',
+        categoryEmoji: '☕',
+        amountInMinorUnits: 10000,
+        payerIndex: 1,
+        date: date,
+        splitIndices: [0, 2],
+      ),
+    );
     expect(result.isRight(), isTrue);
     final stableId = (await writeSource.load(group.stableId)).single.stableId;
     expect(stableId, isNotEmpty);
