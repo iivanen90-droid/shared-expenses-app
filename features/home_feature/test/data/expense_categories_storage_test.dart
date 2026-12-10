@@ -8,6 +8,7 @@ import 'package:home_feature/src/data/repository/box_expense_categories_reposito
 import 'package:home_feature/src/data/source/group_expenses_source.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
 import 'package:home_feature/src/domain/entity/expense_category.dart';
+import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
 
 void main() {
   test('category order survives reopening and removal preserves linked and legacy expenses', () async {
@@ -65,7 +66,7 @@ void main() {
     await writeExpenses.insert(group.id, group.participants, expense('linked', coffee.id));
     await writeExpenses.insert(group.id, group.participants, expense('same-emoji', tea.id));
     await writeExpenses.insert(group.id, group.participants, expense('legacy', null));
-    expect(await categories.remove(coffee.id, confirmUsed: false), isFalse);
+    expect(await categories.remove(coffee.id, confirmUsed: false), CategoryRemovalResult.confirmationRequired);
     expect(
       (await writeExpenses.load(group.stableId)).singleWhere((item) => item.stableId == 'linked').categoryId,
       coffee.id,
@@ -74,7 +75,7 @@ void main() {
 
     final reopened = BoxExpenseCategoriesRepository(openDatabase: reader.openDatabase);
     expect((await reopened.load()).map((category) => category.id), reordered);
-    expect(await reopened.remove(coffee.id, confirmUsed: true), isTrue);
+    expect(await reopened.remove(coffee.id, confirmUsed: true), CategoryRemovalResult.removed);
     final readExpenses = BoxGroupExpensesSource(openDatabase: reader.openDatabase);
     await readExpenses.insert(group.id, group.participants, expense('stale-selection', coffee.id));
     final stored = {for (final item in await readExpenses.load(group.stableId)) item.stableId: item};
@@ -87,8 +88,9 @@ void main() {
     expect(stored['stale-selection']!.categoryId, isNull);
     expect(stored['stale-selection']!.categoryEmoji, uncategorizedExpenseEmoji);
 
-    for (final id in reordered.where((id) => id != coffee.id)) {
-      expect(await reopened.remove(id, confirmUsed: true), isTrue);
+    expect(await reopened.remove(tea.id, confirmUsed: true), CategoryRemovalResult.removed);
+    for (final category in defaults) {
+      expect(await reopened.remove(category.id, confirmUsed: false), CategoryRemovalResult.removed);
     }
     expect(await reopened.load(), isEmpty);
   }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');

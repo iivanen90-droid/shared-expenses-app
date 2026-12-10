@@ -53,12 +53,16 @@ class _ExpenseCategoryManagerState extends State<ExpenseCategoryManager> {
 
   Future<void> _remove(ExpenseCategory category) => _update(() async {
     final repository = widget.repository;
-    final removed = await repository.remove(category.id, confirmUsed: false);
-    if (!removed) {
-      if (!mounted || !await _confirmRemoval(category)) return;
-      await repository.remove(category.id, confirmUsed: true);
-    }
+    var result = await repository.remove(category.id, confirmUsed: false);
     if (!mounted) return;
+
+    if (result == CategoryRemovalResult.confirmationRequired) {
+      final confirmed = await _confirmRemoval(category);
+      if (!mounted || !confirmed) return;
+      result = await repository.remove(category.id, confirmUsed: true);
+    }
+
+    if (!mounted || result != CategoryRemovalResult.removed) return;
     widget.onRemoved(category.id);
     setState(() => _categories.removeWhere((item) => item.id == category.id));
   });

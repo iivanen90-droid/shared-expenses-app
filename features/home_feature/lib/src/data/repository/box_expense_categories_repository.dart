@@ -97,37 +97,48 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
   }
 
   @override
-  Future<bool> remove(int id, {required bool confirmUsed}) async {
+  Future<CategoryRemovalResult> remove(int id, {required bool confirmUsed}) async {
     final database = await _openDatabase();
     return database.write(() {
       final categories = database.box<ExpenseCategoryRecord>();
       final category = categories.get(id);
-      if (category == null || category.isRemoved) return true;
+      if (category == null || category.isRemoved) {
+        return CategoryRemovalResult.removed;
+      }
 
       final expenses = database.box<GroupExpenseRecord>();
       final query = expenses.query(GroupExpenseRecord_.categoryId.equals(id)).build();
       try {
-        if (!confirmUsed && query.count() > 0) return false;
+        if (!confirmUsed && query.count() > 0) {
+          return CategoryRemovalResult.confirmationRequired;
+        }
         if (confirmUsed) {
-          final linkedExpenses = query.find();
-          for (final expense in linkedExpenses) {
-            expense.categoryId = null;
-            expense.categoryEmoji = uncategorizedExpenseEmoji;
-          }
-          expenses.putMany(linkedExpenses, mode: PutMode.update);
+          _clearCategoryFromExpenses(expenses, query.find());
         }
       } finally {
         query.close();
       }
 
-      if (category.isBuiltIn) {
-        // Retain the removal so the initial catalog cannot reappear.
-        category.isRemoved = true;
-        categories.put(category, mode: PutMode.update);
-      } else {
-        categories.remove(id);
-      }
-      return true;
+      _removeCategoryRecord(categories, category);
+      return CategoryRemovalResult.removed;
     });
+  }
+
+  void _clearCategoryFromExpenses(Box<GroupExpenseRecord> expenses, List<GroupExpenseRecord> linkedExpenses) {
+    for (final expense in linkedExpenses) {
+      expense.categoryId = null;
+      expense.categoryEmoji = uncategorizedExpenseEmoji;
+    }
+    expenses.putMany(linkedExpenses, mode: PutMode.update);
+  }
+
+  void _removeCategoryRecord(Box<ExpenseCategoryRecord> categories, ExpenseCategoryRecord category) {
+    if (category.isBuiltIn) {
+      // Retain the removal so the initial catalog cannot reappear.
+      category.isRemoved = true;
+      categories.put(category, mode: PutMode.update);
+      return;
+    }
+    categories.remove(category.id);
   }
 }

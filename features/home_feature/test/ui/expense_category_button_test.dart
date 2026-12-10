@@ -119,10 +119,10 @@ final class _Categories implements ExpenseCategoriesRepository {
   Future<List<ExpenseCategory>> load() async => List.of(_items);
 
   @override
-  Future<bool> remove(int id, {required bool confirmUsed}) async {
-    if (!confirmUsed) return false;
+  Future<CategoryRemovalResult> remove(int id, {required bool confirmUsed}) async {
+    if (!confirmUsed) return CategoryRemovalResult.confirmationRequired;
     _items.removeWhere((category) => category.id == id);
-    return true;
+    return CategoryRemovalResult.removed;
   }
 
   @override
