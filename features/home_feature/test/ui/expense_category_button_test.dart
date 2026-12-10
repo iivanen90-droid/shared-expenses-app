@@ -62,9 +62,14 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    Finder menuOption(String label) => find.ancestor(
+      of: find.text(label),
+      matching: find.byWidgetPredicate((widget) => widget is PopupMenuItem<Object>),
+    );
+
     final categoryButton = find.byTooltip('Expense category');
     await tap(categoryButton);
-    await tap(find.widgetWithText(CheckedPopupMenuItem<Object>, '☕  Coffee'));
+    await tap(menuOption('☕  Coffee'));
     expect(find.text('☕'), findsOneWidget);
 
     await tap(categoryButton);
@@ -98,8 +103,17 @@ void main() {
     Navigator.of(tester.element(find.byType(GroupEmojiPicker))).pop('🚲');
     await tester.pumpAndSettle();
     await tap(find.widgetWithText(FilledButton, 'Save category'));
-    await tap(find.widgetWithText(CheckedPopupMenuItem<Object>, '🚲  Cycling'));
+    await tap(menuOption('🚲  Cycling'));
     expect(find.text('🚲'), findsOneWidget);
+
+    await tap(categoryButton);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('🚲'), findsOneWidget);
+
+    await tap(categoryButton);
+    await tap(menuOption('No category'));
+    expect(find.text(uncategorizedExpenseEmoji), findsOneWidget);
   });
 }
 
