@@ -5,9 +5,12 @@ import 'package:home_feature/objectbox.g.dart';
 import 'package:home_feature/src/data/mapper/group_expense_mapper.dart';
 import 'package:home_feature/src/data/mapper/home_group_mapper.dart';
 import 'package:home_feature/src/data/model/home_group_record.dart';
+import 'package:home_feature/src/data/repository/box_expense_categories_repository.dart';
 import 'package:home_feature/src/data/repository/group_expenses_repository_impl.dart';
 import 'package:home_feature/src/data/source/group_expenses_source.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
+import 'package:home_feature/src/domain/entity/expense_draft.dart';
+import 'package:home_feature/src/domain/interactor/group_expenses_interactor.dart';
 
 void main() {
   test('expenses survive reopening ObjectBox and stay in their original group', () async {
@@ -42,16 +45,23 @@ void main() {
     );
     final writeSource = BoxGroupExpensesSource(openDatabase: writer.openDatabase);
     final repository = GroupExpensesRepositoryImpl(source: writeSource, mapper: const GroupExpenseMapper());
+    final categories = BoxExpenseCategoriesRepository(openDatabase: writer.openDatabase);
+    final category = (await categories.load()).first;
     final date = DateTime(2026, 11, 30);
-    final result = await repository.add(group, (
+    final draft = ExpenseDraft(
       title: 'Coffee',
-      categoryEmoji: '☕',
-      categoryId: null,
-      amountInMinorUnits: 10000,
+      categoryEmoji: category.emoji,
+      categoryId: category.id,
+      amount: '100.00',
       payerIndex: 1,
       date: date,
-      splitIndices: [0, 2],
-    ));
+      splitIndices: {0, 2},
+    );
+    final expenseToSave = GroupExpensesInteractorImpl(repository: repository)
+        .prepare(group, draft, 2)
+        .getOrElse((_) => throw StateError('Invalid draft'));
+    expect(expenseToSave.categoryId, category.id);
+    final result = await repository.add(group, expenseToSave);
     expect(result.isRight(), isTrue);
     final stableId = (await writeSource.load(group.stableId)).single.stableId;
     expect(stableId, isNotEmpty);
@@ -67,6 +77,7 @@ void main() {
     expect(expense.amountInMinorUnits, 10000);
     expect(expense.currencyCode, 'UAH');
     final stored = (await readSource.load(group.stableId)).single;
+    expect(stored.categoryId, category.id);
     expect(stored.payerIndex, 1);
     expect(stored.payerName, 'Alex');
     expect(stored.splitParticipantIndices, [0, 2]);

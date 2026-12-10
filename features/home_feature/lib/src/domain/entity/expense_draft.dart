@@ -1,19 +1,19 @@
-typedef ExpenseDraft = ({
-  String title,
-  String categoryEmoji,
-  int? categoryId,
-  String amount,
-  int? payerIndex,
-  DateTime date,
-  Set<int> splitIndices,
-});
+final class ExpenseDraft {
+  ExpenseDraft({
+    required this.title,
+    required this.categoryEmoji,
+    required this.amount,
+    required this.payerIndex,
+    required this.date,
+    required Set<int> splitIndices,
+    this.categoryId,
+  }) : splitIndices = Set<int>.unmodifiable(splitIndices);
 
-typedef NewGroupExpense = ({
-  String title,
-  String categoryEmoji,
-  int? categoryId,
-  int amountInMinorUnits,
-  int payerIndex,
-  DateTime date,
-  List<int> splitIndices,
-});
+  final String title;
+  final String categoryEmoji;
+  final int? categoryId;
+  final String amount;
+  final int? payerIndex;
+  final DateTime date;
+  final Set<int> splitIndices;
+}
