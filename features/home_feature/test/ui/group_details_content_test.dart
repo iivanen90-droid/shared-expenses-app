@@ -24,12 +24,18 @@ class _TranslationsLoader extends AssetLoader {
 
 late _TranslationsLoader _translations;
 
-Future<void> _openGroup(WidgetTester tester, List<GroupExpense> expenses, Locale locale) async {
-  SharedPreferences.setMockInitialValues({'locale': locale.languageCode});
+Future<void> _openGroup(
+  WidgetTester tester,
+  List<GroupExpense> expenses,
+  Locale locale, {
+  Future<bool> Function()? onAddExpense,
+}) async {
+  SharedPreferences.setMockInitialValues({});
   await EasyLocalization.ensureInitialized();
   final theme = AppTheme.main();
   await tester.pumpWidget(
     LocalizationsWrapper(
+      initialLocale: locale,
       assetLoader: _translations,
       child: Builder(
         builder: (context) => AppThemeProvider(
@@ -39,7 +45,11 @@ Future<void> _openGroup(WidgetTester tester, List<GroupExpense> expenses, Locale
             localizationsDelegates: context.appLocalizationDelegates,
             supportedLocales: context.supportedLocales,
             theme: theme.material,
-            home: GroupDetailsContent(group: _group, expenses: expenses),
+            home: GroupDetailsContent(
+              group: _group,
+              expenses: expenses,
+              onAddExpense: onAddExpense ?? () async => false,
+            ),
           ),
         ),
       ),
@@ -64,26 +74,63 @@ void main() {
     _translations = _TranslationsLoader(translations);
   });
 
-  testWidgets('empty group shows two tabs and leaves future actions as placeholders', (tester) async {
-    await _openGroup(tester, [], const Locale('en'));
+  testWidgets('empty group opens expense entry and keeps other actions as placeholders', (tester) async {
+    var opens = 0;
+    await _openGroup(
+      tester,
+      [],
+      const Locale('en'),
+      onAddExpense: () async {
+        opens++;
+        return false;
+      },
+    );
     expect(find.text('Trip'), findsOneWidget);
     expect(find.text('🧳'), findsOneWidget);
     expect(find.byType(Tab), findsNWidgets(2));
     expect(find.text('No expenses yet'), findsOneWidget);
 
     await _tapAndSettle(tester, find.text('Add Expense'));
-    expect(find.text('This action will be available later'), findsOneWidget);
+    expect(opens, 1);
     await _tapAndSettle(tester, find.byTooltip('Group actions'));
     for (final label in ['Edit', 'Share', 'Insights', 'Delete']) {
       expect(find.text(label), findsOneWidget);
     }
     expect(find.text('Archive'), findsNothing);
     await _tapAndSettle(tester, find.text('Delete'));
+    expect(find.text('This action will be available later'), findsOneWidget);
     expect(find.text('Trip'), findsOneWidget);
 
     await _tapAndSettle(tester, find.text('Balances'));
     expect(find.text('Balances will be available later'), findsOneWidget);
     expect(find.text('Add Expense'), findsNothing);
+  });
+
+  testWidgets('same-day expenses keep their input order before and after search', (tester) async {
+    final recentDay = DateTime(2025, 1, 2);
+    final earlierDay = DateTime(2025, 1, 1);
+    final expenses = List.generate(
+      48,
+      (index) => GroupExpense(
+        stableId: 'expense-$index',
+        categoryEmoji: '☕',
+        title: index == 1 ? 'Train' : 'Coffee $index',
+        payer: 'Sam',
+        occurredAt: index.isEven ? recentDay : earlierDay,
+        amountInMinorUnits: 100,
+        currencyCode: 'UAH',
+      ),
+    );
+    await _openGroup(tester, expenses, const Locale('en'));
+
+    final first = find.text('Coffee 0');
+    final second = find.text('Coffee 2');
+    expect(tester.getTopLeft(first).dy, lessThan(tester.getTopLeft(second).dy));
+
+    await _tapAndSettle(tester, find.byTooltip('Search expenses'));
+    await tester.enterText(find.byType(TextField), 'coffee');
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(first).dy, lessThan(tester.getTopLeft(second).dy));
   });
 
   testWidgets('search filters by title and keeps localized date sections in descending order', (tester) async {
@@ -94,6 +141,7 @@ void main() {
       GroupExpense(
         categoryEmoji: '☕',
         title: 'Coffee beans',
+        stableId: 'coffee-beans',
         payer: 'Sam',
         occurredAt: oldDay,
         amountInMinorUnits: -50,
@@ -102,6 +150,7 @@ void main() {
       GroupExpense(
         categoryEmoji: '🚆',
         title: 'Train',
+        stableId: 'train',
         payer: 'Coffee',
         occurredAt: today,
         amountInMinorUnits: 1200,
@@ -110,6 +159,7 @@ void main() {
       GroupExpense(
         categoryEmoji: '☕',
         title: 'Coffee',
+        stableId: 'coffee',
         payer: 'Alex',
         occurredAt: today.add(const Duration(minutes: 1)),
         amountInMinorUnits: 123450,
@@ -119,8 +169,6 @@ void main() {
 
     final recent = find.text('Сьогодні');
     final earlier = find.text(DateFormat.yMMMd('uk').format(oldDay));
-    expect(recent, findsOneWidget);
-    expect(earlier, findsOneWidget);
     expect(tester.getTopLeft(recent).dy, lessThan(tester.getTopLeft(earlier).dy));
     expect(find.text('Сплатив(-ла) Alex'), findsOneWidget);
     expect(find.text('1\u00a0234,50 UAH'), findsOneWidget);

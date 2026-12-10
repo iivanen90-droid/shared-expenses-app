@@ -1,4 +1,8 @@
 import 'package:core/core.dart';
+import 'package:home_feature/src/data/mapper/group_expense_mapper.dart';
+import 'package:home_feature/src/data/repository/group_expenses_repository_impl.dart';
+import 'package:home_feature/src/data/source/group_expenses_source.dart';
+import 'package:home_feature/src/domain/repository/group_expenses_repository.dart';
 import 'package:home_feature/src/data/mapper/home_group_mapper.dart';
 import 'package:home_feature/src/data/repository/home_groups_repository_impl.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
@@ -7,12 +11,24 @@ import 'package:home_feature/src/domain/repository/home_groups_repository.dart';
 
 abstract interface class HomeDataDependencyModuleResolver {
   static void register() {
-    DependencyProvider.registerLazySingleton<HomeGroupsSource>(
+    DependencyProvider.registerLazySingleton<BoxHomeGroupsSource>(
       BoxHomeGroupsSource.new,
-      dispose: (source) async {
-        if (source is BoxHomeGroupsSource) await source.close();
-      },
+      dispose: (source) => source.close(),
     );
+    DependencyProvider.registerLazySingleton<HomeGroupsSource>(DependencyProvider.get<BoxHomeGroupsSource>);
+
+    DependencyProvider.registerLazySingleton<GroupExpensesSource>(() {
+      final groupsSource = DependencyProvider.get<BoxHomeGroupsSource>();
+      return BoxGroupExpensesSource(openDatabase: groupsSource.openDatabase);
+    });
+    DependencyProvider.registerLazySingleton<GroupExpenseMapper>(GroupExpenseMapper.new);
+    DependencyProvider.registerLazySingleton<GroupExpensesRepository>(
+      () => GroupExpensesRepositoryImpl(
+        source: DependencyProvider.get<GroupExpensesSource>(),
+        mapper: DependencyProvider.get<GroupExpenseMapper>(),
+      ),
+    );
+
     DependencyProvider.registerLazySingleton<HomeGroupMapper>(() => const HomeGroupMapper());
     DependencyProvider.registerLazySingleton<HomeGroupsRemoteSource>(
       () => HomeGroupsRemoteSourceImpl(database: DependencyProvider.get<RemoteDatabase>()),

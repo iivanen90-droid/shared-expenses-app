@@ -13,6 +13,7 @@ import 'package:objectbox/internal.dart' as obx_int; // generated code can acces
 import 'package:objectbox/objectbox.dart' as obx;
 import 'package:objectbox_flutter_libs/objectbox_flutter_libs.dart';
 
+import 'src/data/model/group_expense_record.dart';
 import 'src/data/model/home_group_record.dart';
 
 export 'package:objectbox/objectbox.dart'; // so that callers only have to import this file
@@ -32,6 +33,49 @@ final _entities = <obx_int.ModelEntity>[
       obx_int.ModelProperty(id: const obx_int.IdUid(6, 7932969139488077501), name: 'stableId', type: 9, flags: 0),
       obx_int.ModelProperty(id: const obx_int.IdUid(7, 7186930330856829581), name: 'ownerId', type: 9, flags: 0),
       obx_int.ModelProperty(id: const obx_int.IdUid(8, 8799233779041696484), name: 'remoteState', type: 9, flags: 0),
+    ],
+    relations: <obx_int.ModelRelation>[],
+    backlinks: <obx_int.ModelBacklink>[],
+  ),
+  obx_int.ModelEntity(
+    id: const obx_int.IdUid(2, 7076545015424803779),
+    name: 'GroupExpenseRecord',
+    lastPropertyId: const obx_int.IdUid(11, 4639573168359763561),
+    flags: 0,
+    properties: <obx_int.ModelProperty>[
+      obx_int.ModelProperty(id: const obx_int.IdUid(1, 6753796743906259576), name: 'id', type: 6, flags: 1),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(2, 1681076755677606221),
+        name: 'stableId',
+        type: 9,
+        flags: 2080,
+        indexId: const obx_int.IdUid(1, 3612680210913902227),
+      ),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(3, 6697911874808591343),
+        name: 'groupStableId',
+        type: 9,
+        flags: 2048,
+        indexId: const obx_int.IdUid(2, 6353758006159027313),
+      ),
+      obx_int.ModelProperty(id: const obx_int.IdUid(4, 3332582131919025703), name: 'categoryEmoji', type: 9, flags: 0),
+      obx_int.ModelProperty(id: const obx_int.IdUid(5, 4715113466502143434), name: 'title', type: 9, flags: 0),
+      obx_int.ModelProperty(id: const obx_int.IdUid(6, 8140922998491723022), name: 'payerIndex', type: 6, flags: 0),
+      obx_int.ModelProperty(id: const obx_int.IdUid(7, 679025330079110633), name: 'payerName', type: 9, flags: 0),
+      obx_int.ModelProperty(id: const obx_int.IdUid(8, 4220719871391134057), name: 'day', type: 10, flags: 0),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(9, 7524408035829073030),
+        name: 'amountInMinorUnits',
+        type: 6,
+        flags: 0,
+      ),
+      obx_int.ModelProperty(id: const obx_int.IdUid(10, 2205734110065252289), name: 'currencyCode', type: 9, flags: 0),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(11, 4639573168359763561),
+        name: 'splitParticipantIndices',
+        type: 26,
+        flags: 0,
+      ),
     ],
     relations: <obx_int.ModelRelation>[],
     backlinks: <obx_int.ModelBacklink>[],
@@ -81,8 +125,8 @@ obx_int.ModelDefinition getObjectBoxModel() {
     // Typically, this is done with `dart run build_runner build`.
     generatorVersion: obx_int.GeneratorVersion.v2025_12_16,
     entities: _entities,
-    lastEntityId: const obx_int.IdUid(1, 6336814861840697651),
-    lastIndexId: const obx_int.IdUid(0, 0),
+    lastEntityId: const obx_int.IdUid(2, 7076545015424803779),
+    lastIndexId: const obx_int.IdUid(2, 6353758006159027313),
     lastRelationId: const obx_int.IdUid(0, 0),
     lastSequenceId: const obx_int.IdUid(0, 0),
     retiredEntityUids: const [],
@@ -151,6 +195,73 @@ obx_int.ModelDefinition getObjectBoxModel() {
         return object;
       },
     ),
+    GroupExpenseRecord: obx_int.EntityDefinition<GroupExpenseRecord>(
+      model: _entities[1],
+      toOneRelations: (GroupExpenseRecord object) => [],
+      toManyRelations: (GroupExpenseRecord object) => {},
+      getId: (GroupExpenseRecord object) => object.id,
+      setId: (GroupExpenseRecord object, int id) {
+        object.id = id;
+      },
+      objectToFB: (GroupExpenseRecord object, fb.Builder fbb) {
+        final stableIdOffset = fbb.writeString(object.stableId);
+        final groupStableIdOffset = fbb.writeString(object.groupStableId);
+        final categoryEmojiOffset = fbb.writeString(object.categoryEmoji);
+        final titleOffset = fbb.writeString(object.title);
+        final payerNameOffset = fbb.writeString(object.payerName);
+        final currencyCodeOffset = fbb.writeString(object.currencyCode);
+        final splitParticipantIndicesOffset = fbb.writeListInt32(object.splitParticipantIndices);
+        fbb.startTable(12);
+        fbb.addInt64(0, object.id);
+        fbb.addOffset(1, stableIdOffset);
+        fbb.addOffset(2, groupStableIdOffset);
+        fbb.addOffset(3, categoryEmojiOffset);
+        fbb.addOffset(4, titleOffset);
+        fbb.addInt64(5, object.payerIndex);
+        fbb.addOffset(6, payerNameOffset);
+        fbb.addInt64(7, object.day.millisecondsSinceEpoch);
+        fbb.addInt64(8, object.amountInMinorUnits);
+        fbb.addOffset(9, currencyCodeOffset);
+        fbb.addOffset(10, splitParticipantIndicesOffset);
+        fbb.finish(fbb.endTable());
+        return object.id;
+      },
+      objectFromFB: (obx.Store store, ByteData fbData) {
+        final buffer = fb.BufferContext(fbData);
+        final rootOffset = buffer.derefObject(0);
+        final idParam = const fb.Int64Reader().vTableGet(buffer, rootOffset, 4, 0);
+        final stableIdParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 6, '');
+        final groupStableIdParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 8, '');
+        final categoryEmojiParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 10, '');
+        final titleParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 12, '');
+        final payerIndexParam = const fb.Int64Reader().vTableGet(buffer, rootOffset, 14, 0);
+        final payerNameParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 16, '');
+        final dayParam = DateTime.fromMillisecondsSinceEpoch(
+          const fb.Int64Reader().vTableGet(buffer, rootOffset, 18, 0),
+        );
+        final amountInMinorUnitsParam = const fb.Int64Reader().vTableGet(buffer, rootOffset, 20, 0);
+        final currencyCodeParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 22, '');
+        final splitParticipantIndicesParam = const fb.ListReader<int>(
+          fb.Int32Reader(),
+          lazy: false,
+        ).vTableGet(buffer, rootOffset, 24, []);
+        final object = GroupExpenseRecord(
+          id: idParam,
+          stableId: stableIdParam,
+          groupStableId: groupStableIdParam,
+          categoryEmoji: categoryEmojiParam,
+          title: titleParam,
+          payerIndex: payerIndexParam,
+          payerName: payerNameParam,
+          day: dayParam,
+          amountInMinorUnits: amountInMinorUnitsParam,
+          currencyCode: currencyCodeParam,
+          splitParticipantIndices: splitParticipantIndicesParam,
+        );
+
+        return object;
+      },
+    ),
   };
 
   return obx_int.ModelDefinition(model, bindings);
@@ -181,4 +292,42 @@ class HomeGroupRecord_ {
 
   /// See [HomeGroupRecord.remoteState].
   static final remoteState = obx.QueryStringProperty<HomeGroupRecord>(_entities[0].properties[7]);
+}
+
+/// [GroupExpenseRecord] entity fields to define ObjectBox queries.
+class GroupExpenseRecord_ {
+  /// See [GroupExpenseRecord.id].
+  static final id = obx.QueryIntegerProperty<GroupExpenseRecord>(_entities[1].properties[0]);
+
+  /// See [GroupExpenseRecord.stableId].
+  static final stableId = obx.QueryStringProperty<GroupExpenseRecord>(_entities[1].properties[1]);
+
+  /// See [GroupExpenseRecord.groupStableId].
+  static final groupStableId = obx.QueryStringProperty<GroupExpenseRecord>(_entities[1].properties[2]);
+
+  /// See [GroupExpenseRecord.categoryEmoji].
+  static final categoryEmoji = obx.QueryStringProperty<GroupExpenseRecord>(_entities[1].properties[3]);
+
+  /// See [GroupExpenseRecord.title].
+  static final title = obx.QueryStringProperty<GroupExpenseRecord>(_entities[1].properties[4]);
+
+  /// See [GroupExpenseRecord.payerIndex].
+  static final payerIndex = obx.QueryIntegerProperty<GroupExpenseRecord>(_entities[1].properties[5]);
+
+  /// See [GroupExpenseRecord.payerName].
+  static final payerName = obx.QueryStringProperty<GroupExpenseRecord>(_entities[1].properties[6]);
+
+  /// See [GroupExpenseRecord.day].
+  static final day = obx.QueryDateProperty<GroupExpenseRecord>(_entities[1].properties[7]);
+
+  /// See [GroupExpenseRecord.amountInMinorUnits].
+  static final amountInMinorUnits = obx.QueryIntegerProperty<GroupExpenseRecord>(_entities[1].properties[8]);
+
+  /// See [GroupExpenseRecord.currencyCode].
+  static final currencyCode = obx.QueryStringProperty<GroupExpenseRecord>(_entities[1].properties[9]);
+
+  /// See [GroupExpenseRecord.splitParticipantIndices].
+  static final splitParticipantIndices = obx.QueryIntegerVectorProperty<GroupExpenseRecord>(
+    _entities[1].properties[10],
+  );
 }

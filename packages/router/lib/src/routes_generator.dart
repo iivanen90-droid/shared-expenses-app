@@ -21,11 +21,11 @@ class AuthRoute extends GoRouteData with $AuthRoute implements RouteModel {
       buildPlatformPage(context: context, state: state, child: const AuthPage());
 }
 
-Page<void> buildPlatformPage({required BuildContext context, required GoRouterState state, required Widget child}) {
+Page<T> buildPlatformPage<T>({required BuildContext context, required GoRouterState state, required Widget child}) {
   if (Theme.of(context).platform == TargetPlatform.iOS) {
-    return CupertinoPage<void>(key: state.pageKey, child: child);
+    return CupertinoPage<T>(key: state.pageKey, child: child);
   }
-  return MaterialPage<void>(key: state.pageKey, child: child);
+  return MaterialPage<T>(key: state.pageKey, child: child);
 }
 
 @TypedGoRoute<SplashRoute>(path: SplashRoute.path)
@@ -48,7 +48,10 @@ class SplashRoute extends GoRouteData with $SplashRoute implements RouteModel {
             TypedGoRoute<CreateGroupRoute>(path: 'new'),
             TypedGoRoute<JoinGroupRoute>(path: 'join'),
             TypedGoRoute<GroupCreatedRoute>(path: 'created/:groupId'),
-            TypedGoRoute<GroupDetailsRoute>(path: 'groups/:groupId'),
+            TypedGoRoute<GroupDetailsRoute>(
+              path: 'groups/:groupId',
+              routes: [TypedGoRoute<AddExpenseRoute>(path: 'expenses/new')],
+            ),
           ],
         ),
       ],
@@ -118,6 +121,20 @@ class GroupDetailsRoute extends GoRouteData with $GroupDetailsRoute implements R
     context: context,
     state: state,
     child: GroupDetailsPage(groupId: groupId),
+  );
+}
+
+@immutable
+class AddExpenseRoute extends GoRouteData with $AddExpenseRoute implements RouteModel {
+  const AddExpenseRoute({required this.groupId});
+  static final GlobalKey<NavigatorState> $parentNavigatorKey = GoRouterConfig.rootNavigatorKey;
+  final int groupId;
+
+  @override
+  Page<bool> buildPage(BuildContext context, GoRouterState state) => buildPlatformPage(
+    context: context,
+    state: state,
+    child: AddExpensePage(groupId: groupId),
   );
 }
 

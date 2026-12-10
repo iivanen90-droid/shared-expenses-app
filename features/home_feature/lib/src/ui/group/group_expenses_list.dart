@@ -1,7 +1,9 @@
 import 'package:common/common.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/material.dart';
 import 'package:home_feature/src/domain/entity/group_expense.dart';
+import 'package:home_feature/src/ui/group/expense_amount_format.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 class GroupExpensesList extends StatelessWidget {
@@ -15,7 +17,7 @@ class GroupExpensesList extends StatelessWidget {
     final search = query.trim().toLowerCase();
     final matches = expenses.where((expense) => expense.title.toLowerCase().contains(search)).toList();
 
-    matches.sort((first, second) => second.occurredAt.compareTo(first.occurredAt));
+    mergeSort(matches, compare: (first, second) => second.occurredAt.compareTo(first.occurredAt));
     if (matches.isEmpty) {
       final emptyGroup = expenses.isEmpty;
       return Center(
@@ -98,23 +100,14 @@ class _ExpenseRow extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             flex: 2,
-            child: Text(_amount(), textAlign: TextAlign.end, style: context.texts.body),
+            child: Text(
+              formatExpenseAmount(expense.amountInMinorUnits, expense.currencyCode, locale),
+              textAlign: TextAlign.end,
+              style: context.texts.body,
+            ),
           ),
         ],
       ),
     ),
   );
-
-  String _amount() {
-    final currency = expense.currencyCode;
-    final amount = expense.amountInMinorUnits;
-    final digits = NumberFormat.currency(locale: locale, name: currency).decimalDigits ?? 2;
-    final format = NumberFormat.decimalPattern(locale);
-    if (digits == 0) return '${format.format(amount)} $currency';
-    final scale = int.parse('1${'0' * digits}');
-    final whole = amount ~/ scale;
-    final fraction = amount.remainder(scale).abs().toString().padLeft(digits, '0');
-    final sign = amount < 0 && whole == 0 ? format.symbols.MINUS_SIGN : '';
-    return '$sign${format.format(whole)}${format.symbols.DECIMAL_SEP}$fraction $currency';
-  }
 }
