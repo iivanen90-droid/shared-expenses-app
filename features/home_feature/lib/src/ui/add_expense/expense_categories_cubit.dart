@@ -69,12 +69,17 @@ final class ExpenseCategoriesCubit extends SafeCubitWrapper<ExpenseCategoriesSta
 
     try {
       final result = await action();
-      emit(
-        result.match(
-          (failure) => ExpenseCategoriesState(categories: categories, error: (operation: operation, failure: failure)),
-          (value) => ExpenseCategoriesState(categories: updatedCategories?.call(value) ?? categories),
-        ),
+      final nextState = result.match(
+        (failure) {
+          final error = (operation: operation, failure: failure);
+          return ExpenseCategoriesState(categories: categories, error: error);
+        },
+        (value) {
+          final nextCategories = updatedCategories?.call(value) ?? categories;
+          return ExpenseCategoriesState(categories: nextCategories);
+        },
       );
+      emit(nextState);
       return result;
     } finally {
       if (state.isBusy) emit(ExpenseCategoriesState(categories: categories));

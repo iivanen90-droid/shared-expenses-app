@@ -95,14 +95,19 @@ class _ExpenseCategoryButtonState extends State<ExpenseCategoryButton> {
   }
 
   Future<_CategoryMenuResult?> _showMenu(List<ExpenseCategory> categories) {
-    final button = context.findRenderObject()! as RenderBox;
-    final overlay = Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
-    final origin = button.localToGlobal(Offset(0, button.size.height), ancestor: overlay);
-    final anchor = Rect.fromLTWH(origin.dx, origin.dy, button.size.width, 0);
+    final buttonBox = context.findRenderObject()! as RenderBox;
+    final buttonSize = buttonBox.size;
+
+    final overlay = Navigator.of(context).overlay!;
+    final overlayBox = overlay.context.findRenderObject()! as RenderBox;
+
+    final buttonBottomLeft = Offset(0, buttonSize.height);
+    final origin = buttonBox.localToGlobal(buttonBottomLeft, ancestor: overlayBox);
+    final anchor = Rect.fromLTWH(origin.dx, origin.dy, buttonSize.width, 0);
     return showMenu<_CategoryMenuResult>(
       context: context,
       semanticLabel: LocaleKeys.expenseCategory.tr(context: context),
-      position: RelativeRect.fromSize(anchor, overlay.size),
+      position: RelativeRect.fromSize(anchor, overlayBox.size),
       items: [
         PopupMenuItem(
           value: const _CategorySelected(null),
@@ -128,17 +133,25 @@ class _ExpenseCategoryButtonState extends State<ExpenseCategoryButton> {
   }
 
   @override
-  Widget build(BuildContext context) => BlocListener<ExpenseCategoriesCubit, ExpenseCategoriesState>(
-    listenWhen: (previous, current) =>
-        previous.error != current.error && current.error?.operation == ExpenseCategoriesOperation.load,
-    listener: (context, state) {
-      final message = LocaleKeys.expenseCategoriesFailed.tr(context: context);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-    },
-    child: IconButton.outlined(
-      tooltip: LocaleKeys.expenseCategory.tr(context: context),
-      onPressed: widget.enabled ? _open : null,
-      icon: Text(widget.selected?.emoji ?? uncategorizedExpenseEmoji, style: context.texts.title),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final categoryEmoji = widget.selected?.emoji ?? uncategorizedExpenseEmoji;
+
+    return BlocListener<ExpenseCategoriesCubit, ExpenseCategoriesState>(
+      listenWhen: (previous, current) {
+        final errorChanged = previous.error != current.error;
+        final isLoadError = current.error?.operation == ExpenseCategoriesOperation.load;
+        return errorChanged && isLoadError;
+      },
+      listener: (context, _) {
+        final message = LocaleKeys.expenseCategoriesFailed.tr(context: context);
+        final snackBar = SnackBar(content: Text(message));
+        ScaffoldMessenger.of(context).showSnackBar(snackBar);
+      },
+      child: IconButton.outlined(
+        tooltip: LocaleKeys.expenseCategory.tr(context: context),
+        onPressed: widget.enabled ? _open : null,
+        icon: Text(categoryEmoji, style: context.texts.title),
+      ),
+    );
+  }
 }

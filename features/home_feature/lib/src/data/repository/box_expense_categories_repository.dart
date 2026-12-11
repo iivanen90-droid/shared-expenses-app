@@ -55,9 +55,10 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
   }
 
   List<ExpenseCategoryRecord> _loadActiveRecords(Box<ExpenseCategoryRecord> box) {
-    final records = box.getAll().where((record) => !record.isRemoved).toList();
-    records.sort((first, second) => first.position.compareTo(second.position));
-    return records;
+    final allRecords = box.getAll();
+    final activeRecords = allRecords.where((record) => !record.isRemoved).toList();
+    activeRecords.sort((first, second) => first.position.compareTo(second.position));
+    return activeRecords;
   }
 
   @override
