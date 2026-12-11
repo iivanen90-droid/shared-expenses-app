@@ -51,9 +51,13 @@ final class ExpenseCategoriesCubit extends SafeCubitWrapper<ExpenseCategoriesSta
     final result = await _run(
       ExpenseCategoriesOperation.remove,
       () => _interactor.remove(id, confirmUsed: confirmUsed),
-      updatedCategories: (outcome) => outcome == CategoryRemovalResult.removed
-          ? List.unmodifiable(state.categories.where((category) => category.id != id))
-          : state.categories,
+      updatedCategories: (outcome) {
+        final categories = state.categories;
+        if (outcome != CategoryRemovalResult.removed) return categories;
+
+        final remainingCategories = categories.where((category) => category.id != id);
+        return List<ExpenseCategory>.unmodifiable(remainingCategories);
+      },
     );
     return result?.match((_) => null, (outcome) => outcome);
   }

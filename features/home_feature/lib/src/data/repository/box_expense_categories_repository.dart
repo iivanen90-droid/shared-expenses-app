@@ -32,7 +32,9 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
 
   Future<Either<ExpenseCategoriesFailure, T>> _withDatabase<T>(T Function(ObjectBoxDatabase) operation) async {
     try {
-      return Right(operation(await _openDatabase()));
+      final database = await _openDatabase();
+      final result = operation(database);
+      return Right(result);
     } on _CategoryOrderChanged {
       return const Left(ExpenseCategoriesFailure.orderChanged);
     } on ObjectBoxException {
@@ -99,10 +101,12 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
     database.write(() {
       final box = database.box<ExpenseCategoryRecord>();
       _ensureBuiltInCategories(box);
-      final records = {for (final record in _loadActiveRecords(box)) record.id: record};
-      final hasSameCount = ids.length == records.length;
+      final activeRecords = _loadActiveRecords(box);
+      final recordsById = {for (final record in activeRecords) record.id: record};
+
+      final hasSameCount = ids.length == recordsById.length;
       final hasUniqueIds = ids.toSet().length == ids.length;
-      final allCategoriesExist = ids.every(records.containsKey);
+      final allCategoriesExist = ids.every(recordsById.containsKey);
 
       if (!hasSameCount || !hasUniqueIds || !allCategoriesExist) {
         throw const _CategoryOrderChanged();
@@ -110,7 +114,7 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
 
       final reordered = <ExpenseCategoryRecord>[];
       for (final (position, id) in ids.indexed) {
-        final category = records[id]!;
+        final category = recordsById[id]!;
         category.position = position;
         reordered.add(category);
       }

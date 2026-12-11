@@ -91,19 +91,20 @@ void main() {
     expect(find.descendant(of: protectedRow, matching: find.byIcon(Icons.drag_handle)), findsNothing);
     expect(find.descendant(of: protectedRow, matching: find.byType(IconButton)), findsNothing);
 
-    final remove = find.byTooltip('Delete category');
-    await tester.tap(remove);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
+    Future<void> openRemovalConfirmation() async {
+      await tester.tap(find.byTooltip('Delete category'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+    }
+
+    await openRemovalConfirmation();
     expect(find.textContaining('Their amounts will stay the same.'), findsOneWidget);
     final dialogContext = tester.element(find.byType(AlertDialog));
     final cancel = MaterialLocalizations.of(dialogContext).cancelButtonLabel;
     await tap(find.widgetWithText(TextButton, cancel));
     expect(find.text('Coffee'), findsOneWidget);
 
-    await tester.tap(remove);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
+    await openRemovalConfirmation();
     await tap(find.widgetWithText(FilledButton, 'Delete'));
     expect(find.text('Coffee'), findsNothing);
     await tap(find.byTooltip('Close'));
