@@ -37,10 +37,16 @@ class _ExpenseCategoryEditorState extends State<ExpenseCategoryEditor> {
 
   Future<void> _save() async {
     final emoji = _emoji;
-    if (!_form.currentState!.validate() || emoji == null || widget.cubit.state.isBusy) return;
+    final form = _form.currentState;
+
+    if (form == null || !form.validate()) return;
+    if (emoji == null) return;
+    if (widget.cubit.state.isBusy) return;
 
     final saved = await widget.cubit.addCategory(name: _name.text, emoji: emoji);
-    if (mounted && saved) Navigator.pop(context, true);
+    if (!mounted || !saved) return;
+
+    Navigator.pop(context, true);
   }
 
   @override
@@ -49,6 +55,11 @@ class _ExpenseCategoryEditorState extends State<ExpenseCategoryEditor> {
 
   Widget _buildDialog(BuildContext context, ExpenseCategoriesState state) {
     final saving = state.isBusy;
+    final selectedEmoji = _emoji;
+    final emojiIcon = selectedEmoji == null ? const Icon(Icons.emoji_emotions_outlined) : Text(selectedEmoji);
+    final hasSaveError = state.error?.operation == ExpenseCategoriesOperation.add;
+    final canSave = !saving && selectedEmoji != null;
+
     return PopScope(
       canPop: !saving,
       child: AlertDialog(
@@ -72,11 +83,10 @@ class _ExpenseCategoryEditorState extends State<ExpenseCategoryEditor> {
               ),
               OutlinedButton.icon(
                 onPressed: saving ? null : _pickEmoji,
-                icon: _emoji == null ? const Icon(Icons.emoji_emotions_outlined) : Text(_emoji!),
+                icon: emojiIcon,
                 label: Text(LocaleKeys.groupEmoji.tr(context: context)),
               ),
-              if (state.error?.operation == ExpenseCategoriesOperation.add)
-                Text(LocaleKeys.expenseCategoriesFailed.tr(context: context)),
+              if (hasSaveError) Text(LocaleKeys.expenseCategoriesFailed.tr(context: context)),
             ],
           ),
         ),
@@ -86,7 +96,7 @@ class _ExpenseCategoryEditorState extends State<ExpenseCategoryEditor> {
             child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
           ),
           FilledButton(
-            onPressed: saving || _emoji == null ? null : _save,
+            onPressed: canSave ? _save : null,
             child: Text(LocaleKeys.expenseCategorySave.tr(context: context)),
           ),
         ],
