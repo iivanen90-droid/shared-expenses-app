@@ -27,6 +27,8 @@ final class GroupExpenseMapper {
       categoryEmoji: expense.categoryEmoji,
       title: expense.title,
       payer: expense.payerName,
+      payerIndex: expense.payerIndex,
+      splitParticipantIndices: List.unmodifiable(expense.splitParticipantIndices),
       occurredAt: DateTime(day.year, day.month, day.day),
       amountInMinorUnits: expense.amountInMinorUnits,
       currencyCode: expense.currencyCode,

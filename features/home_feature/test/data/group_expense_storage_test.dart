@@ -69,6 +69,8 @@ void main() {
     expect(expense.occurredAt, date);
     expect(expense.amountInMinorUnits, 10000);
     expect(expense.currencyCode, 'UAH');
+    expect(expense.payerIndex, 1);
+    expect(expense.splitParticipantIndices, [0, 2]);
     final stored = (await readSource.load(group.stableId)).single;
     expect(stored.payerIndex, 1);
     expect(stored.payerName, 'Alex');

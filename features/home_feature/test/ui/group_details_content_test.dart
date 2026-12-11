@@ -5,6 +5,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:home_feature/src/domain/entity/group_balances.dart';
 import 'package:home_feature/src/domain/entity/group_expense.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/ui/group/group_details_content.dart';
@@ -48,6 +49,10 @@ Future<void> _openGroup(
             home: GroupDetailsContent(
               group: _group,
               expenses: expenses,
+              balances: const GroupBalances(netAmounts: [], settlements: []),
+              currentParticipant: null,
+              savingParticipant: false,
+              onSelectParticipant: (_) async => false,
               onAddExpense: onAddExpense ?? () async => false,
             ),
           ),
@@ -102,7 +107,7 @@ void main() {
     expect(find.text('Trip'), findsOneWidget);
 
     await _tapAndSettle(tester, find.text('Balances'));
-    expect(find.text('Balances will be available later'), findsOneWidget);
+    expect(find.text('Everyone is settled up'), findsOneWidget);
     expect(find.text('Add Expense'), findsNothing);
   });
 
@@ -116,6 +121,8 @@ void main() {
         categoryEmoji: '☕',
         title: index == 1 ? 'Train' : 'Coffee $index',
         payer: 'Sam',
+        payerIndex: 0,
+        splitParticipantIndices: const [0],
         occurredAt: index.isEven ? recentDay : earlierDay,
         amountInMinorUnits: 100,
         currencyCode: 'UAH',
@@ -143,6 +150,8 @@ void main() {
         title: 'Coffee beans',
         stableId: 'coffee-beans',
         payer: 'Sam',
+        payerIndex: 0,
+        splitParticipantIndices: const [0],
         occurredAt: oldDay,
         amountInMinorUnits: -50,
         currencyCode: 'UAH',
@@ -152,6 +161,8 @@ void main() {
         title: 'Train',
         stableId: 'train',
         payer: 'Coffee',
+        payerIndex: 0,
+        splitParticipantIndices: const [0],
         occurredAt: today,
         amountInMinorUnits: 1200,
         currencyCode: 'JPY',
@@ -161,6 +172,8 @@ void main() {
         title: 'Coffee',
         stableId: 'coffee',
         payer: 'Alex',
+        payerIndex: 0,
+        splitParticipantIndices: const [0],
         occurredAt: today.add(const Duration(minutes: 1)),
         amountInMinorUnits: 123450,
         currencyCode: 'UAH',

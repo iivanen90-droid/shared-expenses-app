@@ -1,0 +1,169 @@
+import 'package:common/common.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
+import 'package:home_feature/src/domain/entity/group_balances.dart';
+import 'package:home_feature/src/domain/entity/home_group.dart';
+import 'package:home_feature/src/ui/group/expense_amount_format.dart';
+
+class GroupBalancesTab extends StatelessWidget {
+  const GroupBalancesTab({
+    required this.group,
+    required this.balances,
+    required this.currentParticipant,
+    required this.savingParticipant,
+    required this.onSelectParticipant,
+    required this.onRetry,
+    super.key,
+  });
+
+  final HomeGroup group;
+  final GroupBalances? balances;
+  final int? currentParticipant;
+  final bool savingParticipant;
+  final Future<bool> Function(int) onSelectParticipant;
+  final VoidCallback? onRetry;
+
+  String _amount(BuildContext context, int amount) =>
+      formatExpenseAmount(amount, group.currencyCode, context.locale.toString());
+
+  String _summary(BuildContext context, GroupBalances balances) {
+    if (balances.settlements.isEmpty) return LocaleKeys.groupBalancesSettled.tr(context: context);
+    final participant = currentParticipant;
+    if (participant == null) return LocaleKeys.groupBalancesViewTransfers.tr(context: context);
+
+    final net = balances.netAmounts[participant];
+    if (net == 0) return LocaleKeys.groupBalancesPersonalSettled.tr(context: context);
+    final key = net > 0 ? LocaleKeys.groupBalancesOwed : LocaleKeys.groupBalancesOwe;
+    return key.tr(context: context, args: [_amount(context, net.abs())]);
+  }
+
+  List<String> _participantLabels() {
+    final counts = <String, int>{};
+    for (final name in group.participants) {
+      counts.update(name, (count) => count + 1, ifAbsent: () => 1);
+    }
+    return [for (final (index, name) in group.participants.indexed) counts[name] == 1 ? name : '$name (${index + 1})'];
+  }
+
+  Future<void> _chooseParticipant(BuildContext context, List<String> labels) async {
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(LocaleKeys.groupBalancesChooseSelf.tr(context: context)),
+        children: [
+          for (final (index, name) in labels.indexed)
+            SimpleDialogOption(onPressed: () => Navigator.pop(context, index), child: Text(name)),
+        ],
+      ),
+    );
+    if (!context.mounted || selected == null) return;
+    final saved = await onSelectParticipant(selected);
+    if (!context.mounted || saved) return;
+
+    final message = LocaleKeys.groupBalancesSelectionFailed.tr(context: context);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _showTransfers(BuildContext context, List<GroupSettlement> settlements, List<String> labels) {
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => FractionallySizedBox(
+        heightFactor: 0.65,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              ListTile(title: Text(LocaleKeys.groupBalancesTransfers.tr(context: context))),
+              Expanded(
+                child: settlements.isEmpty
+                    ? Center(child: Text(LocaleKeys.groupBalancesSettled.tr(context: context)))
+                    : ListView.builder(
+                        itemCount: settlements.length,
+                        itemBuilder: (context, index) {
+                          final transfer = settlements[index];
+                          final from = labels[transfer.fromIndex];
+                          final to = labels[transfer.toIndex];
+                          return ListTile(
+                            title: Text(LocaleKeys.groupBalancesTransfer.tr(context: context, args: [from, to])),
+                            subtitle: Text(_amount(context, transfer.amount)),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = balances;
+    final retry = onRetry;
+    if (data == null || retry != null) {
+      return ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          Text(LocaleKeys.groupBalancesLoadFailed.tr(context: context), textAlign: TextAlign.center),
+          if (retry != null)
+            TextButton(
+              onPressed: retry,
+              child: Text(LocaleKeys.retry.tr(context: context)),
+            ),
+        ],
+      );
+    }
+
+    final theme = Theme.of(context);
+    final labels = _participantLabels();
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          margin: EdgeInsets.zero,
+          child: ListTile(
+            leading: const ExcludeSemantics(child: Text('🤑', style: TextStyle(fontSize: 28))),
+            title: Text(_summary(context, data)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _showTransfers(context, data.settlements, labels),
+          ),
+        ),
+        if (labels.isNotEmpty)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: savingParticipant ? null : () => _chooseParticipant(context, labels),
+              child: Text(
+                (currentParticipant == null ? LocaleKeys.groupBalancesChooseSelf : LocaleKeys.groupBalancesChangeSelf)
+                    .tr(context: context),
+              ),
+            ),
+          ),
+        for (final (index, name) in labels.indexed)
+          _participantRow(context, theme, index, name, data.netAmounts[index]),
+      ],
+    );
+  }
+
+  Widget _participantRow(BuildContext context, ThemeData theme, int index, String name, int net) {
+    final initial = name.trim().characters.firstOrNull ?? '?';
+    final positiveColor = theme.brightness == Brightness.dark ? Colors.green.shade300 : Colors.green.shade800;
+    final amount = _amount(context, net.abs());
+    final sign = net > 0 ? '+' : (net < 0 ? '−' : '');
+    return ListTile(
+      leading: CircleAvatar(child: Text(initial.toUpperCase())),
+      title: Text(name),
+      subtitle: index == currentParticipant ? Text(LocaleKeys.groupBalancesYou.tr(context: context)) : null,
+      trailing: Text(
+        '$sign$amount',
+        style: theme.textTheme.labelLarge?.copyWith(
+          color: net < 0 ? theme.colorScheme.error : (net > 0 ? positiveColor : null),
+        ),
+      ),
+    );
+  }
+}
