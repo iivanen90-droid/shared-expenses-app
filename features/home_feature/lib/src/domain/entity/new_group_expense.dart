@@ -6,10 +6,12 @@ final class NewGroupExpense {
     required this.payerIndex,
     required this.date,
     required List<int> splitIndices,
+    this.categoryId,
   }) : splitIndices = List<int>.unmodifiable(splitIndices);
 
   final String title;
   final String categoryEmoji;
+  final int? categoryId;
   final int amountInMinorUnits;
   final int payerIndex;
   final DateTime date;

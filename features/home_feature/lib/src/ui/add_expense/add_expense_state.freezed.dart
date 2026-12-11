@@ -17,7 +17,7 @@ mixin _$AddExpenseState {
   AddExpenseStatus get status;
   HomeGroup? get group;
   String get title;
-  String get categoryEmoji;
+  ExpenseCategory? get category;
   String get amount;
   int? get payerIndex;
   Set<int> get splitIndices;
@@ -40,7 +40,7 @@ mixin _$AddExpenseState {
             (identical(other.status, status) || other.status == status) &&
             (identical(other.group, group) || other.group == group) &&
             (identical(other.title, title) || other.title == title) &&
-            (identical(other.categoryEmoji, categoryEmoji) || other.categoryEmoji == categoryEmoji) &&
+            (identical(other.category, category) || other.category == category) &&
             (identical(other.amount, amount) || other.amount == amount) &&
             (identical(other.payerIndex, payerIndex) || other.payerIndex == payerIndex) &&
             const DeepCollectionEquality().equals(other.splitIndices, splitIndices) &&
@@ -55,7 +55,7 @@ mixin _$AddExpenseState {
     status,
     group,
     title,
-    categoryEmoji,
+    category,
     amount,
     payerIndex,
     const DeepCollectionEquality().hash(splitIndices),
@@ -74,7 +74,7 @@ abstract mixin class $AddExpenseStateCopyWith<$Res> {
     AddExpenseStatus status,
     HomeGroup? group,
     String title,
-    String categoryEmoji,
+    ExpenseCategory? category,
     String amount,
     int? payerIndex,
     Set<int> splitIndices,
@@ -99,7 +99,7 @@ class _$AddExpenseStateCopyWithImpl<$Res> implements $AddExpenseStateCopyWith<$R
     Object? status = null,
     Object? group = freezed,
     Object? title = null,
-    Object? categoryEmoji = null,
+    Object? category = freezed,
     Object? amount = null,
     Object? payerIndex = freezed,
     Object? splitIndices = null,
@@ -124,10 +124,10 @@ class _$AddExpenseStateCopyWithImpl<$Res> implements $AddExpenseStateCopyWith<$R
             ? _self.title
             : title // ignore: cast_nullable_to_non_nullable
                   as String,
-        categoryEmoji: null == categoryEmoji
-            ? _self.categoryEmoji
-            : categoryEmoji // ignore: cast_nullable_to_non_nullable
-                  as String,
+        category: freezed == category
+            ? _self.category
+            : category // ignore: cast_nullable_to_non_nullable
+                  as ExpenseCategory?,
         amount: null == amount
             ? _self.amount
             : amount // ignore: cast_nullable_to_non_nullable
@@ -247,7 +247,7 @@ extension AddExpenseStatePatterns on AddExpenseState {
       AddExpenseStatus status,
       HomeGroup? group,
       String title,
-      String categoryEmoji,
+      ExpenseCategory? category,
       String amount,
       int? payerIndex,
       Set<int> splitIndices,
@@ -265,7 +265,7 @@ extension AddExpenseStatePatterns on AddExpenseState {
           _that.status,
           _that.group,
           _that.title,
-          _that.categoryEmoji,
+          _that.category,
           _that.amount,
           _that.payerIndex,
           _that.splitIndices,
@@ -297,7 +297,7 @@ extension AddExpenseStatePatterns on AddExpenseState {
       AddExpenseStatus status,
       HomeGroup? group,
       String title,
-      String categoryEmoji,
+      ExpenseCategory? category,
       String amount,
       int? payerIndex,
       Set<int> splitIndices,
@@ -314,7 +314,7 @@ extension AddExpenseStatePatterns on AddExpenseState {
           _that.status,
           _that.group,
           _that.title,
-          _that.categoryEmoji,
+          _that.category,
           _that.amount,
           _that.payerIndex,
           _that.splitIndices,
@@ -345,7 +345,7 @@ extension AddExpenseStatePatterns on AddExpenseState {
       AddExpenseStatus status,
       HomeGroup? group,
       String title,
-      String categoryEmoji,
+      ExpenseCategory? category,
       String amount,
       int? payerIndex,
       Set<int> splitIndices,
@@ -362,7 +362,7 @@ extension AddExpenseStatePatterns on AddExpenseState {
           _that.status,
           _that.group,
           _that.title,
-          _that.categoryEmoji,
+          _that.category,
           _that.amount,
           _that.payerIndex,
           _that.splitIndices,
@@ -383,7 +383,7 @@ class _AddExpenseState extends AddExpenseState {
     this.status = AddExpenseStatus.loading,
     this.group,
     this.title = '',
-    this.categoryEmoji = '🧾',
+    this.category,
     this.amount = '',
     this.payerIndex,
     this.splitIndices = const <int>{},
@@ -402,8 +402,7 @@ class _AddExpenseState extends AddExpenseState {
   @JsonKey()
   final String title;
   @override
-  @JsonKey()
-  final String categoryEmoji;
+  final ExpenseCategory? category;
   @override
   @JsonKey()
   final String amount;
@@ -436,7 +435,7 @@ class _AddExpenseState extends AddExpenseState {
             (identical(other.status, status) || other.status == status) &&
             (identical(other.group, group) || other.group == group) &&
             (identical(other.title, title) || other.title == title) &&
-            (identical(other.categoryEmoji, categoryEmoji) || other.categoryEmoji == categoryEmoji) &&
+            (identical(other.category, category) || other.category == category) &&
             (identical(other.amount, amount) || other.amount == amount) &&
             (identical(other.payerIndex, payerIndex) || other.payerIndex == payerIndex) &&
             const DeepCollectionEquality().equals(other.splitIndices, splitIndices) &&
@@ -451,7 +450,7 @@ class _AddExpenseState extends AddExpenseState {
     status,
     group,
     title,
-    categoryEmoji,
+    category,
     amount,
     payerIndex,
     const DeepCollectionEquality().hash(splitIndices),
@@ -471,7 +470,7 @@ abstract mixin class _$AddExpenseStateCopyWith<$Res> implements $AddExpenseState
     AddExpenseStatus status,
     HomeGroup? group,
     String title,
-    String categoryEmoji,
+    ExpenseCategory? category,
     String amount,
     int? payerIndex,
     Set<int> splitIndices,
@@ -496,7 +495,7 @@ class __$AddExpenseStateCopyWithImpl<$Res> implements _$AddExpenseStateCopyWith<
     Object? status = null,
     Object? group = freezed,
     Object? title = null,
-    Object? categoryEmoji = null,
+    Object? category = freezed,
     Object? amount = null,
     Object? payerIndex = freezed,
     Object? splitIndices = null,
@@ -521,10 +520,10 @@ class __$AddExpenseStateCopyWithImpl<$Res> implements _$AddExpenseStateCopyWith<
             ? _self.title
             : title // ignore: cast_nullable_to_non_nullable
                   as String,
-        categoryEmoji: null == categoryEmoji
-            ? _self.categoryEmoji
-            : categoryEmoji // ignore: cast_nullable_to_non_nullable
-                  as String,
+        category: freezed == category
+            ? _self.category
+            : category // ignore: cast_nullable_to_non_nullable
+                  as ExpenseCategory?,
         amount: null == amount
             ? _self.amount
             : amount // ignore: cast_nullable_to_non_nullable

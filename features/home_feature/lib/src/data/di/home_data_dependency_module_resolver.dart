@@ -1,8 +1,10 @@
 import 'package:core/core.dart';
 import 'package:home_feature/src/data/mapper/group_expense_mapper.dart';
+import 'package:home_feature/src/data/repository/box_expense_categories_repository.dart';
 import 'package:home_feature/src/data/repository/group_expenses_repository_impl.dart';
 import 'package:home_feature/src/data/source/group_expenses_source.dart';
 import 'package:home_feature/src/domain/repository/group_expenses_repository.dart';
+import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
 import 'package:home_feature/src/data/mapper/home_group_mapper.dart';
 import 'package:home_feature/src/data/repository/home_groups_repository_impl.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
@@ -17,6 +19,10 @@ abstract interface class HomeDataDependencyModuleResolver {
     );
     DependencyProvider.registerLazySingleton<HomeGroupsSource>(DependencyProvider.get<BoxHomeGroupsSource>);
 
+    DependencyProvider.registerLazySingleton<ExpenseCategoriesRepository>(() {
+      final groupsSource = DependencyProvider.get<BoxHomeGroupsSource>();
+      return BoxExpenseCategoriesRepository(openDatabase: groupsSource.openDatabase);
+    });
     DependencyProvider.registerLazySingleton<GroupExpensesSource>(() {
       final groupsSource = DependencyProvider.get<BoxHomeGroupsSource>();
       return BoxGroupExpensesSource(openDatabase: groupsSource.openDatabase);

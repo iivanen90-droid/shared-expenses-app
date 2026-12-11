@@ -19,6 +19,7 @@ void main() {
     selected.clear();
 
     expect(draft.splitIndices, {2, 0});
+    expect(draft.categoryId, isNull);
     expect(() => draft.splitIndices.add(1), throwsUnsupportedError);
     expect(() => draft.splitIndices.remove(0), throwsUnsupportedError);
   });
@@ -29,6 +30,7 @@ void main() {
       title: 'Coffee',
       categoryEmoji: '☕',
       amountInMinorUnits: 1234,
+      categoryId: 7,
       payerIndex: 1,
       date: date,
       splitIndices: selected,
@@ -38,6 +40,7 @@ void main() {
     selected.add(1);
 
     expect(expense.splitIndices, [0, 2]);
+    expect(expense.categoryId, 7);
     expect(() => expense.splitIndices.add(1), throwsUnsupportedError);
     expect(() => expense.splitIndices[0] = 1, throwsUnsupportedError);
   });

@@ -11,6 +11,7 @@ final class GroupExpenseMapper {
     stableId: const Uuid().v4(),
     groupStableId: group.stableId,
     categoryEmoji: expense.categoryEmoji,
+    categoryId: expense.categoryId,
     title: expense.title,
     payerIndex: expense.payerIndex,
     payerName: group.participants[expense.payerIndex],
