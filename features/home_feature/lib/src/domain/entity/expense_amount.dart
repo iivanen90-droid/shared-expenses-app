@@ -1,5 +1,5 @@
 // Keep amounts within the exact integer range supported on every Dart target.
-const _maxMinorUnits = 9007199254740991;
+const maxExactMinorUnits = 9007199254740991;
 
 int? parseExpenseAmount(String input, int fractionDigits) {
   final text = input.trim();
@@ -9,7 +9,7 @@ int? parseExpenseAmount(String input, int fractionDigits) {
   if (fraction.length > fractionDigits) return null;
   final paddedFraction = fraction.padRight(fractionDigits, '0');
   final units = int.tryParse('${parts.first}$paddedFraction');
-  if (units == null || units <= 0 || units > _maxMinorUnits) return null;
+  if (units == null || units <= 0 || units > maxExactMinorUnits) return null;
   return units;
 }
 
