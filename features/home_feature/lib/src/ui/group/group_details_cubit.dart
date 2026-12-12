@@ -47,22 +47,36 @@ final class GroupDetailsCubit extends SafeCubitWrapper<GroupDetailsState> {
     if (group == null) return;
     final result = await _expenses.load(group);
     if (state.group != group) return;
-    result.match((_) => emit(state.copyWith(expensesFailed: true, balances: null)), (expenses) {
-      final balances = _balances.calculate(group, expenses);
-      emit(state.copyWith(expenses: expenses, expensesFailed: false, balances: balances));
-    });
+    final nextState = result.match(
+      (_) {
+        return state.copyWith(expensesFailed: true, balances: null);
+      },
+      (expenses) {
+        final balances = _balances.calculate(group, expenses);
+        return state.copyWith(expenses: expenses, expensesFailed: false, balances: balances);
+      },
+    );
+
+    emit(nextState);
   }
 
   Future<bool> selectParticipant(int index) async {
     final group = state.group;
-    if (group == null || state.savingParticipant) return false;
+    if (group == null) return false;
+    if (state.savingParticipant) return false;
+
     emit(state.copyWith(savingParticipant: true));
+
     try {
       final saved = await _balances.selectParticipant(group, index);
-      if (saved && state.group == group) emit(state.copyWith(currentParticipant: index));
+      if (saved && state.group == group) {
+        emit(state.copyWith(currentParticipant: index));
+      }
       return saved;
     } finally {
-      if (state.group == group) emit(state.copyWith(savingParticipant: false));
+      if (state.group == group) {
+        emit(state.copyWith(savingParticipant: false));
+      }
     }
   }
 }

@@ -24,7 +24,8 @@ final class LocalGroupParticipantRepository implements GroupParticipantRepositor
   @override
   Future<bool> saveCurrentParticipant(HomeGroup group, int index) async {
     try {
-      await _preferences.writeInt(key: _key(group), value: index);
+      final preferenceKey = _key(group);
+      await _preferences.writeInt(key: preferenceKey, value: index);
       return true;
     } on Exception {
       return false;

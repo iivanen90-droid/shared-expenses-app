@@ -33,16 +33,24 @@ class GroupBalancesTab extends StatelessWidget {
 
     final net = balances.netAmounts[participant];
     if (net == 0) return LocaleKeys.groupBalancesPersonalSettled.tr(context: context);
-    final key = net > 0 ? LocaleKeys.groupBalancesOwed : LocaleKeys.groupBalancesOwe;
-    return key.tr(context: context, args: [_amount(context, net.abs())]);
+    final messageKey = net > 0 ? LocaleKeys.groupBalancesOwed : LocaleKeys.groupBalancesOwe;
+    final amount = _amount(context, net.abs());
+    return messageKey.tr(context: context, args: [amount]);
   }
 
   List<String> _participantLabels() {
-    final counts = <String, int>{};
+    final countsByName = <String, int>{};
     for (final name in group.participants) {
-      counts.update(name, (count) => count + 1, ifAbsent: () => 1);
+      final count = countsByName[name] ?? 0;
+      countsByName[name] = count + 1;
     }
-    return [for (final (index, name) in group.participants.indexed) counts[name] == 1 ? name : '$name (${index + 1})'];
+
+    final labels = <String>[];
+    for (final (index, name) in group.participants.indexed) {
+      final isUniqueName = countsByName[name] == 1;
+      labels.add(isUniqueName ? name : '$name (${index + 1})');
+    }
+    return labels;
   }
 
   Future<void> _chooseParticipant(BuildContext context, List<String> labels) async {
@@ -150,20 +158,28 @@ class GroupBalancesTab extends StatelessWidget {
   }
 
   Widget _participantRow(BuildContext context, ThemeData theme, int index, String name, int net) {
-    final initial = name.trim().characters.firstOrNull ?? '?';
-    final positiveColor = theme.brightness == Brightness.dark ? Colors.green.shade300 : Colors.green.shade800;
+    final firstCharacter = name.trim().characters.firstOrNull;
+    final initial = (firstCharacter ?? '?').toUpperCase();
+
+    var sign = '';
+    Color? amountColor;
+    if (net > 0) {
+      sign = '+';
+      amountColor = theme.brightness == Brightness.dark ? Colors.green.shade300 : Colors.green.shade800;
+    } else if (net < 0) {
+      sign = '−';
+      amountColor = theme.colorScheme.error;
+    }
+
     final amount = _amount(context, net.abs());
-    final sign = net > 0 ? '+' : (net < 0 ? '−' : '');
+    final amountStyle = theme.textTheme.labelLarge?.copyWith(color: amountColor);
+    final subtitle = index == currentParticipant ? Text(LocaleKeys.groupBalancesYou.tr(context: context)) : null;
+
     return ListTile(
-      leading: CircleAvatar(child: Text(initial.toUpperCase())),
+      leading: CircleAvatar(child: Text(initial)),
       title: Text(name),
-      subtitle: index == currentParticipant ? Text(LocaleKeys.groupBalancesYou.tr(context: context)) : null,
-      trailing: Text(
-        '$sign$amount',
-        style: theme.textTheme.labelLarge?.copyWith(
-          color: net < 0 ? theme.colorScheme.error : (net > 0 ? positiveColor : null),
-        ),
-      ),
+      subtitle: subtitle,
+      trailing: Text('$sign$amount', style: amountStyle),
     );
   }
 }

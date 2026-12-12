@@ -11,7 +11,11 @@ final class GroupBalancesInteractor {
 
   Future<int?> currentParticipant(HomeGroup group) async {
     final index = await _participants.readCurrentParticipant(group);
-    return index != null && _validIndex(index, group.participants.length) ? index : null;
+    if (index == null) return null;
+
+    final participantCount = group.participants.length;
+    if (!_validIndex(index, participantCount)) return null;
+    return index;
   }
 
   Future<bool> selectParticipant(HomeGroup group, int index) {
@@ -20,29 +24,43 @@ final class GroupBalancesInteractor {
   }
 
   GroupBalances? calculate(HomeGroup group, List<GroupExpense> expenses) {
-    final count = group.participants.length;
-    final totals = List.filled(count, BigInt.zero);
+    final participantCount = group.participants.length;
+    final totals = List.filled(participantCount, BigInt.zero);
 
     for (final expense in expenses) {
       final amount = expense.amountInMinorUnits;
-      final indices = expense.splitParticipantIndices;
-      if (expense.currencyCode != group.currencyCode || amount <= 0 || amount > maxExactMinorUnits) return null;
-      if (!_validIndex(expense.payerIndex, count) || indices.isEmpty) return null;
-      if (indices.toSet().length != indices.length || !indices.every((index) => _validIndex(index, count))) {
-        return null;
-      }
+      if (expense.currencyCode != group.currencyCode) return null;
+      if (amount <= 0 || amount > maxExactMinorUnits) return null;
 
-      totals[expense.payerIndex] += BigInt.from(amount);
-      final shares = equalExpenseShares(amount, indices.length);
-      for (final (position, index) in indices.indexed) {
-        totals[index] -= BigInt.from(shares[position]);
+      final payerIndex = expense.payerIndex;
+      if (!_validIndex(payerIndex, participantCount)) return null;
+
+      final splitIndices = expense.splitParticipantIndices;
+      if (splitIndices.isEmpty) return null;
+
+      final hasUniqueIndices = splitIndices.toSet().length == splitIndices.length;
+      if (!hasUniqueIndices) return null;
+
+      final allIndicesValid = splitIndices.every((index) => _validIndex(index, participantCount));
+      if (!allIndicesValid) return null;
+
+      final paidAmount = BigInt.from(amount);
+      totals[payerIndex] += paidAmount;
+
+      final shares = equalExpenseShares(amount, splitIndices.length);
+      for (final (splitPosition, participantIndex) in splitIndices.indexed) {
+        final participantShare = BigInt.from(shares[splitPosition]);
+        totals[participantIndex] -= participantShare;
       }
     }
 
     final limit = BigInt.from(maxExactMinorUnits);
-    if (totals.any((amount) => amount.abs() > limit)) return null;
-    final amounts = [for (final total in totals) total.toInt()];
-    return GroupBalances(netAmounts: List.unmodifiable(amounts), settlements: _settle(amounts));
+    final exceedsLimit = totals.any((total) => total.abs() > limit);
+    if (exceedsLimit) return null;
+
+    final netAmounts = [for (final total in totals) total.toInt()];
+    final settlements = _settle(netAmounts);
+    return GroupBalances(netAmounts: List.unmodifiable(netAmounts), settlements: settlements);
   }
 
   List<GroupSettlement> _settle(List<int> amounts) {

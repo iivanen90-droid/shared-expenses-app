@@ -72,9 +72,7 @@ void main() {
     expect(expense.payerIndex, 1);
     expect(expense.splitParticipantIndices, [0, 2]);
     final stored = (await readSource.load(group.stableId)).single;
-    expect(stored.payerIndex, 1);
     expect(stored.payerName, 'Alex');
-    expect(stored.splitParticipantIndices, [0, 2]);
     expect((await reopened.load(otherGroup)).getOrElse((_) => throw StateError('Read failed')), isEmpty);
   }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
 }

@@ -43,26 +43,19 @@ void main() {
     expect(interactor.calculate(_group, [])!.netAmounts, [0, 0, 0]);
   });
 
-  test('rejects invalid shares, mixed currencies and unrepresentable net amounts', () {
-    expect(
-      interactor.calculate(_group, [
-        _expense(amount: 10, payer: 1, split: [0, 0]),
-      ]),
-      isNull,
-    );
-    expect(
-      interactor.calculate(_group, [
-        _expense(amount: 10, payer: 3, split: [0]),
-      ]),
-      isNull,
-    );
-    expect(
-      interactor.calculate(_group, [
-        _expense(amount: 10, payer: 1, split: [0], currency: 'JPY'),
-      ]),
-      isNull,
-    );
+  final invalidExpenses = {
+    'a duplicate participant in the split': _expense(amount: 10, payer: 1, split: [0, 0]),
+    'a payer index outside the group': _expense(amount: 10, payer: 3, split: [0]),
+    'a currency different from the group': _expense(amount: 10, payer: 1, split: [0], currency: 'JPY'),
+  };
 
+  for (final entry in invalidExpenses.entries) {
+    test('rejects an expense with ${entry.key}', () {
+      expect(interactor.calculate(_group, [entry.value]), isNull);
+    });
+  }
+
+  test('rejects unrepresentable net amounts and allows representable totals after offsetting', () {
     final large = _expense(amount: maxExactMinorUnits, payer: 1, split: [0]);
     expect(interactor.calculate(_group, [large, large]), isNull);
     final offset = _expense(amount: maxExactMinorUnits, payer: 0, split: [1]);
