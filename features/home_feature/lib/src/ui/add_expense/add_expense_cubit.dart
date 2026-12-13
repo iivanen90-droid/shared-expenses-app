@@ -1,4 +1,5 @@
 import 'package:common/common.dart';
+import 'package:home_feature/src/domain/entity/expense_category.dart';
 import 'package:home_feature/src/domain/interactor/group_expenses_interactor.dart';
 import 'package:home_feature/src/domain/interactor/home_groups_interactor.dart';
 import 'package:home_feature/src/ui/add_expense/add_expense_state.dart';
@@ -28,7 +29,7 @@ final class AddExpenseCubit extends SafeCubitWrapper<AddExpenseState> {
 
   void changeTitle(String value) => _edit(state.copyWith(title: value), ExpenseField.title);
   void changeAmount(String value) => _edit(state.copyWith(amount: value), ExpenseField.amount);
-  void chooseCategory(String emoji) => _edit(state.copyWith(categoryEmoji: emoji));
+  void chooseCategory(ExpenseCategory? category) => _edit(state.copyWith(category: category));
   void choosePayer(int? index) => _edit(state.copyWith(payerIndex: index), ExpenseField.payer);
   void chooseDate(DateTime date) => _edit(state.copyWith(date: date));
 
