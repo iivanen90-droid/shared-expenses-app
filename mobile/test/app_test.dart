@@ -350,7 +350,8 @@ void main() {
       () async {
         Future<void> tapAndSettle(Finder target) async {
           await tester.ensureVisible(target);
-          await tester.tap(target);
+          await tester.pumpAndSettle();
+          await tester.tap(target.hitTestable());
           await tester.pumpAndSettle();
         }
 
