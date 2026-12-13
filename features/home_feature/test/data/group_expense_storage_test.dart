@@ -65,12 +65,26 @@ void main() {
     expect(result.isRight(), isTrue);
     final stableId = (await writeSource.load(group.stableId)).single.stableId;
     expect(stableId, isNotEmpty);
+
+    final transfer = GroupExpensesInteractorImpl(repository: repository)
+        .prepareTransfer(group, draft, 2, recipientIndex: 2, currencyCode: group.currencyCode)
+        .getOrElse((_) => throw StateError('Invalid transfer'));
+    final transferResult = await repository.add(group, transfer);
+    expect(transferResult.isRight(), isTrue);
     await writer.close();
 
     final readSource = BoxGroupExpensesSource(openDatabase: reader.openDatabase);
     final reopened = GroupExpensesRepositoryImpl(source: readSource, mapper: const GroupExpenseMapper());
     final expenses = (await reopened.load(group)).getOrElse((_) => throw StateError('Read failed'));
-    final expense = expenses.single;
+    expect(expenses, hasLength(2));
+    final expense = expenses.singleWhere((item) => item.transferRecipientIndex == null);
+    final reopenedTransfer = expenses.singleWhere((item) => item.transferRecipientIndex != null);
+    expect(reopenedTransfer.stableId, isNot(stableId));
+    expect(reopenedTransfer.amountInMinorUnits, 10000);
+    expect(reopenedTransfer.payerIndex, 1);
+    expect(reopenedTransfer.transferRecipientIndex, 2);
+    expect(reopenedTransfer.transferRecipientName, 'Sam');
+    expect(reopenedTransfer.splitParticipantIndices, isEmpty);
     expect(expense.stableId, stableId);
     expect(expense.title, 'Coffee');
     expect(expense.occurredAt, date);
@@ -78,7 +92,8 @@ void main() {
     expect(expense.currencyCode, 'UAH');
     expect(expense.payerIndex, 1);
     expect(expense.splitParticipantIndices, [0, 2]);
-    final stored = (await readSource.load(group.stableId)).single;
+    final records = await readSource.load(group.stableId);
+    final stored = records.singleWhere((item) => item.stableId == stableId);
     expect(stored.categoryId, category.id);
     expect(stored.payerName, 'Alex');
     expect((await reopened.load(otherGroup)).getOrElse((_) => throw StateError('Read failed')), isEmpty);

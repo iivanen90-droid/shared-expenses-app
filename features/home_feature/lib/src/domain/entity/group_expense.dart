@@ -9,6 +9,8 @@ final class GroupExpense {
     required this.occurredAt,
     required this.amountInMinorUnits,
     required this.currencyCode,
+    this.transferRecipientIndex,
+    this.transferRecipientName,
   });
 
   final String stableId;
@@ -20,4 +22,6 @@ final class GroupExpense {
   final DateTime occurredAt;
   final int amountInMinorUnits;
   final String currencyCode;
+  final int? transferRecipientIndex;
+  final String? transferRecipientName;
 }

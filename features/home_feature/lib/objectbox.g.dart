@@ -41,7 +41,7 @@ final _entities = <obx_int.ModelEntity>[
   obx_int.ModelEntity(
     id: const obx_int.IdUid(2, 7076545015424803779),
     name: 'GroupExpenseRecord',
-    lastPropertyId: const obx_int.IdUid(12, 4838281505800793375),
+    lastPropertyId: const obx_int.IdUid(14, 1161381339632990161),
     flags: 0,
     properties: <obx_int.ModelProperty>[
       obx_int.ModelProperty(id: const obx_int.IdUid(1, 6753796743906259576), name: 'id', type: 6, flags: 1),
@@ -83,6 +83,18 @@ final _entities = <obx_int.ModelEntity>[
         type: 6,
         flags: 8,
         indexId: const obx_int.IdUid(3, 7856424885004352928),
+      ),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(13, 6214243815839815205),
+        name: 'transferRecipientIndex',
+        type: 6,
+        flags: 0,
+      ),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(14, 1161381339632990161),
+        name: 'transferRecipientName',
+        type: 9,
+        flags: 0,
       ),
     ],
     relations: <obx_int.ModelRelation>[],
@@ -235,7 +247,10 @@ obx_int.ModelDefinition getObjectBoxModel() {
         final payerNameOffset = fbb.writeString(object.payerName);
         final currencyCodeOffset = fbb.writeString(object.currencyCode);
         final splitParticipantIndicesOffset = fbb.writeListInt32(object.splitParticipantIndices);
-        fbb.startTable(13);
+        final transferRecipientNameOffset = object.transferRecipientName == null
+            ? null
+            : fbb.writeString(object.transferRecipientName!);
+        fbb.startTable(15);
         fbb.addInt64(0, object.id);
         fbb.addOffset(1, stableIdOffset);
         fbb.addOffset(2, groupStableIdOffset);
@@ -248,6 +263,8 @@ obx_int.ModelDefinition getObjectBoxModel() {
         fbb.addOffset(9, currencyCodeOffset);
         fbb.addOffset(10, splitParticipantIndicesOffset);
         fbb.addInt64(11, object.categoryId);
+        fbb.addInt64(12, object.transferRecipientIndex);
+        fbb.addOffset(13, transferRecipientNameOffset);
         fbb.finish(fbb.endTable());
         return object.id;
       },
@@ -271,6 +288,9 @@ obx_int.ModelDefinition getObjectBoxModel() {
           fb.Int32Reader(),
           lazy: false,
         ).vTableGet(buffer, rootOffset, 24, []);
+        final transferRecipientIndexParam = const fb.Int64Reader().vTableGetNullable(buffer, rootOffset, 28);
+        final transferRecipientNameParam = const fb.StringReader(asciiOptimization: true)
+            .vTableGetNullable(buffer, rootOffset, 30);
         final object = GroupExpenseRecord(
           id: idParam,
           stableId: stableIdParam,
@@ -284,6 +304,8 @@ obx_int.ModelDefinition getObjectBoxModel() {
           amountInMinorUnits: amountInMinorUnitsParam,
           currencyCode: currencyCodeParam,
           splitParticipantIndices: splitParticipantIndicesParam,
+          transferRecipientIndex: transferRecipientIndexParam,
+          transferRecipientName: transferRecipientNameParam,
         );
 
         return object;
@@ -402,6 +424,12 @@ class GroupExpenseRecord_ {
 
   /// See [GroupExpenseRecord.categoryId].
   static final categoryId = obx.QueryIntegerProperty<GroupExpenseRecord>(_entities[1].properties[11]);
+
+  /// See [GroupExpenseRecord.transferRecipientIndex].
+  static final transferRecipientIndex = obx.QueryIntegerProperty<GroupExpenseRecord>(_entities[1].properties[12]);
+
+  /// See [GroupExpenseRecord.transferRecipientName].
+  static final transferRecipientName = obx.QueryStringProperty<GroupExpenseRecord>(_entities[1].properties[13]);
 }
 
 /// [ExpenseCategoryRecord] entity fields to define ObjectBox queries.

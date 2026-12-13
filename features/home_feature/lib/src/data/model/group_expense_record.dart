@@ -15,6 +15,8 @@ class GroupExpenseRecord {
     required this.amountInMinorUnits,
     required this.currencyCode,
     required this.splitParticipantIndices,
+    this.transferRecipientIndex,
+    this.transferRecipientName,
   });
 
   @Id()
@@ -37,4 +39,6 @@ class GroupExpenseRecord {
   // Equal shares are derived from the amount and this ordered list.
   @Property(type: PropertyType.intVector)
   List<int> splitParticipantIndices;
+  int? transferRecipientIndex;
+  String? transferRecipientName;
 }

@@ -7,9 +7,10 @@ import 'package:home_feature/src/domain/entity/group_currency.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 class CurrencyPicker extends StatefulWidget {
-  const CurrencyPicker({required this.selectedCode, super.key});
+  const CurrencyPicker({required this.selectedCode, this.recommendedCode, super.key});
 
   final String? selectedCode;
+  final String? recommendedCode;
 
   @override
   State<CurrencyPicker> createState() => _CurrencyPickerState();
@@ -81,10 +82,17 @@ class _CurrencyPickerState extends State<CurrencyPicker> {
                                 item.name(languageCode).toLowerCase().contains(_search),
                           )
                           .toList()
-                        ..sort(
-                          (left, right) =>
-                              left.name(languageCode).toLowerCase().compareTo(right.name(languageCode).toLowerCase()),
-                        );
+                        ..sort((left, right) {
+                          final recommended = widget.recommendedCode;
+                          if (left.code != right.code) {
+                            if (left.code == recommended) return -1;
+                            if (right.code == recommended) return 1;
+                          }
+                          return left
+                              .name(languageCode)
+                              .toLowerCase()
+                              .compareTo(right.name(languageCode).toLowerCase());
+                        });
                   if (currencies.isEmpty) return Center(child: Text(LocaleKeys.currencyNoResults.tr(context: context)));
                   return ListView.builder(
                     keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,

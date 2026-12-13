@@ -78,6 +78,24 @@ class _ExpenseRow extends StatelessWidget {
   final GroupExpense expense;
   final String locale;
 
+  String _description(BuildContext context) {
+    final recipient = expense.transferRecipientName;
+    if (recipient == null) {
+      return LocaleKeys.groupExpensePaidBy.tr(context: context, args: [expense.payer]);
+    }
+
+    final sender = expense.payer;
+    final recipientIndex = expense.transferRecipientIndex;
+    if (sender == recipient && recipientIndex != null) {
+      return LocaleKeys.groupRecordedTransfer.tr(
+        context: context,
+        args: ['$sender (${expense.payerIndex + 1})', '$recipient (${recipientIndex + 1})'],
+      );
+    }
+
+    return LocaleKeys.groupRecordedTransfer.tr(context: context, args: [sender, recipient]);
+  }
+
   @override
   Widget build(BuildContext context) => Card(
     margin: const EdgeInsets.only(bottom: 8),
@@ -93,7 +111,7 @@ class _ExpenseRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(expense.title, style: context.texts.body),
-                Text(LocaleKeys.groupExpensePaidBy.tr(context: context, args: [expense.payer])),
+                Text(_description(context)),
               ],
             ),
           ),

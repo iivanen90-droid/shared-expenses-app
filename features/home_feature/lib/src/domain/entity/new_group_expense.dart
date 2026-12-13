@@ -7,6 +7,7 @@ final class NewGroupExpense {
     required this.date,
     required List<int> splitIndices,
     this.categoryId,
+    this.transferRecipientIndex,
   }) : splitIndices = List<int>.unmodifiable(splitIndices);
 
   final String title;
@@ -16,4 +17,5 @@ final class NewGroupExpense {
   final int payerIndex;
   final DateTime date;
   final List<int> splitIndices;
+  final int? transferRecipientIndex;
 }

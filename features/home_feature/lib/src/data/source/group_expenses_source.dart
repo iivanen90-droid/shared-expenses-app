@@ -4,6 +4,7 @@ import 'package:home_feature/objectbox.g.dart';
 import 'package:home_feature/src/data/model/expense_category_record.dart';
 import 'package:home_feature/src/data/model/group_expense_record.dart';
 import 'package:home_feature/src/data/model/home_group_record.dart';
+import 'package:home_feature/src/domain/entity/expense_amount.dart';
 import 'package:home_feature/src/domain/entity/expense_category.dart';
 
 abstract interface class GroupExpensesSource {
@@ -42,6 +43,21 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
       }
       if (!listEquals(group.participants, participants)) {
         throw StateError('Expense participants changed');
+      }
+      final recipient = expense.transferRecipientIndex;
+      if (recipient != null) {
+        final payer = expense.payerIndex;
+        final amount = expense.amountInMinorUnits;
+        if (payer < 0 ||
+            payer >= participants.length ||
+            recipient < 0 ||
+            recipient >= participants.length ||
+            payer == recipient ||
+            expense.splitParticipantIndices.isNotEmpty ||
+            amount <= 0 ||
+            amount > maxExactMinorUnits) {
+          throw StateError('Invalid transfer');
+        }
       }
       final categoryId = expense.categoryId;
       if (categoryId != null) {
