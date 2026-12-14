@@ -48,11 +48,11 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
     }
   }
 
-  Future<ObjectBoxDatabase> _database() => _opening ??= _open();
+  Future<ObjectBoxDatabase> openDatabase() => _opening ??= _open();
 
   @override
   Stream<List<HomeGroupRecord>> watchGroups() async* {
-    final box = (await _database()).box<HomeGroupRecord>();
+    final box = (await openDatabase()).box<HomeGroupRecord>();
     Query<HomeGroupRecord>? activeQuery;
     try {
       await for (final query
@@ -67,17 +67,17 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
 
   @override
   Future<HomeGroupRecord> insert(HomeGroupRecord group) async {
-    final box = (await _database()).box<HomeGroupRecord>();
+    final box = (await openDatabase()).box<HomeGroupRecord>();
     group.id = box.put(group, mode: PutMode.insert);
     return group;
   }
 
   @override
-  Future<HomeGroupRecord?> getGroupById(int id) async => (await _database()).box<HomeGroupRecord>().get(id);
+  Future<HomeGroupRecord?> getGroupById(int id) async => (await openDatabase()).box<HomeGroupRecord>().get(id);
 
   @override
   Future<void> updateRemoteState(HomeGroupRecord group) async {
-    (await _database()).box<HomeGroupRecord>().put(group, mode: PutMode.update);
+    (await openDatabase()).box<HomeGroupRecord>().put(group, mode: PutMode.update);
   }
 
   Future<void> close() async {

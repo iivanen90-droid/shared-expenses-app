@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 class GroupEmojiPicker extends StatelessWidget {
-  const GroupEmojiPicker({super.key});
+  const GroupEmojiPicker({this.titleKey = LocaleKeys.groupEmoji, super.key});
+
+  final String titleKey;
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -13,7 +15,7 @@ class GroupEmojiPicker extends StatelessWidget {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(LocaleKeys.groupEmoji.tr(context: context), style: context.texts.heading),
+        Text(titleKey.tr(context: context), style: context.texts.heading),
         const SizedBox(height: 8),
         EmojiPicker(
           onEmojiSelected: (_, emoji) => Navigator.pop(context, emoji.emoji),

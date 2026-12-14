@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:home_feature/src/ui/group/group_details_content.dart';
 import 'package:home_feature/src/ui/group/group_details_cubit.dart';
 import 'package:home_feature/src/ui/group/group_details_state.dart';
+import 'package:router/router.dart';
 
 class GroupDetailsPage extends StatelessWidget {
   const GroupDetailsPage({required this.groupId, super.key});
@@ -20,8 +21,18 @@ class GroupDetailsPage extends StatelessWidget {
       builder: (context, state) {
         final group = state.group;
         if (state.status == GroupDetailsStatus.ready && group != null) {
-          // Expense data is supplied by the expense feature once entry is available.
-          return GroupDetailsContent(group: group, expenses: const []);
+          final cubit = context.read<GroupDetailsCubit>();
+          return GroupDetailsContent(
+            group: group,
+            expenses: state.expenses,
+            onRetryExpenses: state.expensesFailed ? cubit.refreshExpenses : null,
+            onAddExpense: () async {
+              final added = await context.pushTo<bool>(AddExpenseRoute(groupId: group.id));
+              if (added != true || !context.mounted) return false;
+              await cubit.refreshExpenses();
+              return true;
+            },
+          );
         }
         return Scaffold(
           appBar: AppBar(title: Text(LocaleKeys.groupDetailsTitle.tr(context: context))),

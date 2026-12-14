@@ -6,10 +6,18 @@ import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/ui/group/group_expenses_list.dart';
 
 class GroupDetailsContent extends StatefulWidget {
-  const GroupDetailsContent({required this.group, required this.expenses, super.key});
+  const GroupDetailsContent({
+    required this.group,
+    required this.expenses,
+    required this.onAddExpense,
+    this.onRetryExpenses,
+    super.key,
+  });
 
   final HomeGroup group;
   final List<GroupExpense> expenses;
+  final Future<bool> Function() onAddExpense;
+  final VoidCallback? onRetryExpenses;
 
   @override
   State<GroupDetailsContent> createState() => _GroupDetailsContentState();
@@ -26,6 +34,12 @@ class _GroupDetailsContentState extends State<GroupDetailsContent> with SingleTi
       _searching = !_searching;
       _query = '';
     });
+  }
+
+  Future<void> _addExpense() async {
+    final added = await widget.onAddExpense();
+    if (!mounted || !added || !_searching) return;
+    _toggleSearch();
   }
 
   void _showUnavailable() {
@@ -113,7 +127,7 @@ class _GroupDetailsContentState extends State<GroupDetailsContent> with SingleTi
               child: TabBarView(
                 controller: _tabs,
                 children: [
-                  GroupExpensesList(expenses: widget.expenses, query: _query),
+                  _ExpenseTab(expenses: widget.expenses, query: _query, onRetry: widget.onRetryExpenses),
                   Center(
                     child: Padding(
                       padding: const EdgeInsets.all(24),
@@ -131,13 +145,40 @@ class _GroupDetailsContentState extends State<GroupDetailsContent> with SingleTi
       listenable: _tabs,
       builder: (context, _) => _tabs.index == 0
           ? FloatingActionButton.extended(
-              onPressed: _showUnavailable,
+              onPressed: _addExpense,
               icon: const Icon(Icons.add),
               label: Text(LocaleKeys.groupAddExpense.tr(context: context)),
             )
           : const SizedBox.shrink(),
     ),
   );
+}
+
+class _ExpenseTab extends StatelessWidget {
+  const _ExpenseTab({required this.expenses, required this.query, required this.onRetry});
+
+  final List<GroupExpense> expenses;
+  final String query;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final retry = onRetry;
+    if (retry == null) return GroupExpensesList(expenses: expenses, query: query);
+    return Column(
+      children: [
+        Text(LocaleKeys.expenseLoadFailed.tr(context: context)),
+        TextButton(
+          onPressed: retry,
+          child: Text(LocaleKeys.retry.tr(context: context)),
+        ),
+        if (expenses.isNotEmpty)
+          Expanded(
+            child: GroupExpensesList(expenses: expenses, query: query),
+          ),
+      ],
+    );
+  }
 }
 
 enum _GroupAction {

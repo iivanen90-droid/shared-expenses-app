@@ -51,10 +51,78 @@
         }
       ],
       "relations": []
+    },
+    {
+      "id": "2:7076545015424803779",
+      "lastPropertyId": "11:4639573168359763561",
+      "name": "GroupExpenseRecord",
+      "properties": [
+        {
+          "id": "1:6753796743906259576",
+          "name": "id",
+          "type": 6,
+          "flags": 1
+        },
+        {
+          "id": "2:1681076755677606221",
+          "name": "stableId",
+          "indexId": "1:3612680210913902227",
+          "type": 9,
+          "flags": 2080
+        },
+        {
+          "id": "3:6697911874808591343",
+          "name": "groupStableId",
+          "indexId": "2:6353758006159027313",
+          "type": 9,
+          "flags": 2048
+        },
+        {
+          "id": "4:3332582131919025703",
+          "name": "categoryEmoji",
+          "type": 9
+        },
+        {
+          "id": "5:4715113466502143434",
+          "name": "title",
+          "type": 9
+        },
+        {
+          "id": "6:8140922998491723022",
+          "name": "payerIndex",
+          "type": 6
+        },
+        {
+          "id": "7:679025330079110633",
+          "name": "payerName",
+          "type": 9
+        },
+        {
+          "id": "8:4220719871391134057",
+          "name": "day",
+          "type": 10
+        },
+        {
+          "id": "9:7524408035829073030",
+          "name": "amountInMinorUnits",
+          "type": 6
+        },
+        {
+          "id": "10:2205734110065252289",
+          "name": "currencyCode",
+          "type": 9
+        },
+        {
+          "id": "11:4639573168359763561",
+          "name": "splitParticipantIndices",
+          "type": 26
+        }
+      ],
+      "relations": []
     }
   ],
-  "lastEntityId": "1:6336814861840697651",
-  "lastIndexId": "0:0",
+  "lastEntityId": "2:7076545015424803779",
+  "lastIndexId": "2:6353758006159027313",
   "lastRelationId": "0:0",
   "lastSequenceId": "0:0",
   "modelVersion": 5,
