@@ -44,6 +44,7 @@ final class GroupExpensesInteractorImpl implements GroupExpensesInteractor {
       NewGroupExpense(
         title: title,
         categoryEmoji: draft.categoryEmoji,
+        categoryId: draft.categoryId,
         amountInMinorUnits: amount,
         payerIndex: payer,
         date: draft.date,

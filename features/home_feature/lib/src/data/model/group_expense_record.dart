@@ -7,6 +7,7 @@ class GroupExpenseRecord {
     required this.stableId,
     required this.groupStableId,
     required this.categoryEmoji,
+    this.categoryId,
     required this.title,
     required this.payerIndex,
     required this.payerName,
@@ -23,6 +24,8 @@ class GroupExpenseRecord {
   @Index()
   String groupStableId;
   String categoryEmoji;
+  @Index()
+  int? categoryId;
   String title;
   int payerIndex;
   String payerName;

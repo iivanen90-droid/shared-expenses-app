@@ -8,7 +8,8 @@ import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/domain/interactor/group_expenses_interactor.dart';
 import 'package:home_feature/src/ui/add_expense/add_expense_cubit.dart';
 import 'package:home_feature/src/ui/add_expense/add_expense_state.dart';
-import 'package:home_feature/src/ui/create_group/group_emoji_picker.dart';
+import 'package:home_feature/src/ui/add_expense/expense_categories_cubit.dart';
+import 'package:home_feature/src/ui/add_expense/expense_category_button.dart';
 import 'package:home_feature/src/ui/group/expense_amount_format.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -18,8 +19,11 @@ class AddExpensePage extends StatelessWidget {
   final int groupId;
 
   @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (_) => DependencyProvider.get<AddExpenseCubit>()..initialize(groupId),
+  Widget build(BuildContext context) => MultiBlocProvider(
+    providers: [
+      BlocProvider(create: (_) => DependencyProvider.get<AddExpenseCubit>()..initialize(groupId)),
+      BlocProvider(create: (_) => DependencyProvider.get<ExpenseCategoriesCubit>()),
+    ],
     child: BlocConsumer<AddExpenseCubit, AddExpenseState>(
       listenWhen: (before, after) => before.status != after.status && after.status == AddExpenseStatus.saved,
       listener: (context, state) => Navigator.of(context).pop(true),
@@ -83,16 +87,6 @@ class _ExpenseFormState extends State<_ExpenseForm> {
     super.dispose();
   }
 
-  Future<void> _chooseCategory(BuildContext context, AddExpenseCubit cubit) async {
-    final emoji = await showModalBottomSheet<String>(
-      context: context,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => const GroupEmojiPicker(titleKey: LocaleKeys.expenseCategory),
-    );
-    if (context.mounted && emoji != null) cubit.chooseCategory(emoji);
-  }
-
   Future<void> _chooseDate(BuildContext context, AddExpenseCubit cubit) async {
     final now = DateTime.now();
     final date = await showDatePicker(
@@ -139,11 +133,7 @@ class _ExpenseFormState extends State<_ExpenseForm> {
               ),
             ),
             const SizedBox(width: 8),
-            IconButton.outlined(
-              tooltip: LocaleKeys.expenseCategory.tr(context: context),
-              onPressed: enabled ? () => _chooseCategory(context, cubit) : null,
-              icon: Text(state.categoryEmoji, style: context.texts.title),
-            ),
+            ExpenseCategoryButton(selected: state.category, enabled: enabled, onSelected: cubit.chooseCategory),
           ],
         ),
         const SizedBox(height: 16),
