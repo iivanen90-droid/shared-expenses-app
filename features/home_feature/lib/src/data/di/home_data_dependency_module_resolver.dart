@@ -21,7 +21,7 @@ abstract interface class HomeDataDependencyModuleResolver {
 
     DependencyProvider.registerLazySingleton<ExpenseCategoriesRepository>(() {
       final groupsSource = DependencyProvider.get<BoxHomeGroupsSource>();
-      return BoxExpenseCategoriesRepository(openDatabase: groupsSource.openDatabase);
+      return BoxExpenseCategoriesRepository(groupsSource: groupsSource);
     });
     DependencyProvider.registerLazySingleton<GroupExpensesSource>(() {
       final groupsSource = DependencyProvider.get<BoxHomeGroupsSource>();

@@ -17,12 +17,14 @@ T _success<T>(Either<ExpenseCategoriesFailure, T> result) =>
 void main() {
   test('reports storage errors while unexpected errors still propagate', () async {
     final unavailable = BoxExpenseCategoriesRepository(
-      openDatabase: () async => throw ObjectBoxException('Test storage error'),
+      groupsSource: BoxHomeGroupsSource(storeOpener: () async => throw ObjectBoxException('Test storage error')),
     );
     final result = await unavailable.load();
     expect(result.match((failure) => failure, (_) => null), ExpenseCategoriesFailure.storage);
 
-    final unexpected = BoxExpenseCategoriesRepository(openDatabase: () async => throw StateError('Test bug'));
+    final unexpected = BoxExpenseCategoriesRepository(
+      groupsSource: BoxHomeGroupsSource(storeOpener: () async => throw StateError('Test bug')),
+    );
     await expectLater(unexpected.load(), throwsStateError);
   });
 
@@ -39,7 +41,7 @@ void main() {
       await directory.delete();
     });
 
-    final categories = BoxExpenseCategoriesRepository(openDatabase: writer.openDatabase);
+    final categories = BoxExpenseCategoriesRepository(groupsSource: writer);
     final defaults = _success(await categories.load());
     expect(defaults, isNotEmpty);
     expect(defaults.map((category) => category.id), everyElement(greaterThan(0)));
@@ -92,7 +94,7 @@ void main() {
     );
     await writer.close();
 
-    final reopened = BoxExpenseCategoriesRepository(openDatabase: reader.openDatabase);
+    final reopened = BoxExpenseCategoriesRepository(groupsSource: reader);
     expect(_success(await reopened.load()).map((category) => category.id), reordered);
     expect(_success(await reopened.remove(coffee.id, confirmUsed: true)), CategoryRemovalResult.removed);
     final readExpenses = BoxGroupExpensesSource(openDatabase: reader.openDatabase);
