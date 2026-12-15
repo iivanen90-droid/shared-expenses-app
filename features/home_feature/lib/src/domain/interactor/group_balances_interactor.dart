@@ -73,20 +73,22 @@ final class GroupBalancesInteractor {
 
     final remaining = [...amounts];
     final settlements = <GroupSettlement>[];
-    var debtor = 0;
-    var creditor = 0;
-    while (debtor < debtors.length && creditor < creditors.length) {
-      final from = debtors[debtor];
-      final to = creditors[creditor];
-      final owed = -remaining[from];
-      final receivable = remaining[to];
+    var debtorPosition = 0;
+    var creditorPosition = 0;
+
+    while (debtorPosition < debtors.length && creditorPosition < creditors.length) {
+      final fromIndex = debtors[debtorPosition];
+      final toIndex = creditors[creditorPosition];
+      final owed = -remaining[fromIndex];
+      final receivable = remaining[toIndex];
       final amount = owed < receivable ? owed : receivable;
 
-      settlements.add(GroupSettlement(fromIndex: from, toIndex: to, amount: amount));
-      remaining[from] += amount;
-      remaining[to] -= amount;
-      if (remaining[from] == 0) debtor++;
-      if (remaining[to] == 0) creditor++;
+      settlements.add(GroupSettlement(fromIndex: fromIndex, toIndex: toIndex, amount: amount));
+      remaining[fromIndex] += amount;
+      remaining[toIndex] -= amount;
+
+      if (remaining[fromIndex] == 0) debtorPosition++;
+      if (remaining[toIndex] == 0) creditorPosition++;
     }
     return List.unmodifiable(settlements);
   }
