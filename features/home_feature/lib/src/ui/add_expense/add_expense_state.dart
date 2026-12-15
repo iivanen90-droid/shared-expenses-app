@@ -1,5 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:home_feature/src/domain/entity/expense_draft.dart';
+import 'package:home_feature/src/domain/entity/expense_category.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/domain/interactor/group_expenses_interactor.dart';
 
@@ -16,7 +17,7 @@ abstract class AddExpenseState with _$AddExpenseState {
     @Default(AddExpenseStatus.loading) AddExpenseStatus status,
     HomeGroup? group,
     @Default('') String title,
-    @Default('🧾') String categoryEmoji,
+    ExpenseCategory? category,
     @Default('') String amount,
     int? payerIndex,
     @Default(<int>{}) Set<int> splitIndices,
@@ -24,9 +25,12 @@ abstract class AddExpenseState with _$AddExpenseState {
     @Default(false) bool saveFailed,
   }) = _AddExpenseState;
 
+  String get categoryEmoji => category?.emoji ?? uncategorizedExpenseEmoji;
+
   ExpenseDraft get draft => ExpenseDraft(
     title: title,
     categoryEmoji: categoryEmoji,
+    categoryId: category?.id,
     amount: amount,
     payerIndex: payerIndex,
     date: date,

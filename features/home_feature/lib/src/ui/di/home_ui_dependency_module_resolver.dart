@@ -1,6 +1,8 @@
 import 'package:core/core.dart';
+import 'package:home_feature/src/domain/interactor/expense_categories_interactor.dart';
 import 'package:home_feature/src/domain/interactor/group_expenses_interactor.dart';
 import 'package:home_feature/src/ui/add_expense/add_expense_cubit.dart';
+import 'package:home_feature/src/ui/add_expense/expense_categories_cubit.dart';
 import 'package:home_feature/src/domain/interactor/home_groups_interactor.dart';
 import 'package:home_feature/src/ui/create_group/create_group_cubit.dart';
 import 'package:home_feature/src/ui/group/group_details_cubit.dart';
@@ -10,6 +12,9 @@ import 'package:home_feature/src/ui/join_group/join_group_cubit.dart';
 
 abstract interface class HomeUiDependencyModuleResolver {
   static void register() {
+    DependencyProvider.registerFactory<ExpenseCategoriesCubit>(
+      () => ExpenseCategoriesCubit(interactor: DependencyProvider.get<ExpenseCategoriesInteractor>()),
+    );
     DependencyProvider.registerFactory<GroupDetailsCubit>(
       () => GroupDetailsCubit(
         interactor: DependencyProvider.get<HomeGroupsInteractor>(),
