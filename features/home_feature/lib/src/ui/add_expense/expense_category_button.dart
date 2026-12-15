@@ -94,7 +94,7 @@ class _ExpenseCategoryButtonState extends State<ExpenseCategoryButton> {
       barrierDismissible: false,
       builder: (_) => ExpenseCategoryEditor(cubit: cubit),
     );
-    return added == true;
+    return added ?? false;
   }
 
   Future<_CategoryMenuResult?> _showMenu(List<ExpenseCategory> categories) {
