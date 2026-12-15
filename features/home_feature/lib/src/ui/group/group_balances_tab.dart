@@ -136,6 +136,10 @@ class GroupBalancesTab extends StatelessWidget {
 
     final theme = Theme.of(context);
     final labels = _participantLabels();
+    final participantActionKey = currentParticipant == null
+        ? LocaleKeys.groupBalancesChooseSelf
+        : LocaleKeys.groupBalancesChangeSelf;
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -153,10 +157,7 @@ class GroupBalancesTab extends StatelessWidget {
             alignment: AlignmentDirectional.centerStart,
             child: TextButton(
               onPressed: savingParticipant ? null : () => _chooseParticipant(context, labels),
-              child: Text(
-                (currentParticipant == null ? LocaleKeys.groupBalancesChooseSelf : LocaleKeys.groupBalancesChangeSelf)
-                    .tr(context: context),
-              ),
+              child: Text(participantActionKey.tr(context: context)),
             ),
           ),
         for (final (index, name) in labels.indexed)

@@ -15,9 +15,10 @@ import 'package:home_feature/src/domain/repository/home_groups_repository.dart';
 
 abstract interface class HomeDataDependencyModuleResolver {
   static void register() {
-    DependencyProvider.registerLazySingleton<GroupParticipantRepository>(
-      () => LocalGroupParticipantRepository(preferences: DependencyProvider.get<PreferencesStorage>()),
-    );
+    DependencyProvider.registerLazySingleton<GroupParticipantRepository>(() {
+      final preferences = DependencyProvider.get<PreferencesStorage>();
+      return LocalGroupParticipantRepository(preferences: preferences);
+    });
     DependencyProvider.registerLazySingleton<BoxHomeGroupsSource>(
       BoxHomeGroupsSource.new,
       dispose: (source) => source.close(),

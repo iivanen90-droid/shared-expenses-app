@@ -81,6 +81,8 @@ void main() {
     final stored = (await readSource.load(group.stableId)).single;
     expect(stored.categoryId, category.id);
     expect(stored.payerName, 'Alex');
-    expect((await reopened.load(otherGroup)).getOrElse((_) => throw StateError('Read failed')), isEmpty);
+    final otherGroupResult = await reopened.load(otherGroup);
+    final otherGroupExpenses = otherGroupResult.getOrElse((_) => throw StateError('Read failed'));
+    expect(otherGroupExpenses, isEmpty);
   }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
 }

@@ -30,13 +30,16 @@ final class GroupDetailsCubit extends SafeCubitWrapper<GroupDetailsState> {
     final expenses = await _expenses.load(group);
     final currentParticipant = await _balances.currentParticipant(group);
     final loadedExpenses = expenses.getOrElse((_) => const []);
+    final expensesFailed = expenses.isLeft();
+    final balances = expensesFailed ? null : _balances.calculate(group, loadedExpenses);
+
     emit(
       GroupDetailsState(
         status: GroupDetailsStatus.ready,
         group: group,
         expenses: loadedExpenses,
-        expensesFailed: expenses.isLeft(),
-        balances: expenses.isRight() ? _balances.calculate(group, loadedExpenses) : null,
+        expensesFailed: expensesFailed,
+        balances: balances,
         currentParticipant: currentParticipant,
       ),
     );

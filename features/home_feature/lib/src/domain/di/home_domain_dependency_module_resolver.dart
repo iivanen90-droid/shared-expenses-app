@@ -13,9 +13,10 @@ abstract interface class HomeDomainDependencyModuleResolver {
     DependencyProvider.registerLazySingleton<ExpenseCategoriesInteractor>(
       () => ExpenseCategoriesInteractor(repository: DependencyProvider.get<ExpenseCategoriesRepository>()),
     );
-    DependencyProvider.registerLazySingleton<GroupBalancesInteractor>(
-      () => GroupBalancesInteractor(participants: DependencyProvider.get<GroupParticipantRepository>()),
-    );
+    DependencyProvider.registerLazySingleton<GroupBalancesInteractor>(() {
+      final participantRepository = DependencyProvider.get<GroupParticipantRepository>();
+      return GroupBalancesInteractor(participants: participantRepository);
+    });
     DependencyProvider.registerLazySingleton<GroupExpensesInteractor>(
       () => GroupExpensesInteractorImpl(repository: DependencyProvider.get<GroupExpensesRepository>()),
     );
