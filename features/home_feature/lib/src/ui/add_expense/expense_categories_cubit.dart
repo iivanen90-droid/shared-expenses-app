@@ -8,11 +8,21 @@ enum ExpenseCategoriesOperation { load, add, reorder, remove }
 typedef ExpenseCategoriesError = ({ExpenseCategoriesOperation operation, ExpenseCategoriesFailure failure});
 
 final class ExpenseCategoriesState {
-  const ExpenseCategoriesState({this.categories = const [], this.isBusy = false, this.error});
+  const ExpenseCategoriesState({
+    this.categories = const [],
+    this.isBusy = false,
+    this.error,
+    this.pendingRemoval,
+    this.removedCategoryId,
+  });
 
   final List<ExpenseCategory> categories;
   final bool isBusy;
   final ExpenseCategoriesError? error;
+  final ExpenseCategory? pendingRemoval;
+  final int? removedCategoryId;
+
+  bool get isInteractionBlocked => isBusy || pendingRemoval != null;
 }
 
 final class ExpenseCategoriesCubit extends SafeCubitWrapper<ExpenseCategoriesState> {
@@ -91,34 +101,42 @@ final class ExpenseCategoriesCubit extends SafeCubitWrapper<ExpenseCategoriesSta
     }
   }
 
-  Future<CategoryRemovalResult?> removeCategory(int id, {required bool confirmUsed}) async {
-    if (!_startOperation()) return null;
+  Future<void> requestRemoval(ExpenseCategory category) async {
+    if (!_startOperation()) return;
 
+    await _removeCategory(category, confirmUsed: false);
+  }
+
+  Future<void> answerRemovalConfirmation({required bool confirmed}) async {
+    final category = state.pendingRemoval;
+    if (isClosed || category == null) return;
+
+    emit(ExpenseCategoriesState(categories: state.categories, isBusy: confirmed));
+    if (!confirmed) return;
+
+    await _removeCategory(category, confirmUsed: true);
+  }
+
+  Future<void> _removeCategory(ExpenseCategory category, {required bool confirmUsed}) async {
     try {
-      final result = await _interactor.remove(id, confirmUsed: confirmUsed);
-      return result.match<CategoryRemovalResult?>(
-        (failure) {
-          _emitFailure(ExpenseCategoriesOperation.remove, failure);
-          return null;
-        },
-        (outcome) {
-          final categories = state.categories;
-          if (outcome == CategoryRemovalResult.removed) {
-            final remaining = categories.where((category) => category.id != id);
-            emit(ExpenseCategoriesState(categories: List.unmodifiable(remaining)));
-          } else {
-            emit(ExpenseCategoriesState(categories: categories));
-          }
-          return outcome;
-        },
-      );
+      final result = await _interactor.remove(category.id, confirmUsed: confirmUsed);
+      result.match((failure) => _emitFailure(ExpenseCategoriesOperation.remove, failure), (outcome) {
+        final categories = state.categories;
+        if (outcome == CategoryRemovalResult.confirmationRequired) {
+          emit(ExpenseCategoriesState(categories: categories, pendingRemoval: category));
+          return;
+        }
+
+        final remaining = categories.where((item) => item.id != category.id);
+        emit(ExpenseCategoriesState(categories: List.unmodifiable(remaining), removedCategoryId: category.id));
+      });
     } finally {
       _clearBusy();
     }
   }
 
   bool _startOperation() {
-    if (state.isBusy || isClosed) return false;
+    if (isClosed || state.isInteractionBlocked) return false;
     emit(ExpenseCategoriesState(categories: state.categories, isBusy: true));
     return true;
   }

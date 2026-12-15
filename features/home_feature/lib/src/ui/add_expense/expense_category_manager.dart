@@ -3,50 +3,30 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:home_feature/src/domain/entity/expense_category.dart';
-import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
 import 'package:home_feature/src/ui/add_expense/expense_categories_cubit.dart';
 import 'package:home_feature/src/ui/add_expense/expense_category_label.dart';
 
-class ExpenseCategoryManager extends StatefulWidget {
+class ExpenseCategoryManager extends StatelessWidget {
   const ExpenseCategoryManager({required this.cubit, required this.onRemoved, super.key});
 
   final ExpenseCategoriesCubit cubit;
   final ValueChanged<int> onRemoved;
 
-  @override
-  State<ExpenseCategoryManager> createState() => _ExpenseCategoryManagerState();
-}
-
-class _ExpenseCategoryManagerState extends State<ExpenseCategoryManager> {
-  bool _confirmingRemoval = false;
-
-  Future<void> _reorder(int from, int to) async {
-    if (_confirmingRemoval || widget.cubit.state.isBusy) return;
-    await widget.cubit.reorderCategories(from, to);
-  }
-
-  Future<void> _remove(ExpenseCategory category) async {
-    final cubit = widget.cubit;
-    if (_confirmingRemoval || cubit.state.isBusy) return;
-    var result = await cubit.removeCategory(category.id, confirmUsed: false);
-    if (!mounted) return;
-
-    if (result == CategoryRemovalResult.confirmationRequired) {
-      setState(() => _confirmingRemoval = true);
-      try {
-        final confirmed = await _confirmRemoval(category);
-        if (!mounted || !confirmed) return;
-        result = await cubit.removeCategory(category.id, confirmUsed: true);
-      } finally {
-        if (mounted) setState(() => _confirmingRemoval = false);
-      }
+  Future<void> _onRemovalStateChanged(BuildContext context, ExpenseCategoriesState state) async {
+    final removedCategoryId = state.removedCategoryId;
+    if (removedCategoryId != null) {
+      onRemoved(removedCategoryId);
+      return;
     }
 
-    if (!mounted || result != CategoryRemovalResult.removed) return;
-    widget.onRemoved(category.id);
+    final category = state.pendingRemoval;
+    if (category == null) return;
+
+    final confirmed = await _confirmRemoval(context, category);
+    await cubit.answerRemovalConfirmation(confirmed: context.mounted && confirmed);
   }
 
-  Future<bool> _confirmRemoval(ExpenseCategory category) async {
+  Future<bool> _confirmRemoval(BuildContext context, ExpenseCategory category) async {
     final name = category.displayName(context);
     final confirmed = await showDialog<bool>(
       context: context,
@@ -69,12 +49,16 @@ class _ExpenseCategoryManagerState extends State<ExpenseCategoryManager> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      BlocBuilder<ExpenseCategoriesCubit, ExpenseCategoriesState>(bloc: widget.cubit, builder: _buildManager);
+  Widget build(BuildContext context) => BlocConsumer<ExpenseCategoriesCubit, ExpenseCategoriesState>(
+    bloc: cubit,
+    listenWhen: (_, state) => state.pendingRemoval != null || state.removedCategoryId != null,
+    listener: _onRemovalStateChanged,
+    builder: _buildManager,
+  );
 
   Widget _buildManager(BuildContext context, ExpenseCategoriesState state) {
     final title = LocaleKeys.expenseCategoryManage.tr(context: context);
-    final busy = state.isBusy || _confirmingRemoval;
+    final busy = state.isInteractionBlocked;
     final operation = state.error?.operation;
     return PopScope(
       canPop: !busy,
@@ -101,7 +85,7 @@ class _ExpenseCategoryManagerState extends State<ExpenseCategoryManager> {
               child: ReorderableListView.builder(
                 buildDefaultDragHandles: false,
                 itemCount: state.categories.length,
-                onReorderItem: _reorder,
+                onReorderItem: cubit.reorderCategories,
                 itemBuilder: (context, index) {
                   final category = state.categories[index];
                   return ListTile(
@@ -112,7 +96,7 @@ class _ExpenseCategoryManagerState extends State<ExpenseCategoryManager> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         IconButton(
-                          onPressed: busy ? null : () => _remove(category),
+                          onPressed: busy ? null : () => cubit.requestRemoval(category),
                           icon: const Icon(Icons.delete_outline),
                           tooltip: LocaleKeys.expenseCategoryRemove.tr(context: context),
                         ),
