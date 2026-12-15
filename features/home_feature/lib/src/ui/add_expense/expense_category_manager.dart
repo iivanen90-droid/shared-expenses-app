@@ -5,9 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:home_feature/src/domain/entity/expense_category.dart';
 import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
 import 'package:home_feature/src/ui/add_expense/expense_categories_cubit.dart';
-
-String expenseCategoryName(BuildContext context, ExpenseCategory category) =>
-    category.isBuiltIn ? category.name.tr(context: context) : category.name;
+import 'package:home_feature/src/ui/add_expense/expense_category_label.dart';
 
 class ExpenseCategoryManager extends StatefulWidget {
   const ExpenseCategoryManager({required this.cubit, required this.onRemoved, super.key});
@@ -49,7 +47,7 @@ class _ExpenseCategoryManagerState extends State<ExpenseCategoryManager> {
   }
 
   Future<bool> _confirmRemoval(ExpenseCategory category) async {
-    final name = expenseCategoryName(context, category);
+    final name = category.displayName(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -109,7 +107,7 @@ class _ExpenseCategoryManagerState extends State<ExpenseCategoryManager> {
                   return ListTile(
                     key: ValueKey(category.id),
                     leading: Text(category.emoji),
-                    title: Text(expenseCategoryName(context, category)),
+                    title: Text(category.displayName(context)),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [

@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:home_feature/src/domain/entity/expense_category.dart';
 import 'package:home_feature/src/ui/add_expense/expense_categories_cubit.dart';
 import 'package:home_feature/src/ui/add_expense/expense_category_editor.dart';
+import 'package:home_feature/src/ui/add_expense/expense_category_label.dart';
 import 'package:home_feature/src/ui/add_expense/expense_category_manager.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -120,7 +121,7 @@ class _ExpenseCategoryButtonState extends State<ExpenseCategoryButton> {
           CheckedPopupMenuItem(
             value: _CategorySelected(category),
             checked: category.id == widget.selected?.id,
-            child: Text('${category.emoji}  ${expenseCategoryName(context, category)}'),
+            child: Text('${category.emoji}  ${category.displayName(context)}'),
           ),
         const PopupMenuDivider(),
         PopupMenuItem(
