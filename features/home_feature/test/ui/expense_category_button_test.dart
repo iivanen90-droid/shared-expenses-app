@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:common/common.dart';
@@ -137,6 +138,31 @@ void main() {
     expect(find.text(uncategorizedExpenseEmoji), findsOneWidget);
   });
 
+  test('a pending load blocks another operation and unlocks the cubit after an exception', () async {
+    final repository = _Categories();
+    final cubit = ExpenseCategoriesCubit(interactor: ExpenseCategoriesInteractor(repository: repository));
+    addTearDown(cubit.close);
+    expect(await cubit.loadCategories(), isTrue);
+
+    final gate = Completer<void>();
+    repository.loadGate = gate;
+    final loading = cubit.loadCategories();
+    expect(cubit.state.isBusy, isTrue);
+    expect(await cubit.addCategory(name: 'Cycling', emoji: '🚲'), isFalse);
+
+    final handled = expectLater(loading, throwsStateError);
+    gate.completeError(StateError('Test load error'));
+    await handled;
+
+    expect(cubit.state.isBusy, isFalse);
+    expect(cubit.state.categories.map((category) => category.name), ['Coffee']);
+
+    repository.loadGate = null;
+    expect(await cubit.addCategory(name: 'Cycling', emoji: '🚲'), isTrue);
+    expect(await cubit.loadCategories(), isTrue);
+    expect(cubit.state.categories.map((category) => category.name), ['Coffee', 'Cycling']);
+  });
+
   test('failed reorder keeps the last saved category order', () async {
     final repository = _Categories();
     await repository.add(name: 'Cycling', emoji: '🚲');
@@ -168,9 +194,11 @@ final class _Categories implements ExpenseCategoriesRepository {
   final _items = [const ExpenseCategory(id: 1, name: 'Coffee', emoji: '☕', isBuiltIn: false)];
   bool failLoad = false;
   bool failAdd = false;
+  Completer<void>? loadGate;
 
   @override
   Future<Either<ExpenseCategoriesFailure, List<ExpenseCategory>>> load() async {
+    await loadGate?.future;
     if (failLoad) return const Left(ExpenseCategoriesFailure.storage);
     return Right(List.of(_items));
   }

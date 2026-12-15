@@ -1,5 +1,4 @@
 import 'package:common/common.dart';
-import 'package:core/core.dart';
 import 'package:home_feature/src/domain/entity/expense_category.dart';
 import 'package:home_feature/src/domain/interactor/expense_categories_interactor.dart';
 import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
@@ -22,71 +21,102 @@ final class ExpenseCategoriesCubit extends SafeCubitWrapper<ExpenseCategoriesSta
   final ExpenseCategoriesInteractor _interactor;
 
   Future<bool> loadCategories() async {
-    final result = await _run(
-      ExpenseCategoriesOperation.load,
-      _interactor.load,
-      updatedCategories: List<ExpenseCategory>.unmodifiable,
-    );
-    return result?.isRight() ?? false;
+    if (!_startOperation()) return false;
+
+    try {
+      final result = await _interactor.load();
+      return result.match<bool>(
+        (failure) {
+          _emitFailure(ExpenseCategoriesOperation.load, failure);
+          return false;
+        },
+        (categories) {
+          emit(ExpenseCategoriesState(categories: List.unmodifiable(categories)));
+          return true;
+        },
+      );
+    } finally {
+      _clearBusy();
+    }
   }
 
   Future<bool> addCategory({required String name, required String emoji}) async {
-    final result = await _run(ExpenseCategoriesOperation.add, () => _interactor.add(name: name, emoji: emoji));
-    return result?.isRight() ?? false;
+    if (!_startOperation()) return false;
+
+    try {
+      final result = await _interactor.add(name: name, emoji: emoji);
+      return result.match<bool>(
+        (failure) {
+          _emitFailure(ExpenseCategoriesOperation.add, failure);
+          return false;
+        },
+        (_) {
+          emit(ExpenseCategoriesState(categories: state.categories));
+          return true;
+        },
+      );
+    } finally {
+      _clearBusy();
+    }
   }
 
   Future<void> reorderCategories(int from, int to) async {
-    final reordered = [...state.categories];
-    final category = reordered.removeAt(from);
-    reordered.insert(to, category);
+    if (!_startOperation()) return;
 
-    await _run(
-      ExpenseCategoriesOperation.reorder,
-      () => _interactor.reorder([for (final category in reordered) category.id]),
-      updatedCategories: (_) => List.unmodifiable(reordered),
-    );
+    try {
+      final reordered = [...state.categories];
+      final category = reordered.removeAt(from);
+      reordered.insert(to, category);
+
+      final ids = [for (final category in reordered) category.id];
+      final result = await _interactor.reorder(ids);
+      result.match(
+        (failure) => _emitFailure(ExpenseCategoriesOperation.reorder, failure),
+        (_) => emit(ExpenseCategoriesState(categories: List.unmodifiable(reordered))),
+      );
+    } finally {
+      _clearBusy();
+    }
   }
 
   Future<CategoryRemovalResult?> removeCategory(int id, {required bool confirmUsed}) async {
-    final result = await _run(
-      ExpenseCategoriesOperation.remove,
-      () => _interactor.remove(id, confirmUsed: confirmUsed),
-      updatedCategories: (outcome) {
-        final categories = state.categories;
-        if (outcome != CategoryRemovalResult.removed) return categories;
-
-        final remainingCategories = categories.where((category) => category.id != id);
-        return List<ExpenseCategory>.unmodifiable(remainingCategories);
-      },
-    );
-    return result?.match((_) => null, (outcome) => outcome);
-  }
-
-  Future<Either<ExpenseCategoriesFailure, T>?> _run<T>(
-    ExpenseCategoriesOperation operation,
-    Future<Either<ExpenseCategoriesFailure, T>> Function() action, {
-    List<ExpenseCategory> Function(T)? updatedCategories,
-  }) async {
-    if (state.isBusy || isClosed) return null;
-    final categories = state.categories;
-    emit(ExpenseCategoriesState(categories: categories, isBusy: true));
+    if (!_startOperation()) return null;
 
     try {
-      final result = await action();
-      final nextState = result.match(
+      final result = await _interactor.remove(id, confirmUsed: confirmUsed);
+      return result.match<CategoryRemovalResult?>(
         (failure) {
-          final error = (operation: operation, failure: failure);
-          return ExpenseCategoriesState(categories: categories, error: error);
+          _emitFailure(ExpenseCategoriesOperation.remove, failure);
+          return null;
         },
-        (value) {
-          final nextCategories = updatedCategories?.call(value) ?? categories;
-          return ExpenseCategoriesState(categories: nextCategories);
+        (outcome) {
+          final categories = state.categories;
+          if (outcome == CategoryRemovalResult.removed) {
+            final remaining = categories.where((category) => category.id != id);
+            emit(ExpenseCategoriesState(categories: List.unmodifiable(remaining)));
+          } else {
+            emit(ExpenseCategoriesState(categories: categories));
+          }
+          return outcome;
         },
       );
-      emit(nextState);
-      return result;
     } finally {
-      if (state.isBusy) emit(ExpenseCategoriesState(categories: categories));
+      _clearBusy();
     }
+  }
+
+  bool _startOperation() {
+    if (state.isBusy || isClosed) return false;
+    emit(ExpenseCategoriesState(categories: state.categories, isBusy: true));
+    return true;
+  }
+
+  void _emitFailure(ExpenseCategoriesOperation operation, ExpenseCategoriesFailure failure) {
+    final error = (operation: operation, failure: failure);
+    emit(ExpenseCategoriesState(categories: state.categories, error: error));
+  }
+
+  void _clearBusy() {
+    if (state.isBusy) emit(ExpenseCategoriesState(categories: state.categories));
   }
 }
