@@ -27,11 +27,11 @@ class GroupDetailsPage extends StatelessWidget {
             expenses: state.expenses,
             onRetryExpenses: state.expensesFailed ? cubit.refreshExpenses : null,
             onAddExpense: () async {
-              final added = await context.pushTo<bool>(AddExpenseRoute(groupId: group.id));
+              final added = await context.pushTo<bool>(AddExpenseRoute(groupId: group.id)) ?? false;
               if (!context.mounted) return false;
               // Category removal can change expenses even if the form was cancelled.
               await cubit.refreshExpenses();
-              return added == true;
+              return added;
             },
           );
         }
