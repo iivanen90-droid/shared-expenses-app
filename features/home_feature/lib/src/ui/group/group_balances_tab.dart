@@ -78,31 +78,39 @@ class GroupBalancesTab extends StatelessWidget {
       useSafeArea: true,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (context) => FractionallySizedBox(
-        heightFactor: 0.65,
-        child: SafeArea(
-          top: false,
-          child: Column(
-            children: [
-              ListTile(title: Text(LocaleKeys.groupBalancesTransfers.tr(context: context))),
-              Expanded(
-                child: settlements.isEmpty
-                    ? Center(child: Text(LocaleKeys.groupBalancesSettled.tr(context: context)))
-                    : ListView.builder(
-                        itemCount: settlements.length,
-                        itemBuilder: (context, index) {
-                          final transfer = settlements[index];
-                          final from = labels[transfer.fromIndex];
-                          final to = labels[transfer.toIndex];
-                          return ListTile(
-                            title: Text(LocaleKeys.groupBalancesTransfer.tr(context: context, args: [from, to])),
-                            subtitle: Text(_amount(context, transfer.amount)),
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
+      builder: (context) => _buildTransfersSheet(context, settlements, labels),
+    );
+  }
+
+  Widget _buildTransfersSheet(BuildContext context, List<GroupSettlement> settlements, List<String> labels) {
+    final title = LocaleKeys.groupBalancesTransfers.tr(context: context);
+    final Widget content;
+
+    if (settlements.isEmpty) {
+      content = Center(child: Text(LocaleKeys.groupBalancesSettled.tr(context: context)));
+    } else {
+      content = ListView.builder(
+        itemCount: settlements.length,
+        itemBuilder: (context, index) {
+          final transfer = settlements[index];
+          final from = labels[transfer.fromIndex];
+          final to = labels[transfer.toIndex];
+          final description = LocaleKeys.groupBalancesTransfer.tr(context: context, args: [from, to]);
+
+          return ListTile(title: Text(description), subtitle: Text(_amount(context, transfer.amount)));
+        },
+      );
+    }
+
+    return FractionallySizedBox(
+      heightFactor: 0.65,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            ListTile(title: Text(title)),
+            Expanded(child: content),
+          ],
         ),
       ),
     );
