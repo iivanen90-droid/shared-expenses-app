@@ -159,6 +159,22 @@ void main() {
 
     repository.loadGate = null;
     expect(await cubit.addCategory(name: 'Cycling', emoji: '🚲'), isTrue);
+    expect(cubit.state.categories.map((category) => category.name), ['Coffee', 'Cycling']);
+  });
+
+  test('a failed refresh after adding reports a load error and keeps the saved category', () async {
+    final repository = _Categories();
+    final cubit = ExpenseCategoriesCubit(interactor: ExpenseCategoriesInteractor(repository: repository));
+    addTearDown(cubit.close);
+    expect(await cubit.loadCategories(), isTrue);
+
+    repository.failLoad = true;
+    expect(await cubit.addCategory(name: 'Cycling', emoji: '🚲'), isTrue);
+    expect(cubit.state.isBusy, isFalse);
+    expect(cubit.state.categories.map((category) => category.name), ['Coffee']);
+    expect(cubit.state.error, (operation: ExpenseCategoriesOperation.load, failure: ExpenseCategoriesFailure.storage));
+
+    repository.failLoad = false;
     expect(await cubit.loadCategories(), isTrue);
     expect(cubit.state.categories.map((category) => category.name), ['Coffee', 'Cycling']);
   });

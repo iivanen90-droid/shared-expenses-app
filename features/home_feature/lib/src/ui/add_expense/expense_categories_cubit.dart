@@ -45,18 +45,30 @@ final class ExpenseCategoriesCubit extends SafeCubitWrapper<ExpenseCategoriesSta
 
     try {
       final result = await _interactor.add(name: name, emoji: emoji);
-      return result.match<bool>(
-        (failure) {
-          _emitFailure(ExpenseCategoriesOperation.add, failure);
-          return false;
-        },
-        (_) {
-          emit(ExpenseCategoriesState(categories: state.categories));
-          return true;
-        },
-      );
+      final failure = result.match<ExpenseCategoriesFailure?>((failure) => failure, (_) => null);
+      if (failure != null) {
+        _emitFailure(ExpenseCategoriesOperation.add, failure);
+        return false;
+      }
+
+      await _refreshAfterAdd();
+      return true;
     } finally {
       _clearBusy();
+    }
+  }
+
+  Future<void> _refreshAfterAdd() async {
+    try {
+      final result = await _interactor.load();
+      result.match(
+        (failure) => _emitFailure(ExpenseCategoriesOperation.load, failure),
+        (categories) => emit(ExpenseCategoriesState(categories: List.unmodifiable(categories))),
+      );
+    } on Object catch (error, stackTrace) {
+      // The write already succeeded. A read failure must not invite another save.
+      addError(error, stackTrace);
+      _emitFailure(ExpenseCategoriesOperation.load, ExpenseCategoriesFailure.storage);
     }
   }
 

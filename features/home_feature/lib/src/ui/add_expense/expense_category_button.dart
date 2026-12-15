@@ -45,9 +45,11 @@ class _ExpenseCategoryButtonState extends State<ExpenseCategoryButton> {
     _opening = true;
     try {
       final cubit = context.read<ExpenseCategoriesCubit>();
-      while (mounted) {
-        final loaded = await cubit.loadCategories();
-        if (!mounted || !loaded) return;
+      final loaded = await cubit.loadCategories();
+      if (!mounted || !loaded) return;
+
+      var reopenMenu = true;
+      while (mounted && reopenMenu) {
         final choice = await _showMenu(cubit.state.categories);
         if (!mounted) return;
         switch (choice) {
@@ -59,7 +61,8 @@ class _ExpenseCategoryButtonState extends State<ExpenseCategoryButton> {
             return;
           case _CategoryActionSelected(action: _CategoryAction.add):
             final added = await _showCategoryEditor(cubit);
-            if (!added) return;
+            final reloadFailed = cubit.state.error?.operation == ExpenseCategoriesOperation.load;
+            reopenMenu = added && !reloadFailed;
           case null:
             return;
         }
