@@ -103,7 +103,8 @@ class GroupBalancesTab extends StatelessWidget {
           final to = labels[transfer.toIndex];
           final description = LocaleKeys.groupBalancesTransfer.tr(context: context, args: [from, to]);
 
-          return ListTile(title: Text(description), subtitle: Text(_amount(context, transfer.amount)));
+          final amount = _amount(context, transfer.amount);
+          return ListTile(title: Text(description), subtitle: Text(amount));
         },
       );
     }
