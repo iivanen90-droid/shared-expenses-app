@@ -76,11 +76,13 @@ void main() {
     expect(expense.occurredAt, date);
     expect(expense.amountInMinorUnits, 10000);
     expect(expense.currencyCode, 'UAH');
+    expect(expense.payerIndex, 1);
+    expect(expense.splitParticipantIndices, [0, 2]);
     final stored = (await readSource.load(group.stableId)).single;
     expect(stored.categoryId, category.id);
-    expect(stored.payerIndex, 1);
     expect(stored.payerName, 'Alex');
-    expect(stored.splitParticipantIndices, [0, 2]);
-    expect((await reopened.load(otherGroup)).getOrElse((_) => throw StateError('Read failed')), isEmpty);
+    final otherGroupResult = await reopened.load(otherGroup);
+    final otherGroupExpenses = otherGroupResult.getOrElse((_) => throw StateError('Read failed'));
+    expect(otherGroupExpenses, isEmpty);
   }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
 }

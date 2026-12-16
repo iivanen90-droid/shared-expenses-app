@@ -1,14 +1,20 @@
 import 'package:common/common.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:home_feature/src/domain/entity/group_balances.dart';
 import 'package:home_feature/src/domain/entity/group_expense.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/ui/group/group_expenses_list.dart';
+import 'package:home_feature/src/ui/group/group_balances_tab.dart';
 
 class GroupDetailsContent extends StatefulWidget {
   const GroupDetailsContent({
     required this.group,
     required this.expenses,
+    required this.balances,
+    required this.currentParticipant,
+    required this.savingParticipant,
+    required this.onSelectParticipant,
     required this.onAddExpense,
     this.onRetryExpenses,
     super.key,
@@ -16,6 +22,10 @@ class GroupDetailsContent extends StatefulWidget {
 
   final HomeGroup group;
   final List<GroupExpense> expenses;
+  final GroupBalances? balances;
+  final int? currentParticipant;
+  final bool savingParticipant;
+  final Future<bool> Function(int index) onSelectParticipant;
   final Future<bool> Function() onAddExpense;
   final VoidCallback? onRetryExpenses;
 
@@ -128,11 +138,13 @@ class _GroupDetailsContentState extends State<GroupDetailsContent> with SingleTi
                 controller: _tabs,
                 children: [
                   _ExpenseTab(expenses: widget.expenses, query: _query, onRetry: widget.onRetryExpenses),
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(LocaleKeys.groupBalancesUnavailable.tr(context: context)),
-                    ),
+                  GroupBalancesTab(
+                    group: widget.group,
+                    balances: widget.balances,
+                    currentParticipant: widget.currentParticipant,
+                    savingParticipant: widget.savingParticipant,
+                    onSelectParticipant: widget.onSelectParticipant,
+                    onRetry: widget.onRetryExpenses,
                   ),
                 ],
               ),

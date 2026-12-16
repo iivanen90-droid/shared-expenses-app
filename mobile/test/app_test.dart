@@ -385,6 +385,71 @@ void main() {
         expect(find.text('Сплатив(-ла) Sam'), findsOneWidget);
         expect(find.text('100,00 UAH'), findsOneWidget);
         expect(find.text('Сьогодні'), findsOneWidget);
+        await tapAndSettle(find.text('Баланси'));
+        expect(find.text('+100,00 UAH').hitTestable(), findsOneWidget);
+        expect(find.text('−50,00 UAH').hitTestable(), findsNWidgets(2));
+      },
+      repository: groups,
+      expensesRepository: expenses,
+    );
+  });
+
+  testWidgets('balances show suggested transfers and restore the selected participant on reopening', (tester) async {
+    final groups = _GroupsRepository()
+      ..groups.add(
+        const HomeGroup(
+          id: 40,
+          stableId: 'balance-trip',
+          name: 'Balance trip',
+          emoji: '🧳',
+          currencyCode: 'UAH',
+          participants: ['Alex', 'Sam', 'Kim'],
+        ),
+      );
+    final expenses = _ExpensesRepository()
+      ..saved = NewGroupExpense(
+        title: 'Coffee',
+        categoryEmoji: '☕',
+        amountInMinorUnits: 10001,
+        payerIndex: 1,
+        date: DateTime(2026, 12, 11),
+        splitIndices: [0, 1],
+      );
+
+    await _withApp(
+      tester,
+      translations,
+      () async {
+        Future<void> tapText(String text) async {
+          await tester.tap(find.text(text).hitTestable());
+          await tester.pumpAndSettle();
+        }
+
+        await tester.pumpAndSettle();
+        await tapText('Balance trip');
+        await tapText('Баланси');
+        expect(find.text('−50,01 UAH').hitTestable(), findsOneWidget);
+        expect(find.text('+50,01 UAH').hitTestable(), findsOneWidget);
+        await tapText('Обрати себе');
+        await tester.tap(find.widgetWithText(SimpleDialogOption, 'Kim'));
+        await tester.pumpAndSettle();
+        expect(find.text('У тебе немає боргу').hitTestable(), findsOneWidget);
+        await tapText('У тебе немає боргу');
+        expect(find.text('Alex → Sam').hitTestable(), findsOneWidget);
+        expect(find.text('50,01 UAH').hitTestable(), findsOneWidget);
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
+
+        await tapText('Змінити свого учасника');
+        await tester.tap(find.widgetWithText(SimpleDialogOption, 'Sam'));
+        await tester.pumpAndSettle();
+        expect(find.text('Тобі винні 50,01 UAH').hitTestable(), findsOneWidget);
+        expect(find.text('Я').hitTestable(), findsOneWidget);
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
+        await tapText('Balance trip');
+        await tapText('Баланси');
+        expect(find.text('Тобі винні 50,01 UAH').hitTestable(), findsOneWidget);
       },
       repository: groups,
       expensesRepository: expenses,
@@ -933,6 +998,8 @@ class _ExpensesRepository implements GroupExpensesRepository {
         categoryEmoji: expense.categoryEmoji,
         title: expense.title,
         payer: group.participants[expense.payerIndex],
+        payerIndex: expense.payerIndex,
+        splitParticipantIndices: expense.splitIndices,
         occurredAt: expense.date,
         amountInMinorUnits: expense.amountInMinorUnits,
         currencyCode: group.currencyCode,

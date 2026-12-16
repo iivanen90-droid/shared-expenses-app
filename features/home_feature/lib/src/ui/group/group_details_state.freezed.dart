@@ -17,6 +17,9 @@ mixin _$GroupDetailsState {
   HomeGroup? get group;
   List<GroupExpense> get expenses;
   bool get expensesFailed;
+  GroupBalances? get balances;
+  int? get currentParticipant;
+  bool get savingParticipant;
 
   /// Create a copy of GroupDetailsState
   /// with the given fields replaced by the non-null parameter values.
@@ -33,16 +36,28 @@ mixin _$GroupDetailsState {
             (identical(other.status, status) || other.status == status) &&
             (identical(other.group, group) || other.group == group) &&
             const DeepCollectionEquality().equals(other.expenses, expenses) &&
-            (identical(other.expensesFailed, expensesFailed) || other.expensesFailed == expensesFailed));
+            (identical(other.expensesFailed, expensesFailed) || other.expensesFailed == expensesFailed) &&
+            (identical(other.balances, balances) || other.balances == balances) &&
+            (identical(other.currentParticipant, currentParticipant) ||
+                other.currentParticipant == currentParticipant) &&
+            (identical(other.savingParticipant, savingParticipant) || other.savingParticipant == savingParticipant));
   }
 
   @override
-  int get hashCode =>
-      Object.hash(runtimeType, status, group, const DeepCollectionEquality().hash(expenses), expensesFailed);
+  int get hashCode => Object.hash(
+    runtimeType,
+    status,
+    group,
+    const DeepCollectionEquality().hash(expenses),
+    expensesFailed,
+    balances,
+    currentParticipant,
+    savingParticipant,
+  );
 
   @override
   String toString() {
-    return 'GroupDetailsState(status: $status, group: $group, expenses: $expenses, expensesFailed: $expensesFailed)';
+    return 'GroupDetailsState(status: $status, group: $group, expenses: $expenses, expensesFailed: $expensesFailed, balances: $balances, currentParticipant: $currentParticipant, savingParticipant: $savingParticipant)';
   }
 }
 
@@ -51,7 +66,15 @@ abstract mixin class $GroupDetailsStateCopyWith<$Res> {
   factory $GroupDetailsStateCopyWith(GroupDetailsState value, $Res Function(GroupDetailsState) _then) =
       _$GroupDetailsStateCopyWithImpl;
   @useResult
-  $Res call({GroupDetailsStatus status, HomeGroup? group, List<GroupExpense> expenses, bool expensesFailed});
+  $Res call({
+    GroupDetailsStatus status,
+    HomeGroup? group,
+    List<GroupExpense> expenses,
+    bool expensesFailed,
+    GroupBalances? balances,
+    int? currentParticipant,
+    bool savingParticipant,
+  });
 }
 
 /// @nodoc
@@ -65,7 +88,15 @@ class _$GroupDetailsStateCopyWithImpl<$Res> implements $GroupDetailsStateCopyWit
   /// with the given fields replaced by the non-null parameter values.
   @pragma('vm:prefer-inline')
   @override
-  $Res call({Object? status = null, Object? group = freezed, Object? expenses = null, Object? expensesFailed = null}) {
+  $Res call({
+    Object? status = null,
+    Object? group = freezed,
+    Object? expenses = null,
+    Object? expensesFailed = null,
+    Object? balances = freezed,
+    Object? currentParticipant = freezed,
+    Object? savingParticipant = null,
+  }) {
     return _then(
       _self.copyWith(
         status: null == status
@@ -83,6 +114,18 @@ class _$GroupDetailsStateCopyWithImpl<$Res> implements $GroupDetailsStateCopyWit
         expensesFailed: null == expensesFailed
             ? _self.expensesFailed
             : expensesFailed // ignore: cast_nullable_to_non_nullable
+                  as bool,
+        balances: freezed == balances
+            ? _self.balances
+            : balances // ignore: cast_nullable_to_non_nullable
+                  as GroupBalances?,
+        currentParticipant: freezed == currentParticipant
+            ? _self.currentParticipant
+            : currentParticipant // ignore: cast_nullable_to_non_nullable
+                  as int?,
+        savingParticipant: null == savingParticipant
+            ? _self.savingParticipant
+            : savingParticipant // ignore: cast_nullable_to_non_nullable
                   as bool,
       ),
     );
@@ -178,14 +221,30 @@ extension GroupDetailsStatePatterns on GroupDetailsState {
 
   @optionalTypeArgs
   TResult maybeWhen<TResult extends Object?>(
-    TResult Function(GroupDetailsStatus status, HomeGroup? group, List<GroupExpense> expenses, bool expensesFailed)?
+    TResult Function(
+      GroupDetailsStatus status,
+      HomeGroup? group,
+      List<GroupExpense> expenses,
+      bool expensesFailed,
+      GroupBalances? balances,
+      int? currentParticipant,
+      bool savingParticipant,
+    )?
     $default, {
     required TResult orElse(),
   }) {
     final _that = this;
     switch (_that) {
       case _GroupDetailsState() when $default != null:
-        return $default(_that.status, _that.group, _that.expenses, _that.expensesFailed);
+        return $default(
+          _that.status,
+          _that.group,
+          _that.expenses,
+          _that.expensesFailed,
+          _that.balances,
+          _that.currentParticipant,
+          _that.savingParticipant,
+        );
       case _:
         return orElse();
     }
@@ -206,13 +265,29 @@ extension GroupDetailsStatePatterns on GroupDetailsState {
 
   @optionalTypeArgs
   TResult when<TResult extends Object?>(
-    TResult Function(GroupDetailsStatus status, HomeGroup? group, List<GroupExpense> expenses, bool expensesFailed)
+    TResult Function(
+      GroupDetailsStatus status,
+      HomeGroup? group,
+      List<GroupExpense> expenses,
+      bool expensesFailed,
+      GroupBalances? balances,
+      int? currentParticipant,
+      bool savingParticipant,
+    )
     $default,
   ) {
     final _that = this;
     switch (_that) {
       case _GroupDetailsState():
-        return $default(_that.status, _that.group, _that.expenses, _that.expensesFailed);
+        return $default(
+          _that.status,
+          _that.group,
+          _that.expenses,
+          _that.expensesFailed,
+          _that.balances,
+          _that.currentParticipant,
+          _that.savingParticipant,
+        );
       case _:
         throw StateError('Unexpected subclass');
     }
@@ -232,13 +307,29 @@ extension GroupDetailsStatePatterns on GroupDetailsState {
 
   @optionalTypeArgs
   TResult? whenOrNull<TResult extends Object?>(
-    TResult? Function(GroupDetailsStatus status, HomeGroup? group, List<GroupExpense> expenses, bool expensesFailed)?
+    TResult? Function(
+      GroupDetailsStatus status,
+      HomeGroup? group,
+      List<GroupExpense> expenses,
+      bool expensesFailed,
+      GroupBalances? balances,
+      int? currentParticipant,
+      bool savingParticipant,
+    )?
     $default,
   ) {
     final _that = this;
     switch (_that) {
       case _GroupDetailsState() when $default != null:
-        return $default(_that.status, _that.group, _that.expenses, _that.expensesFailed);
+        return $default(
+          _that.status,
+          _that.group,
+          _that.expenses,
+          _that.expensesFailed,
+          _that.balances,
+          _that.currentParticipant,
+          _that.savingParticipant,
+        );
       case _:
         return null;
     }
@@ -253,6 +344,9 @@ class _GroupDetailsState implements GroupDetailsState {
     this.group,
     this.expenses = const <GroupExpense>[],
     this.expensesFailed = false,
+    this.balances,
+    this.currentParticipant,
+    this.savingParticipant = false,
   });
 
   @override
@@ -266,6 +360,13 @@ class _GroupDetailsState implements GroupDetailsState {
   @override
   @JsonKey()
   final bool expensesFailed;
+  @override
+  final GroupBalances? balances;
+  @override
+  final int? currentParticipant;
+  @override
+  @JsonKey()
+  final bool savingParticipant;
 
   /// Create a copy of GroupDetailsState
   /// with the given fields replaced by the non-null parameter values.
@@ -283,16 +384,28 @@ class _GroupDetailsState implements GroupDetailsState {
             (identical(other.status, status) || other.status == status) &&
             (identical(other.group, group) || other.group == group) &&
             const DeepCollectionEquality().equals(other.expenses, expenses) &&
-            (identical(other.expensesFailed, expensesFailed) || other.expensesFailed == expensesFailed));
+            (identical(other.expensesFailed, expensesFailed) || other.expensesFailed == expensesFailed) &&
+            (identical(other.balances, balances) || other.balances == balances) &&
+            (identical(other.currentParticipant, currentParticipant) ||
+                other.currentParticipant == currentParticipant) &&
+            (identical(other.savingParticipant, savingParticipant) || other.savingParticipant == savingParticipant));
   }
 
   @override
-  int get hashCode =>
-      Object.hash(runtimeType, status, group, const DeepCollectionEquality().hash(expenses), expensesFailed);
+  int get hashCode => Object.hash(
+    runtimeType,
+    status,
+    group,
+    const DeepCollectionEquality().hash(expenses),
+    expensesFailed,
+    balances,
+    currentParticipant,
+    savingParticipant,
+  );
 
   @override
   String toString() {
-    return 'GroupDetailsState(status: $status, group: $group, expenses: $expenses, expensesFailed: $expensesFailed)';
+    return 'GroupDetailsState(status: $status, group: $group, expenses: $expenses, expensesFailed: $expensesFailed, balances: $balances, currentParticipant: $currentParticipant, savingParticipant: $savingParticipant)';
   }
 }
 
@@ -302,7 +415,15 @@ abstract mixin class _$GroupDetailsStateCopyWith<$Res> implements $GroupDetailsS
       __$GroupDetailsStateCopyWithImpl;
   @override
   @useResult
-  $Res call({GroupDetailsStatus status, HomeGroup? group, List<GroupExpense> expenses, bool expensesFailed});
+  $Res call({
+    GroupDetailsStatus status,
+    HomeGroup? group,
+    List<GroupExpense> expenses,
+    bool expensesFailed,
+    GroupBalances? balances,
+    int? currentParticipant,
+    bool savingParticipant,
+  });
 }
 
 /// @nodoc
@@ -316,7 +437,15 @@ class __$GroupDetailsStateCopyWithImpl<$Res> implements _$GroupDetailsStateCopyW
   /// with the given fields replaced by the non-null parameter values.
   @override
   @pragma('vm:prefer-inline')
-  $Res call({Object? status = null, Object? group = freezed, Object? expenses = null, Object? expensesFailed = null}) {
+  $Res call({
+    Object? status = null,
+    Object? group = freezed,
+    Object? expenses = null,
+    Object? expensesFailed = null,
+    Object? balances = freezed,
+    Object? currentParticipant = freezed,
+    Object? savingParticipant = null,
+  }) {
     return _then(
       _GroupDetailsState(
         status: null == status
@@ -334,6 +463,18 @@ class __$GroupDetailsStateCopyWithImpl<$Res> implements _$GroupDetailsStateCopyW
         expensesFailed: null == expensesFailed
             ? _self.expensesFailed
             : expensesFailed // ignore: cast_nullable_to_non_nullable
+                  as bool,
+        balances: freezed == balances
+            ? _self.balances
+            : balances // ignore: cast_nullable_to_non_nullable
+                  as GroupBalances?,
+        currentParticipant: freezed == currentParticipant
+            ? _self.currentParticipant
+            : currentParticipant // ignore: cast_nullable_to_non_nullable
+                  as int?,
+        savingParticipant: null == savingParticipant
+            ? _self.savingParticipant
+            : savingParticipant // ignore: cast_nullable_to_non_nullable
                   as bool,
       ),
     );
