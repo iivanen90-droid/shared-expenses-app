@@ -19,7 +19,12 @@ final class GroupBalancesInteractor {
   }
 
   Future<bool> selectParticipant(HomeGroup group, int index) {
-    if (!_validIndex(index, group.participants.length)) return Future.value(false);
+    final participantCount = group.participants.length;
+
+    if (!_validIndex(index, participantCount)) {
+      return Future.value(false);
+    }
+
     return _participants.saveCurrentParticipant(group, index);
   }
 
@@ -38,8 +43,8 @@ final class GroupBalancesInteractor {
       final splitIndices = expense.splitParticipantIndices;
       if (splitIndices.isEmpty) return null;
 
-      final hasUniqueIndices = splitIndices.toSet().length == splitIndices.length;
-      if (!hasUniqueIndices) return null;
+      final uniqueSplitIndices = splitIndices.toSet();
+      if (uniqueSplitIndices.length != splitIndices.length) return null;
 
       final allIndicesValid = splitIndices.every((index) => _validIndex(index, participantCount));
       if (!allIndicesValid) return null;
@@ -83,7 +88,8 @@ final class GroupBalancesInteractor {
       final receivable = remaining[toIndex];
       final amount = owed < receivable ? owed : receivable;
 
-      settlements.add(GroupSettlement(fromIndex: fromIndex, toIndex: toIndex, amount: amount));
+      final settlement = GroupSettlement(fromIndex: fromIndex, toIndex: toIndex, amount: amount);
+      settlements.add(settlement);
       remaining[fromIndex] += amount;
       remaining[toIndex] -= amount;
 
