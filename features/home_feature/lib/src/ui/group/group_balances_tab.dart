@@ -185,7 +185,8 @@ class GroupBalancesTab extends StatelessWidget {
     Color? amountColor;
     if (net > 0) {
       sign = '+';
-      amountColor = theme.brightness == Brightness.dark ? Colors.green.shade300 : Colors.green.shade800;
+      final isDarkTheme = theme.brightness == Brightness.dark;
+      amountColor = isDarkTheme ? Colors.green.shade300 : Colors.green.shade800;
     } else if (net < 0) {
       sign = '−';
       amountColor = theme.colorScheme.error;
@@ -193,7 +194,12 @@ class GroupBalancesTab extends StatelessWidget {
 
     final amount = _amount(context, net.abs());
     final amountStyle = theme.textTheme.labelLarge?.copyWith(color: amountColor);
-    final subtitle = index == currentParticipant ? Text(LocaleKeys.groupBalancesYou.tr(context: context)) : null;
+
+    Widget? subtitle;
+    if (index == currentParticipant) {
+      final label = LocaleKeys.groupBalancesYou.tr(context: context);
+      subtitle = Text(label);
+    }
 
     return ListTile(
       leading: CircleAvatar(child: Text(initial)),
