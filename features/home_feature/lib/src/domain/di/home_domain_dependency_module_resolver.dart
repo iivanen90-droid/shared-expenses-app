@@ -10,12 +10,13 @@ import 'package:home_feature/src/domain/repository/home_groups_repository.dart';
 
 abstract interface class HomeDomainDependencyModuleResolver {
   static void register() {
-    DependencyProvider.registerLazySingleton<GroupBalancesInteractor>(
-      () => GroupBalancesInteractor(participants: DependencyProvider.get<GroupParticipantRepository>()),
-    );
     DependencyProvider.registerLazySingleton<ExpenseCategoriesInteractor>(
       () => ExpenseCategoriesInteractor(repository: DependencyProvider.get<ExpenseCategoriesRepository>()),
     );
+    DependencyProvider.registerLazySingleton<GroupBalancesInteractor>(() {
+      final participantRepository = DependencyProvider.get<GroupParticipantRepository>();
+      return GroupBalancesInteractor(participants: participantRepository);
+    });
     DependencyProvider.registerLazySingleton<GroupExpensesInteractor>(
       () => GroupExpensesInteractorImpl(repository: DependencyProvider.get<GroupExpensesRepository>()),
     );

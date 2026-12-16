@@ -45,7 +45,7 @@ void main() {
     );
     final writeSource = BoxGroupExpensesSource(openDatabase: writer.openDatabase);
     final repository = GroupExpensesRepositoryImpl(source: writeSource, mapper: const GroupExpenseMapper());
-    final categories = BoxExpenseCategoriesRepository(openDatabase: writer.openDatabase);
+    final categories = BoxExpenseCategoriesRepository(groupsSource: writer);
     final category = (await categories.load()).getOrElse((_) => throw StateError('Category load failed')).first;
     final date = DateTime(2026, 11, 30);
     final draft = ExpenseDraft(
@@ -96,6 +96,8 @@ void main() {
     final stored = records.singleWhere((item) => item.stableId == stableId);
     expect(stored.categoryId, category.id);
     expect(stored.payerName, 'Alex');
-    expect((await reopened.load(otherGroup)).getOrElse((_) => throw StateError('Read failed')), isEmpty);
+    final otherGroupResult = await reopened.load(otherGroup);
+    final otherGroupExpenses = otherGroupResult.getOrElse((_) => throw StateError('Read failed'));
+    expect(otherGroupExpenses, isEmpty);
   }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
 }

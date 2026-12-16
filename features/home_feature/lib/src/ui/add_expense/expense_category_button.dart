@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:home_feature/src/domain/entity/expense_category.dart';
 import 'package:home_feature/src/ui/add_expense/expense_categories_cubit.dart';
 import 'package:home_feature/src/ui/add_expense/expense_category_editor.dart';
+import 'package:home_feature/src/ui/add_expense/expense_category_label.dart';
 import 'package:home_feature/src/ui/add_expense/expense_category_manager.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -45,9 +46,11 @@ class _ExpenseCategoryButtonState extends State<ExpenseCategoryButton> {
     _opening = true;
     try {
       final cubit = context.read<ExpenseCategoriesCubit>();
-      while (mounted) {
-        final loaded = await cubit.loadCategories();
-        if (!mounted || !loaded) return;
+      final loaded = await cubit.loadCategories();
+      if (!mounted || !loaded) return;
+
+      var reopenMenu = true;
+      while (mounted && reopenMenu) {
         final choice = await _showMenu(cubit.state.categories);
         if (!mounted) return;
         switch (choice) {
@@ -59,7 +62,8 @@ class _ExpenseCategoryButtonState extends State<ExpenseCategoryButton> {
             return;
           case _CategoryActionSelected(action: _CategoryAction.add):
             final added = await _showCategoryEditor(cubit);
-            if (!added) return;
+            final reloadFailed = cubit.state.error?.operation == ExpenseCategoriesOperation.load;
+            reopenMenu = added && !reloadFailed;
           case null:
             return;
         }
@@ -91,7 +95,7 @@ class _ExpenseCategoryButtonState extends State<ExpenseCategoryButton> {
       barrierDismissible: false,
       builder: (_) => ExpenseCategoryEditor(cubit: cubit),
     );
-    return added == true;
+    return added ?? false;
   }
 
   Future<_CategoryMenuResult?> _showMenu(List<ExpenseCategory> categories) {
@@ -117,7 +121,7 @@ class _ExpenseCategoryButtonState extends State<ExpenseCategoryButton> {
           CheckedPopupMenuItem(
             value: _CategorySelected(category),
             checked: category.id == widget.selected?.id,
-            child: Text('${category.emoji}  ${expenseCategoryName(context, category)}'),
+            child: Text('${category.emoji}  ${category.displayName(context)}'),
           ),
         const PopupMenuDivider(),
         PopupMenuItem(

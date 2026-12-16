@@ -42,11 +42,16 @@ class GroupBalancesTab extends StatelessWidget {
   Future<void> _chooseParticipant(BuildContext context, List<String> labels) async {
     final selected = await showDialog<int>(
       context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(LocaleKeys.groupBalancesChooseSelf.tr(context: context)),
+      builder: (dialogContext) => SimpleDialog(
+        title: Text(LocaleKeys.groupBalancesChooseSelf.tr(context: dialogContext)),
         children: [
           for (final (index, name) in labels.indexed)
-            SimpleDialogOption(onPressed: () => Navigator.pop(context, index), child: Text(name)),
+            SimpleDialogOption(
+              onPressed: () {
+                Navigator.pop(dialogContext, index);
+              },
+              child: Text(name),
+            ),
         ],
       ),
     );
@@ -55,7 +60,8 @@ class GroupBalancesTab extends StatelessWidget {
     if (!context.mounted || saved) return;
 
     final message = LocaleKeys.groupBalancesSelectionFailed.tr(context: context);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    final snackBar = SnackBar(content: Text(message));
+    ScaffoldMessenger.of(context).showSnackBar(snackBar);
   }
 
   void _showTransfers(BuildContext context, List<GroupSettlement> settlements, List<String> labels) {
@@ -64,31 +70,40 @@ class GroupBalancesTab extends StatelessWidget {
       useSafeArea: true,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (context) => FractionallySizedBox(
-        heightFactor: 0.65,
-        child: SafeArea(
-          top: false,
-          child: Column(
-            children: [
-              ListTile(title: Text(LocaleKeys.groupBalancesTransfers.tr(context: context))),
-              Expanded(
-                child: settlements.isEmpty
-                    ? Center(child: Text(LocaleKeys.groupBalancesSettled.tr(context: context)))
-                    : ListView.builder(
-                        itemCount: settlements.length,
-                        itemBuilder: (context, index) {
-                          final transfer = settlements[index];
-                          final from = labels[transfer.fromIndex];
-                          final to = labels[transfer.toIndex];
-                          return ListTile(
-                            title: Text(LocaleKeys.groupBalancesTransfer.tr(context: context, args: [from, to])),
-                            subtitle: Text(_amount(context, transfer.amount)),
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
+      builder: (context) => _buildTransfersSheet(context, settlements, labels),
+    );
+  }
+
+  Widget _buildTransfersSheet(BuildContext context, List<GroupSettlement> settlements, List<String> labels) {
+    final title = LocaleKeys.groupBalancesTransfers.tr(context: context);
+    final Widget content;
+
+    if (settlements.isEmpty) {
+      content = Center(child: Text(LocaleKeys.groupBalancesSettled.tr(context: context)));
+    } else {
+      content = ListView.builder(
+        itemCount: settlements.length,
+        itemBuilder: (context, index) {
+          final transfer = settlements[index];
+          final from = labels[transfer.fromIndex];
+          final to = labels[transfer.toIndex];
+          final description = LocaleKeys.groupBalancesTransfer.tr(context: context, args: [from, to]);
+
+          final amount = _amount(context, transfer.amount);
+          return ListTile(title: Text(description), subtitle: Text(amount));
+        },
+      );
+    }
+
+    return FractionallySizedBox(
+      heightFactor: 0.65,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            ListTile(title: Text(title)),
+            Expanded(child: content),
+          ],
         ),
       ),
     );
@@ -99,21 +114,15 @@ class GroupBalancesTab extends StatelessWidget {
     final data = balances;
     final retry = onRetry;
     if (data == null || retry != null) {
-      return ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          Text(LocaleKeys.groupBalancesLoadFailed.tr(context: context), textAlign: TextAlign.center),
-          if (retry != null)
-            TextButton(
-              onPressed: retry,
-              child: Text(LocaleKeys.retry.tr(context: context)),
-            ),
-        ],
-      );
+      return _buildLoadFailure(context, retry);
     }
 
     final theme = Theme.of(context);
     final labels = groupParticipantLabels(group.participants);
+    final participantActionKey = currentParticipant == null
+        ? LocaleKeys.groupBalancesChooseSelf
+        : LocaleKeys.groupBalancesChangeSelf;
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -131,14 +140,25 @@ class GroupBalancesTab extends StatelessWidget {
             alignment: AlignmentDirectional.centerStart,
             child: TextButton(
               onPressed: savingParticipant ? null : () => _chooseParticipant(context, labels),
-              child: Text(
-                (currentParticipant == null ? LocaleKeys.groupBalancesChooseSelf : LocaleKeys.groupBalancesChangeSelf)
-                    .tr(context: context),
-              ),
+              child: Text(participantActionKey.tr(context: context)),
             ),
           ),
         for (final (index, name) in labels.indexed)
           _participantRow(context, theme, index, name, data.netAmounts[index]),
+      ],
+    );
+  }
+
+  Widget _buildLoadFailure(BuildContext context, VoidCallback? retry) {
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        Text(LocaleKeys.groupBalancesLoadFailed.tr(context: context), textAlign: TextAlign.center),
+        if (retry != null)
+          TextButton(
+            onPressed: retry,
+            child: Text(LocaleKeys.retry.tr(context: context)),
+          ),
       ],
     );
   }
@@ -151,7 +171,8 @@ class GroupBalancesTab extends StatelessWidget {
     Color? amountColor;
     if (net > 0) {
       sign = '+';
-      amountColor = theme.brightness == Brightness.dark ? Colors.green.shade300 : Colors.green.shade800;
+      final isDarkTheme = theme.brightness == Brightness.dark;
+      amountColor = isDarkTheme ? Colors.green.shade300 : Colors.green.shade800;
     } else if (net < 0) {
       sign = '−';
       amountColor = theme.colorScheme.error;
@@ -159,7 +180,12 @@ class GroupBalancesTab extends StatelessWidget {
 
     final amount = _amount(context, net.abs());
     final amountStyle = theme.textTheme.labelLarge?.copyWith(color: amountColor);
-    final subtitle = index == currentParticipant ? Text(LocaleKeys.groupBalancesYou.tr(context: context)) : null;
+
+    Widget? subtitle;
+    if (index == currentParticipant) {
+      final label = LocaleKeys.groupBalancesYou.tr(context: context);
+      subtitle = Text(label);
+    }
 
     return ListTile(
       leading: CircleAvatar(child: Text(initial)),

@@ -19,7 +19,12 @@ final class GroupBalancesInteractor {
   }
 
   Future<bool> selectParticipant(HomeGroup group, int index) {
-    if (!_validIndex(index, group.participants.length)) return Future.value(false);
+    final participantCount = group.participants.length;
+
+    if (!_validIndex(index, participantCount)) {
+      return Future.value(false);
+    }
+
     return _participants.saveCurrentParticipant(group, index);
   }
 
@@ -49,8 +54,8 @@ final class GroupBalancesInteractor {
 
       if (splitIndices.isEmpty) return null;
 
-      final hasUniqueIndices = splitIndices.toSet().length == splitIndices.length;
-      if (!hasUniqueIndices) return null;
+      final uniqueSplitIndices = splitIndices.toSet();
+      if (uniqueSplitIndices.length != splitIndices.length) return null;
 
       final allIndicesValid = splitIndices.every((index) => _validIndex(index, participantCount));
       if (!allIndicesValid) return null;
@@ -83,20 +88,23 @@ final class GroupBalancesInteractor {
 
     final remaining = [...amounts];
     final settlements = <GroupSettlement>[];
-    var debtor = 0;
-    var creditor = 0;
-    while (debtor < debtors.length && creditor < creditors.length) {
-      final from = debtors[debtor];
-      final to = creditors[creditor];
-      final owed = -remaining[from];
-      final receivable = remaining[to];
+    var debtorPosition = 0;
+    var creditorPosition = 0;
+
+    while (debtorPosition < debtors.length && creditorPosition < creditors.length) {
+      final fromIndex = debtors[debtorPosition];
+      final toIndex = creditors[creditorPosition];
+      final owed = -remaining[fromIndex];
+      final receivable = remaining[toIndex];
       final amount = owed < receivable ? owed : receivable;
 
-      settlements.add(GroupSettlement(fromIndex: from, toIndex: to, amount: amount));
-      remaining[from] += amount;
-      remaining[to] -= amount;
-      if (remaining[from] == 0) debtor++;
-      if (remaining[to] == 0) creditor++;
+      final settlement = GroupSettlement(fromIndex: fromIndex, toIndex: toIndex, amount: amount);
+      settlements.add(settlement);
+      remaining[fromIndex] += amount;
+      remaining[toIndex] -= amount;
+
+      if (remaining[fromIndex] == 0) debtorPosition++;
+      if (remaining[toIndex] == 0) creditorPosition++;
     }
     return List.unmodifiable(settlements);
   }

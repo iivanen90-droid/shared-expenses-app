@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:common/common.dart';
@@ -137,6 +138,70 @@ void main() {
     expect(find.text(uncategorizedExpenseEmoji), findsOneWidget);
   });
 
+  test('a pending load blocks another operation and unlocks the cubit after an exception', () async {
+    final repository = _Categories();
+    final cubit = ExpenseCategoriesCubit(interactor: ExpenseCategoriesInteractor(repository: repository));
+    addTearDown(cubit.close);
+    expect(await cubit.loadCategories(), isTrue);
+
+    final gate = Completer<void>();
+    repository.loadGate = gate;
+    final loading = cubit.loadCategories();
+    expect(cubit.state.isBusy, isTrue);
+    expect(await cubit.addCategory(name: 'Cycling', emoji: '🚲'), isFalse);
+
+    final handled = expectLater(loading, throwsStateError);
+    gate.completeError(StateError('Test load error'));
+    await handled;
+
+    expect(cubit.state.isBusy, isFalse);
+    expect(cubit.state.categories.map((category) => category.name), ['Coffee']);
+
+    repository.loadGate = null;
+    expect(await cubit.addCategory(name: 'Cycling', emoji: '🚲'), isTrue);
+    expect(cubit.state.categories.map((category) => category.name), ['Coffee', 'Cycling']);
+  });
+
+  test('a failed refresh after adding reports a load error and keeps the saved category', () async {
+    final repository = _Categories();
+    final cubit = ExpenseCategoriesCubit(interactor: ExpenseCategoriesInteractor(repository: repository));
+    addTearDown(cubit.close);
+    expect(await cubit.loadCategories(), isTrue);
+
+    repository.failLoad = true;
+    expect(await cubit.addCategory(name: 'Cycling', emoji: '🚲'), isTrue);
+    expect(cubit.state.isBusy, isFalse);
+    expect(cubit.state.categories.map((category) => category.name), ['Coffee']);
+    expect(cubit.state.error, (operation: ExpenseCategoriesOperation.load, failure: ExpenseCategoriesFailure.storage));
+
+    repository.failLoad = false;
+    expect(await cubit.loadCategories(), isTrue);
+    expect(cubit.state.categories.map((category) => category.name), ['Coffee', 'Cycling']);
+  });
+
+  test('a removal awaiting confirmation blocks other operations and cancellation keeps the category', () async {
+    final repository = _Categories();
+    final cubit = ExpenseCategoriesCubit(interactor: ExpenseCategoriesInteractor(repository: repository));
+    addTearDown(cubit.close);
+    expect(await cubit.loadCategories(), isTrue);
+    final category = cubit.state.categories.single;
+
+    await cubit.requestRemoval(category);
+    expect(cubit.state.pendingRemoval, category);
+    expect(await cubit.loadCategories(), isFalse);
+
+    await cubit.answerRemovalConfirmation(confirmed: false);
+    expect(cubit.state.isInteractionBlocked, isFalse);
+    expect(cubit.state.categories, [category]);
+    expect(cubit.state.removedCategoryId, isNull);
+
+    repository.requiresRemovalConfirmation = false;
+    await cubit.requestRemoval(category);
+    expect(cubit.state.pendingRemoval, isNull);
+    expect(cubit.state.removedCategoryId, category.id);
+    expect(cubit.state.categories, isEmpty);
+  });
+
   test('failed reorder keeps the last saved category order', () async {
     final repository = _Categories();
     await repository.add(name: 'Cycling', emoji: '🚲');
@@ -168,16 +233,21 @@ final class _Categories implements ExpenseCategoriesRepository {
   final _items = [const ExpenseCategory(id: 1, name: 'Coffee', emoji: '☕', isBuiltIn: false)];
   bool failLoad = false;
   bool failAdd = false;
+  bool requiresRemovalConfirmation = true;
+  Completer<void>? loadGate;
 
   @override
   Future<Either<ExpenseCategoriesFailure, List<ExpenseCategory>>> load() async {
+    await loadGate?.future;
     if (failLoad) return const Left(ExpenseCategoriesFailure.storage);
     return Right(List.of(_items));
   }
 
   @override
   Future<Either<ExpenseCategoriesFailure, CategoryRemovalResult>> remove(int id, {required bool confirmUsed}) async {
-    if (!confirmUsed) return const Right(CategoryRemovalResult.confirmationRequired);
+    if (requiresRemovalConfirmation && !confirmUsed) {
+      return const Right(CategoryRemovalResult.confirmationRequired);
+    }
     _items.removeWhere((category) => category.id == id);
     return const Right(CategoryRemovalResult.removed);
   }

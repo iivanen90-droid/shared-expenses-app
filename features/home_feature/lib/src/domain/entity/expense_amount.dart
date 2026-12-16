@@ -9,7 +9,9 @@ int? parseExpenseAmount(String input, int fractionDigits) {
   if (fraction.length > fractionDigits) return null;
   final paddedFraction = fraction.padRight(fractionDigits, '0');
   final units = int.tryParse('${parts.first}$paddedFraction');
-  if (units == null || units <= 0 || units > maxExactMinorUnits) return null;
+  if (units == null) return null;
+
+  if (units <= 0 || units > maxExactMinorUnits) return null;
   return units;
 }
 
