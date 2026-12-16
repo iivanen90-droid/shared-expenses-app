@@ -56,11 +56,16 @@ class GroupBalancesTab extends StatelessWidget {
   Future<void> _chooseParticipant(BuildContext context, List<String> labels) async {
     final selected = await showDialog<int>(
       context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(LocaleKeys.groupBalancesChooseSelf.tr(context: context)),
+      builder: (dialogContext) => SimpleDialog(
+        title: Text(LocaleKeys.groupBalancesChooseSelf.tr(context: dialogContext)),
         children: [
           for (final (index, name) in labels.indexed)
-            SimpleDialogOption(onPressed: () => Navigator.pop(context, index), child: Text(name)),
+            SimpleDialogOption(
+              onPressed: () {
+                Navigator.pop(dialogContext, index);
+              },
+              child: Text(name),
+            ),
         ],
       ),
     );
@@ -69,7 +74,8 @@ class GroupBalancesTab extends StatelessWidget {
     if (!context.mounted || saved) return;
 
     final message = LocaleKeys.groupBalancesSelectionFailed.tr(context: context);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    final snackBar = SnackBar(content: Text(message));
+    ScaffoldMessenger.of(context).showSnackBar(snackBar);
   }
 
   void _showTransfers(BuildContext context, List<GroupSettlement> settlements, List<String> labels) {
@@ -121,17 +127,7 @@ class GroupBalancesTab extends StatelessWidget {
     final data = balances;
     final retry = onRetry;
     if (data == null || retry != null) {
-      return ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          Text(LocaleKeys.groupBalancesLoadFailed.tr(context: context), textAlign: TextAlign.center),
-          if (retry != null)
-            TextButton(
-              onPressed: retry,
-              child: Text(LocaleKeys.retry.tr(context: context)),
-            ),
-        ],
-      );
+      return _buildLoadFailure(context, retry);
     }
 
     final theme = Theme.of(context);
@@ -162,6 +158,20 @@ class GroupBalancesTab extends StatelessWidget {
           ),
         for (final (index, name) in labels.indexed)
           _participantRow(context, theme, index, name, data.netAmounts[index]),
+      ],
+    );
+  }
+
+  Widget _buildLoadFailure(BuildContext context, VoidCallback? retry) {
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        Text(LocaleKeys.groupBalancesLoadFailed.tr(context: context), textAlign: TextAlign.center),
+        if (retry != null)
+          TextButton(
+            onPressed: retry,
+            child: Text(LocaleKeys.retry.tr(context: context)),
+          ),
       ],
     );
   }
