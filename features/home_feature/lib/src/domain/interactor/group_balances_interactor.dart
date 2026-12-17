@@ -44,9 +44,10 @@ final class GroupBalancesInteractor {
       final recipientIndex = expense.transferRecipientIndex;
       final paidAmount = BigInt.from(amount);
       if (recipientIndex != null) {
-        if (!_validIndex(recipientIndex, participantCount) || recipientIndex == payerIndex || splitIndices.isNotEmpty) {
-          return null;
-        }
+        if (!_validIndex(recipientIndex, participantCount)) return null;
+        if (recipientIndex == payerIndex) return null;
+        if (splitIndices.isNotEmpty) return null;
+
         totals[payerIndex] += paidAmount;
         totals[recipientIndex] -= paidAmount;
         continue;

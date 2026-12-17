@@ -165,9 +165,15 @@ class _ExpenseFormState extends State<_ExpenseForm> {
     final amountError = state.errors.contains(ExpenseField.amount);
     final hasPayerError = state.errors.contains(ExpenseField.payer);
     final payerError = hasPayerError ? payerErrorKey : null;
+    final hasRecipientError = state.errors.contains(ExpenseField.recipient);
+    final recipientError = hasRecipientError ? LocaleKeys.transferChooseRecipient : null;
 
     final transferBlocked = needsParticipants || invalidTransferCurrency;
     final canSubmit = enabled && !transferBlocked;
+    VoidCallback? submitAction;
+    if (canSubmit) {
+      submitAction = () => cubit.submit(digits);
+    }
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -293,7 +299,7 @@ class _ExpenseFormState extends State<_ExpenseForm> {
             enabled: enabled && !needsParticipants,
             onChanged: cubit.chooseTransferRecipient,
             label: LocaleKeys.transferTo,
-            error: state.errors.contains(ExpenseField.recipient) ? LocaleKeys.transferChooseRecipient : null,
+            error: recipientError,
           ),
           if (needsParticipants)
             Text(
@@ -311,7 +317,7 @@ class _ExpenseFormState extends State<_ExpenseForm> {
         Semantics(
           identifier: 'expense_submit',
           child: FilledButton(
-            onPressed: canSubmit ? () => cubit.submit(digits) : null,
+            onPressed: submitAction,
             child: Text((enabled ? LocaleKeys.expenseSubmit : LocaleKeys.expenseSaving).tr(context: context)),
           ),
         ),
@@ -341,26 +347,30 @@ class _ParticipantField extends StatelessWidget {
   final String? error;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    identifier: identifier,
-    child: DropdownButtonFormField<int>(
-      isExpanded: true,
-      initialValue: selected,
-      onChanged: enabled && participants.isNotEmpty ? onChanged : null,
-      decoration: InputDecoration(
-        labelText: label.tr(context: context),
-        errorText: error?.tr(context: context),
-        errorMaxLines: 2,
+  Widget build(BuildContext context) {
+    final canChooseParticipant = enabled && participants.isNotEmpty;
+
+    return Semantics(
+      identifier: identifier,
+      child: DropdownButtonFormField<int>(
+        isExpanded: true,
+        initialValue: selected,
+        onChanged: canChooseParticipant ? onChanged : null,
+        decoration: InputDecoration(
+          labelText: label.tr(context: context),
+          errorText: error?.tr(context: context),
+          errorMaxLines: 2,
+        ),
+        items: [
+          for (final entry in participants.entries)
+            DropdownMenuItem(
+              value: entry.key,
+              child: Text(entry.value, overflow: TextOverflow.ellipsis),
+            ),
+        ],
       ),
-      items: [
-        for (final entry in participants.entries)
-          DropdownMenuItem(
-            value: entry.key,
-            child: Text(entry.value, overflow: TextOverflow.ellipsis),
-          ),
-      ],
-    ),
-  );
+    );
+  }
 }
 
 class _ExpenseSplit extends StatelessWidget {
