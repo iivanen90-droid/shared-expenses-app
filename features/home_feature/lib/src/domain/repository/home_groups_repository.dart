@@ -1,4 +1,5 @@
 import 'package:core/core.dart';
+import 'package:home_feature/src/domain/entity/group_edit.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 
 final class GroupsStorageFailure extends Failure {
@@ -9,4 +10,5 @@ abstract interface class HomeGroupsRepository {
   Stream<Either<GroupsStorageFailure, List<HomeGroup>>> watchGroups();
   Future<Either<GroupsStorageFailure, HomeGroup>> create(NewGroup group);
   Future<Either<GroupsStorageFailure, HomeGroup?>> getGroupById(int id);
+  Future<Either<GroupEditFailure, HomeGroup>> saveEdit(HomeGroup original, GroupEdit edit);
 }

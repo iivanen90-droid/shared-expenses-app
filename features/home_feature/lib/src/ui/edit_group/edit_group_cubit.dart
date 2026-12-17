@@ -1,0 +1,141 @@
+import 'package:common/common.dart';
+import 'package:home_feature/src/domain/entity/group_edit.dart';
+import 'package:home_feature/src/domain/entity/home_group.dart';
+import 'package:home_feature/src/domain/interactor/group_expenses_interactor.dart';
+import 'package:home_feature/src/domain/interactor/home_groups_interactor.dart';
+import 'package:home_feature/src/ui/edit_group/edit_group_state.dart';
+
+final class EditGroupCubit extends SafeCubitWrapper<EditGroupState> {
+  EditGroupCubit({required this._groups, required this._expenses}) : super(const EditGroupState());
+
+  final HomeGroupsInteractor _groups;
+  final GroupExpensesInteractor _expenses;
+
+  Future<void> initialize(int groupId) async {
+    emit(const EditGroupState());
+    final result = await _groups.getGroupById(groupId);
+    final group = result.getOrElse((_) => null);
+    if (group == null) {
+      emit(const EditGroupState(status: EditGroupStatus.unavailable));
+      return;
+    }
+
+    final participants = <EditParticipant>[];
+    Object? adminId;
+    for (final (index, name) in group.participants.indexed) {
+      final key = group.participantKeyAt(index);
+      final id = Object();
+      participants.add((id: id, key: key, name: name));
+      if (key == group.adminParticipantKey) adminId = id;
+    }
+
+    final history = await _loadHistory(group);
+    emit(
+      EditGroupState(
+        status: EditGroupStatus.editing,
+        group: group,
+        name: group.name,
+        emoji: group.emoji,
+        participants: participants,
+        participantKeysWithHistory: history,
+        adminId: adminId,
+      ),
+    );
+  }
+
+  Future<Set<int>?> _loadHistory(HomeGroup group) async {
+    final result = await _expenses.load(group);
+    if (result.isLeft()) return null;
+
+    final keys = <int>{};
+    final operations = result.getOrElse((_) => const []);
+    for (final operation in operations) {
+      final indices = [
+        operation.payerIndex,
+        ...operation.splitParticipantIndices,
+        if (operation.transferRecipientIndex case final int recipient) recipient,
+      ];
+      for (final index in indices) {
+        if (index < 0 || index >= group.participants.length) return null;
+        keys.add(group.participantKeyAt(index));
+      }
+    }
+    return keys;
+  }
+
+  void changeName(String name) {
+    if (!state.canEdit) return;
+    emit(state.copyWith(name: name, saveFailure: null));
+  }
+
+  void selectEmoji(String emoji) {
+    if (!state.canEdit) return;
+    emit(state.copyWith(emoji: emoji, saveFailure: null));
+  }
+
+  void addParticipant() {
+    if (!state.canEdit) return;
+    final participant = (id: Object(), key: null, name: '');
+    emit(state.copyWith(participants: [...state.participants, participant], saveFailure: null));
+  }
+
+  void renameParticipant(EditParticipant participant, String name) {
+    if (!state.canEdit || state.isProtected(participant)) return;
+    final participants = [
+      for (final current in state.participants)
+        if (identical(current.id, participant.id)) (id: current.id, key: current.key, name: name) else current,
+    ];
+    emit(state.copyWith(participants: participants, saveFailure: null));
+  }
+
+  void selectAdmin(Object id) {
+    if (!state.canEdit || state.group?.adminParticipantKey != null) return;
+    if (!state.participants.any((participant) => identical(participant.id, id))) return;
+    emit(state.copyWith(adminId: id, saveFailure: null));
+  }
+
+  GroupEditFailure? removeParticipant(EditParticipant participant) {
+    if (!state.canEdit) return null;
+    if (state.isProtected(participant)) return GroupEditFailure.ownParticipant;
+
+    final key = participant.key;
+    final history = state.participantKeysWithHistory;
+    if (key != null) {
+      if (history == null) return GroupEditFailure.unavailable;
+      if (history.contains(key)) return GroupEditFailure.participantHasHistory;
+    }
+
+    final participants = state.participants.where((item) => !identical(item.id, participant.id)).toList();
+    final adminId = identical(state.adminId, participant.id) ? null : state.adminId;
+    emit(state.copyWith(participants: participants, adminId: adminId, saveFailure: null));
+    return null;
+  }
+
+  Future<void> save() async {
+    if (!state.canEdit) return;
+    final group = state.group;
+    if (group == null) return;
+
+    final name = state.name.trim();
+    final participants = <GroupParticipantEdit>[];
+    int? adminIndex;
+    for (final (index, participant) in state.participants.indexed) {
+      participants.add((key: participant.key, name: participant.name.trim()));
+      if (identical(participant.id, state.adminId)) adminIndex = index;
+    }
+
+    final hasUnnamedParticipant = participants.any((participant) => participant.name.isEmpty);
+    if (name.isEmpty || hasUnnamedParticipant || state.adminMissing) {
+      emit(state.copyWith(showFieldErrors: true, saveFailure: null));
+      return;
+    }
+
+    final edit = GroupEdit(name: name, emoji: state.emoji, participants: participants, adminIndex: adminIndex);
+    emit(state.copyWith(status: EditGroupStatus.saving, saveFailure: null));
+    final result = await _groups.saveEdit(group, edit);
+    result.match(
+      (failure) => emit(state.copyWith(status: EditGroupStatus.editing, saveFailure: failure)),
+      (_) => emit(state.copyWith(status: EditGroupStatus.saved)),
+    );
+  }
+}

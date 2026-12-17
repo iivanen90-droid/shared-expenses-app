@@ -93,6 +93,12 @@ RouteBase get $mainShellRoute => StatefulShellRouteData.$route(
                   parentNavigatorKey: AddExpenseRoute.$parentNavigatorKey,
                   factory: $AddExpenseRoute._fromState,
                 ),
+                GoRouteData.$route(
+                  path: 'edit',
+                  hasOverriddenOnExit: false,
+                  parentNavigatorKey: EditGroupRoute.$parentNavigatorKey,
+                  factory: $EditGroupRoute._fromState,
+                ),
               ],
             ),
           ],
@@ -220,6 +226,28 @@ mixin $AddExpenseRoute on GoRouteData {
   @override
   String get location =>
       GoRouteData.$location('/home/groups/${Uri.encodeComponent(_self.groupId.toString())}/expenses/new');
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) => context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
+
+mixin $EditGroupRoute on GoRouteData {
+  static EditGroupRoute _fromState(GoRouterState state) =>
+      EditGroupRoute(groupId: int.parse(state.pathParameters['groupId']!));
+
+  EditGroupRoute get _self => this as EditGroupRoute;
+
+  @override
+  String get location => GoRouteData.$location('/home/groups/${Uri.encodeComponent(_self.groupId.toString())}/edit');
 
   @override
   void go(BuildContext context) => context.go(location);

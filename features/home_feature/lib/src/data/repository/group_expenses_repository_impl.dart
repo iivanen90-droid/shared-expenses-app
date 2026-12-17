@@ -27,7 +27,8 @@ final class GroupExpensesRepositoryImpl implements GroupExpensesRepository {
   Future<Either<ExpensesStorageFailure, Unit>> add(HomeGroup group, NewGroupExpense expense) async {
     if (group.stableId.isEmpty) return const Left(ExpensesStorageFailure());
     try {
-      await _source.insert(group.id, group.participants, _mapper.toRecord(group, expense));
+      final record = _mapper.toRecord(group, expense);
+      await _source.insert(group, record);
       return const Right(unit);
     } on Object {
       return const Left(ExpensesStorageFailure());

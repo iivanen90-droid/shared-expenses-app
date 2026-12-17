@@ -11,6 +11,9 @@ class HomeGroupRecord {
     this.stableId = '',
     this.ownerId = '',
     this.remoteState = 'localOnly',
+    this.participantKeys = const [],
+    this.nextParticipantKey = 0,
+    this.adminParticipantKey,
   });
 
   @Id()
@@ -22,4 +25,9 @@ class HomeGroupRecord {
   String stableId;
   String ownerId;
   String remoteState;
+
+  @Property(type: PropertyType.intVector)
+  List<int> participantKeys;
+  int nextParticipantKey;
+  int? adminParticipantKey;
 }

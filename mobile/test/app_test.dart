@@ -457,6 +457,91 @@ void main() {
     );
   });
 
+  testWidgets('editing a group refreshes its details and Home, and closing discards a draft', (tester) async {
+    final groups = _GroupsRepository()
+      ..groups.add(
+        const HomeGroup(
+          id: 43,
+          stableId: 'edit-trip',
+          name: 'Edit trip',
+          emoji: '🧳',
+          currencyCode: 'UAH',
+          participants: ['Owner', 'Sam', 'Unused'],
+        ),
+      );
+    final expenses = _ExpensesRepository()
+      ..saved = NewGroupExpense(
+        title: 'Hotel',
+        categoryEmoji: '🧾',
+        amountInMinorUnits: 1000,
+        payerIndex: 0,
+        date: DateTime.now(),
+        splitIndices: [1],
+      );
+
+    await _withApp(
+      tester,
+      translations,
+      () async {
+        Future<void> tap(Finder target) async {
+          await tester.ensureVisible(target);
+          await tester.pumpAndSettle();
+          await tester.tap(target.hitTestable());
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> openEditor() async {
+          await tap(find.byTooltip('Дії з групою'));
+          await tap(find.text('Редагувати'));
+        }
+
+        await tester.pumpAndSettle();
+        await tap(find.text('Edit trip'));
+        await openEditor();
+        expect(find.text('UAH'), findsOneWidget);
+        final name = find.bySemanticsIdentifier('edit_group_name');
+        await tester.enterText(name, 'Discarded');
+        await tap(find.byTooltip(MaterialLocalizations.of(tester.element(name)).closeButtonTooltip));
+        expect(find.text('Edit trip'), findsOneWidget);
+        expect(find.text('Discarded'), findsNothing);
+
+        await openEditor();
+        await tester.enterText(name, 'Updated trip');
+        await tap(find.bySemanticsIdentifier('edit_group_select_me_0'));
+        await tap(find.bySemanticsIdentifier('edit_group_remove_1'));
+        expect(
+          find.text('Цей учасник має історію операцій або непогашений баланс. Його не можна видалити.'),
+          findsOneWidget,
+        );
+        await tap(find.bySemanticsIdentifier('edit_group_remove_2'));
+        await tester.enterText(find.bySemanticsIdentifier('edit_group_participant_1'), 'Sam updated');
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pumpAndSettle();
+        await tap(find.bySemanticsIdentifier('edit_group_save'));
+        expect(find.text('Updated trip'), findsOneWidget);
+        expect(groups.groups.single.participants, ['Owner', 'Sam updated']);
+
+        await openEditor();
+        expect(find.text('Я'), findsOneWidget);
+        expect(find.bySemanticsIdentifier('edit_group_remove_0'), findsNothing);
+        final ownerField = find.descendant(
+          of: find.bySemanticsIdentifier('edit_group_participant_0'),
+          matching: find.byType(EditableText),
+        );
+        expect(tester.widget<EditableText>(ownerField).readOnly, isTrue);
+
+        await tap(find.byIcon(Icons.close));
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Updated trip'), findsOneWidget);
+        expect(find.text('Edit trip'), findsNothing);
+      },
+      repository: groups,
+      expensesRepository: expenses,
+    );
+  });
+
   testWidgets('a transfer is saved in the group currency and updates the debt', (tester) async {
     final groups = _GroupsRepository()
       ..groups.add(
@@ -1173,6 +1258,34 @@ class _GroupsRepository implements HomeGroupsRepository {
       if (group.id == id) return Right(group);
     }
     return const Right(null);
+  }
+
+  @override
+  Future<Either<GroupEditFailure, HomeGroup>> saveEdit(HomeGroup original, GroupEdit edit) async {
+    final index = groups.indexWhere((group) => group.id == original.id);
+    if (index < 0) return const Left(GroupEditFailure.unavailable);
+
+    final adminIndex = edit.adminIndex;
+    final keys = <int>[];
+    var newKey = original.participants.length;
+    for (final participant in edit.participants) {
+      keys.add(participant.key ?? newKey++);
+    }
+
+    final updated = HomeGroup(
+      id: original.id,
+      name: edit.name,
+      emoji: edit.emoji,
+      currencyCode: original.currencyCode,
+      participants: [for (final participant in edit.participants) participant.name],
+      stableId: original.stableId,
+      remoteState: original.remoteState,
+      participantKeys: keys,
+      adminParticipantKey: adminIndex == null ? null : keys[adminIndex],
+    );
+    groups[index] = updated;
+    _updates.add(Right(List.of(groups)));
+    return Right(updated);
   }
 
   Future<void> close() => _updates.close();

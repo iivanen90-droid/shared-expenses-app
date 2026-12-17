@@ -1,0 +1,119 @@
+import 'dart:io';
+
+import 'package:core/core.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:home_feature/home_feature.dart';
+import 'package:home_feature/objectbox.g.dart';
+import 'package:home_feature/src/data/mapper/home_group_mapper.dart';
+import 'package:home_feature/src/data/model/group_expense_record.dart';
+import 'package:home_feature/src/data/model/home_group_record.dart';
+import 'package:home_feature/src/data/repository/local_group_participant_repository.dart';
+import 'package:home_feature/src/data/source/group_expenses_source.dart';
+import 'package:home_feature/src/data/source/home_groups_source.dart';
+import 'package:mocktail/mocktail.dart';
+
+class _Preferences extends Mock implements PreferencesStorage {}
+
+void main() {
+  late BoxHomeGroupsSource groups;
+  late BoxGroupExpensesSource operations;
+  late HomeGroup original;
+
+  setUp(() async {
+    final directory = await Directory.systemTemp.createTemp('tricount-edit-group-');
+    groups = BoxHomeGroupsSource(storeOpener: () => Store(getObjectBoxModel(), directory: directory.path));
+    operations = BoxGroupExpensesSource(openDatabase: groups.openDatabase);
+    addTearDown(() async {
+      await groups.close();
+      Store.removeDbFiles(directory.path);
+      await directory.delete();
+    });
+
+    final record = await groups.insert(
+      HomeGroupRecord(
+        stableId: 'edit-trip',
+        name: 'Trip',
+        emoji: '🧳',
+        currencyCode: 'UAH',
+        participants: ['Owner', 'Unused', 'Alex', 'Sam'],
+      ),
+    );
+    original = const HomeGroupMapper().toDomain(record);
+  });
+
+  test('removal preserves the identity of payers, split participants and transfer recipients', () async {
+    await operations.insert(original, _operation(id: 'expense', payer: 2, split: [3]));
+    await operations.insert(original, _operation(id: 'transfer', payer: 3, recipient: 2));
+
+    final preferences = _Preferences();
+    when(() => preferences.readInt(key: 'group-balances.participant.stable.edit-trip')).thenAnswer((_) async => 2);
+    final currentParticipant = LocalGroupParticipantRepository(preferences: preferences);
+
+    final result = await groups.saveEdit(
+      original,
+      _edit([(key: 0, name: 'Owner'), (key: 2, name: 'Alex'), (key: 3, name: 'Sam'), (key: null, name: 'New')]),
+    );
+    final stored = result.getOrElse((failure) => throw StateError('Edit failed: $failure'));
+    final updated = const HomeGroupMapper().toDomain(stored);
+    expect(updated.name, 'Updated trip');
+    expect(updated.currencyCode, 'UAH');
+    expect(updated.participants, ['Owner', 'Alex', 'Sam', 'New']);
+    expect(await currentParticipant.readCurrentParticipant(updated), 1);
+    expect(updated.participantIndexOf(1), -1);
+    expect(updated.adminParticipantKey, 0);
+
+    final records = await operations.load(original.stableId);
+    final expense = records.singleWhere((record) => record.stableId == 'expense');
+    expect(expense.payerIndex, 1);
+    expect(expense.splitParticipantIndices, [2]);
+    final transfer = records.singleWhere((record) => record.stableId == 'transfer');
+    expect(transfer.payerIndex, 2);
+    expect(transfer.transferRecipientIndex, 1);
+
+    final renameAdmin = _edit([
+      (key: 0, name: 'Changed'),
+      (key: 2, name: 'Alex'),
+      (key: 3, name: 'Sam'),
+      (key: 4, name: 'New'),
+    ]);
+    final protected = await groups.saveEdit(updated, renameAdmin);
+    expect(protected, const Left<GroupEditFailure, HomeGroupRecord>(GroupEditFailure.ownParticipant));
+  }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
+
+  test('a new operation blocks deletion at save and leaves the group and records untouched', () async {
+    final draft = _edit([(key: 0, name: 'Owner'), (key: 2, name: 'Alex'), (key: 3, name: 'Sam')]);
+    await operations.insert(original, _operation(id: 'expense', payer: 2, split: [1]));
+    await operations.insert(original, _operation(id: 'repayment', payer: 1, recipient: 2));
+
+    final result = await groups.saveEdit(original, draft);
+    expect(result, const Left<GroupEditFailure, HomeGroupRecord>(GroupEditFailure.participantHasHistory));
+
+    final unchanged = await groups.getGroupById(original.id);
+    expect(unchanged?.name, 'Trip');
+    expect(unchanged?.participants, original.participants);
+    final records = await operations.load(original.stableId);
+    final expense = records.singleWhere((record) => record.stableId == 'expense');
+    expect(expense.splitParticipantIndices, [1]);
+    expect(expense.payerIndex, 2);
+  }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
+}
+
+GroupEdit _edit(List<GroupParticipantEdit> participants) =>
+    GroupEdit(name: 'Updated trip', emoji: '🚆', participants: participants, adminIndex: 0);
+
+GroupExpenseRecord _operation({required String id, required int payer, List<int> split = const [], int? recipient}) {
+  return GroupExpenseRecord(
+    stableId: id,
+    groupStableId: 'edit-trip',
+    categoryEmoji: '🧾',
+    title: id,
+    payerIndex: payer,
+    payerName: 'Payer',
+    day: DateTime.utc(2026, 12, 16),
+    amountInMinorUnits: 1000,
+    currencyCode: 'UAH',
+    splitParticipantIndices: split,
+    transferRecipientIndex: recipient,
+    transferRecipientName: recipient == null ? null : 'Recipient',
+  );
+}
