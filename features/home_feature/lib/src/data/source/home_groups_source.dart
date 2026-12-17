@@ -171,7 +171,8 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
     final adminIndex = edit.adminIndex;
     int? adminKey;
     if (adminIndex != null) {
-      if (adminIndex < 0 || adminIndex >= updatedKeys.length) return const Left(GroupEditFailure.invalid);
+      if (adminIndex < 0) return const Left(GroupEditFailure.invalid);
+      if (adminIndex >= updatedKeys.length) return const Left(GroupEditFailure.invalid);
       adminKey = updatedKeys[adminIndex];
     } else if (updatedKeys.isNotEmpty) {
       return const Left(GroupEditFailure.invalid);
@@ -180,9 +181,14 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
     final existingAdmin = group.adminParticipantKey;
     if (existingAdmin != null) {
       if (existingAdmin != adminKey) return const Left(GroupEditFailure.ownParticipant);
-      final oldIndex = currentIndices[existingAdmin];
-      if (oldIndex == null || adminIndex == null) return const Left(GroupEditFailure.invalid);
-      if (updatedNames[adminIndex] != group.participants[oldIndex]) {
+
+      final previousAdminIndex = currentIndices[existingAdmin];
+      if (previousAdminIndex == null) return const Left(GroupEditFailure.invalid);
+      if (adminIndex == null) return const Left(GroupEditFailure.invalid);
+
+      final previousAdminName = group.participants[previousAdminIndex];
+      final updatedAdminName = updatedNames[adminIndex];
+      if (updatedAdminName != previousAdminName) {
         return const Left(GroupEditFailure.ownParticipant);
       }
     }
@@ -239,11 +245,11 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
         split.add(newIndex);
       }
 
-      if (payerIndex == operation.payerIndex &&
-          recipientIndex == operation.transferRecipientIndex &&
-          listEquals(split, operation.splitParticipantIndices)) {
-        continue;
-      }
+      final payerUnchanged = payerIndex == operation.payerIndex;
+      final recipientUnchanged = recipientIndex == operation.transferRecipientIndex;
+      final splitUnchanged = listEquals(split, operation.splitParticipantIndices);
+
+      if (payerUnchanged && recipientUnchanged && splitUnchanged) continue;
 
       operation.payerIndex = payerIndex;
       operation.transferRecipientIndex = recipientIndex;
