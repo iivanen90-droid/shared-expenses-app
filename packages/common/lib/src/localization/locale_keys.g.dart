@@ -89,6 +89,17 @@ abstract class LocaleKeys {
   static const expenseCategoryTransport = 'expenseCategoryTransport';
   static const expenseCategoryOther = 'expenseCategoryOther';
   static const expenseAmount = 'expenseAmount';
+  static const expenseModeExpense = 'expenseModeExpense';
+  static const expenseModeIncome = 'expenseModeIncome';
+  static const expenseModeTransfer = 'expenseModeTransfer';
+  static const transferFrom = 'transferFrom';
+  static const transferTo = 'transferTo';
+  static const transferChooseSender = 'transferChooseSender';
+  static const transferChooseRecipient = 'transferChooseRecipient';
+  static const transferNeedsParticipants = 'transferNeedsParticipants';
+  static const transferGroupCurrencyOnly = 'transferGroupCurrencyOnly';
+  static const transferSaveFailed = 'transferSaveFailed';
+  static const groupRecordedTransfer = 'groupRecordedTransfer';
   static const expenseCurrencyUnavailable = 'expenseCurrencyUnavailable';
   static const expensePaidBy = 'expensePaidBy';
   static const expenseWhen = 'expenseWhen';

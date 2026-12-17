@@ -350,7 +350,8 @@ void main() {
       () async {
         Future<void> tapAndSettle(Finder target) async {
           await tester.ensureVisible(target);
-          await tester.tap(target);
+          await tester.pumpAndSettle();
+          await tester.tap(target.hitTestable());
           await tester.pumpAndSettle();
         }
 
@@ -450,6 +451,110 @@ void main() {
         await tapText('Balance trip');
         await tapText('Баланси');
         expect(find.text('Тобі винні 50,01 UAH').hitTestable(), findsOneWidget);
+      },
+      repository: groups,
+      expensesRepository: expenses,
+    );
+  });
+
+  testWidgets('a transfer is saved in the group currency and updates the debt', (tester) async {
+    final groups = _GroupsRepository()
+      ..groups.add(
+        const HomeGroup(
+          id: 41,
+          stableId: 'transfer-trip',
+          name: 'Transfer trip',
+          emoji: '🧳',
+          currencyCode: 'UAH',
+          participants: ['Alex', 'Sam'],
+        ),
+      );
+    final expenses = _ExpensesRepository()
+      ..saved = NewGroupExpense(
+        title: 'Hotel',
+        categoryEmoji: '🧾',
+        amountInMinorUnits: 10000,
+        payerIndex: 1,
+        date: DateTime.now(),
+        splitIndices: [0],
+      );
+
+    await _withApp(
+      tester,
+      translations,
+      () async {
+        Future<void> tapAndSettle(Finder target) async {
+          await tester.ensureVisible(target);
+          await tester.tap(target);
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> selectCurrency(String code) async {
+          await tapAndSettle(find.bySemanticsIdentifier('expense_currency'));
+          await tester.enterText(find.byKey(const ValueKey('currency_search')), code);
+          await tester.pumpAndSettle();
+          await tapAndSettle(find.widgetWithText(ListTile, code).hitTestable());
+        }
+
+        await _openTransferForm(tester, 'Transfer trip');
+        expect(find.byType(CheckboxListTile), findsNothing);
+        expect(find.text('Від кого'), findsOneWidget);
+        expect(find.text('Кому'), findsOneWidget);
+
+        await tester.enterText(find.bySemanticsIdentifier('expense_title'), 'Hotel repayment');
+        final amount = find.bySemanticsIdentifier('expense_amount');
+        await tester.enterText(amount, '40,00');
+        await selectCurrency('USD');
+
+        final submit = find.bySemanticsIdentifier('expense_submit');
+        expect(find.text('Переказ можна зберегти лише у валюті групи (UAH).'), findsOneWidget);
+        final submitButtonFinder = find.descendant(of: submit, matching: find.byType(FilledButton));
+        final submitButton = tester.widget<FilledButton>(submitButtonFinder);
+        expect(submitButton.onPressed, isNull);
+
+        await selectCurrency('UAH');
+        final amountInput = find.descendant(of: amount, matching: find.byType(EditableText));
+        expect(tester.widget<EditableText>(amountInput).controller.text, '40,00');
+
+        await tapAndSettle(find.bySemanticsIdentifier('expense_payer'));
+        await tapAndSettle(find.text('Alex').last);
+        await tapAndSettle(find.bySemanticsIdentifier('transfer_recipient'));
+        await tapAndSettle(find.text('Sam').last);
+
+        await tapAndSettle(submit);
+        expect(find.text('Не вдалося зберегти переказ. Спробуйте ще раз.'), findsOneWidget);
+        await tapAndSettle(submit);
+        expect(expenses.attempts, 2);
+        expect(expenses.saved?.transferRecipientIndex, 1);
+        expect(expenses.saved?.splitIndices, isEmpty);
+        expect(find.text('Hotel repayment'), findsOneWidget);
+        expect(find.text('Переказ · Alex → Sam'), findsOneWidget);
+        await tapAndSettle(find.text('Баланси'));
+        expect(find.text('−60,00 UAH').hitTestable(), findsOneWidget);
+        expect(find.text('+60,00 UAH').hitTestable(), findsOneWidget);
+      },
+      repository: groups,
+      expensesRepository: expenses,
+    );
+  });
+
+  testWidgets('a group of one cannot record a transfer', (tester) async {
+    final groups = _GroupsRepository()
+      ..groups.add(
+        const HomeGroup(id: 42, name: 'Solo trip', emoji: '🧳', currencyCode: 'UAH', participants: ['Alex']),
+      );
+    final expenses = _ExpensesRepository();
+
+    await _withApp(
+      tester,
+      translations,
+      () async {
+        await _openTransferForm(tester, 'Solo trip');
+
+        expect(find.text('Щоб записати переказ, у групі має бути щонайменше двоє учасників.'), findsOneWidget);
+        final submit = find.bySemanticsIdentifier('expense_submit');
+        final button = find.descendant(of: submit, matching: find.byType(FilledButton));
+        expect(tester.widget<FilledButton>(button).onPressed, isNull);
       },
       repository: groups,
       expensesRepository: expenses,
@@ -928,6 +1033,17 @@ Future<void> _disposeBootstrapApp(WidgetTester tester) async {
   }
 }
 
+Future<void> _openTransferForm(WidgetTester tester, String groupName) async {
+  await tester.pumpAndSettle();
+  for (final label in [groupName, 'Додати витрату', 'Переказ']) {
+    final target = find.text(label);
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+    await tester.tap(target.hitTestable());
+    await tester.pumpAndSettle();
+  }
+}
+
 Future<void> _withApp(
   WidgetTester tester,
   AssetLoader translations,
@@ -977,6 +1093,7 @@ Future<void> _disposeApp(WidgetTester tester) async {
 }
 
 class _ExpensesRepository implements GroupExpensesRepository {
+  final _earlier = <NewGroupExpense>[];
   NewGroupExpense? saved;
   int attempts = 0;
 
@@ -984,26 +1101,35 @@ class _ExpensesRepository implements GroupExpensesRepository {
   Future<Either<ExpensesStorageFailure, Unit>> add(HomeGroup group, NewGroupExpense expense) async {
     attempts++;
     if (attempts == 1) return const Left(ExpensesStorageFailure());
+    final previous = saved;
+    if (previous != null) _earlier.insert(0, previous);
     saved = expense;
     return const Right(unit);
   }
 
   @override
   Future<Either<ExpensesStorageFailure, List<GroupExpense>>> load(HomeGroup group) async {
-    final expense = saved;
-    if (expense == null) return const Right([]);
+    final latest = saved;
+    if (latest == null) return const Right([]);
+    final expenses = [latest, ..._earlier];
     return Right([
-      GroupExpense(
-        stableId: 'expense',
-        categoryEmoji: expense.categoryEmoji,
-        title: expense.title,
-        payer: group.participants[expense.payerIndex],
-        payerIndex: expense.payerIndex,
-        splitParticipantIndices: expense.splitIndices,
-        occurredAt: expense.date,
-        amountInMinorUnits: expense.amountInMinorUnits,
-        currencyCode: group.currencyCode,
-      ),
+      for (final (index, expense) in expenses.indexed)
+        GroupExpense(
+          stableId: 'expense-$index',
+          categoryEmoji: expense.categoryEmoji,
+          title: expense.title,
+          payer: group.participants[expense.payerIndex],
+          payerIndex: expense.payerIndex,
+          splitParticipantIndices: expense.splitIndices,
+          occurredAt: expense.date,
+          amountInMinorUnits: expense.amountInMinorUnits,
+          currencyCode: group.currencyCode,
+          transferRecipientIndex: expense.transferRecipientIndex,
+          transferRecipientName: switch (expense.transferRecipientIndex) {
+            final int recipient => group.participants[recipient],
+            null => null,
+          },
+        ),
     ]);
   }
 }

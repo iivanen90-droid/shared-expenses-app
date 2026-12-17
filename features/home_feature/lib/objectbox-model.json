@@ -54,7 +54,7 @@
     },
     {
       "id": "2:7076545015424803779",
-      "lastPropertyId": "12:4838281505800793375",
+      "lastPropertyId": "14:1161381339632990161",
       "name": "GroupExpenseRecord",
       "properties": [
         {
@@ -123,6 +123,16 @@
           "indexId": "3:7856424885004352928",
           "type": 6,
           "flags": 8
+        },
+        {
+          "id": "13:6214243815839815205",
+          "name": "transferRecipientIndex",
+          "type": 6
+        },
+        {
+          "id": "14:1161381339632990161",
+          "name": "transferRecipientName",
+          "type": 9
         }
       ],
       "relations": []

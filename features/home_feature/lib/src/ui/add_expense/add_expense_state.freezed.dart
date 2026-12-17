@@ -19,7 +19,10 @@ mixin _$AddExpenseState {
   String get title;
   ExpenseCategory? get category;
   String get amount;
+  AddExpenseMode get mode;
   int? get payerIndex;
+  int? get transferRecipientIndex;
+  String? get transferCurrencyCode;
   Set<int> get splitIndices;
   Set<ExpenseField> get errors;
   bool get saveFailed;
@@ -42,7 +45,12 @@ mixin _$AddExpenseState {
             (identical(other.title, title) || other.title == title) &&
             (identical(other.category, category) || other.category == category) &&
             (identical(other.amount, amount) || other.amount == amount) &&
+            (identical(other.mode, mode) || other.mode == mode) &&
             (identical(other.payerIndex, payerIndex) || other.payerIndex == payerIndex) &&
+            (identical(other.transferRecipientIndex, transferRecipientIndex) ||
+                other.transferRecipientIndex == transferRecipientIndex) &&
+            (identical(other.transferCurrencyCode, transferCurrencyCode) ||
+                other.transferCurrencyCode == transferCurrencyCode) &&
             const DeepCollectionEquality().equals(other.splitIndices, splitIndices) &&
             const DeepCollectionEquality().equals(other.errors, errors) &&
             (identical(other.saveFailed, saveFailed) || other.saveFailed == saveFailed));
@@ -57,7 +65,10 @@ mixin _$AddExpenseState {
     title,
     category,
     amount,
+    mode,
     payerIndex,
+    transferRecipientIndex,
+    transferCurrencyCode,
     const DeepCollectionEquality().hash(splitIndices),
     const DeepCollectionEquality().hash(errors),
     saveFailed,
@@ -76,7 +87,10 @@ abstract mixin class $AddExpenseStateCopyWith<$Res> {
     String title,
     ExpenseCategory? category,
     String amount,
+    AddExpenseMode mode,
     int? payerIndex,
+    int? transferRecipientIndex,
+    String? transferCurrencyCode,
     Set<int> splitIndices,
     Set<ExpenseField> errors,
     bool saveFailed,
@@ -101,7 +115,10 @@ class _$AddExpenseStateCopyWithImpl<$Res> implements $AddExpenseStateCopyWith<$R
     Object? title = null,
     Object? category = freezed,
     Object? amount = null,
+    Object? mode = null,
     Object? payerIndex = freezed,
+    Object? transferRecipientIndex = freezed,
+    Object? transferCurrencyCode = freezed,
     Object? splitIndices = null,
     Object? errors = null,
     Object? saveFailed = null,
@@ -132,10 +149,22 @@ class _$AddExpenseStateCopyWithImpl<$Res> implements $AddExpenseStateCopyWith<$R
             ? _self.amount
             : amount // ignore: cast_nullable_to_non_nullable
                   as String,
+        mode: null == mode
+            ? _self.mode
+            : mode // ignore: cast_nullable_to_non_nullable
+                  as AddExpenseMode,
         payerIndex: freezed == payerIndex
             ? _self.payerIndex
             : payerIndex // ignore: cast_nullable_to_non_nullable
                   as int?,
+        transferRecipientIndex: freezed == transferRecipientIndex
+            ? _self.transferRecipientIndex
+            : transferRecipientIndex // ignore: cast_nullable_to_non_nullable
+                  as int?,
+        transferCurrencyCode: freezed == transferCurrencyCode
+            ? _self.transferCurrencyCode
+            : transferCurrencyCode // ignore: cast_nullable_to_non_nullable
+                  as String?,
         splitIndices: null == splitIndices
             ? _self.splitIndices
             : splitIndices // ignore: cast_nullable_to_non_nullable
@@ -249,7 +278,10 @@ extension AddExpenseStatePatterns on AddExpenseState {
       String title,
       ExpenseCategory? category,
       String amount,
+      AddExpenseMode mode,
       int? payerIndex,
+      int? transferRecipientIndex,
+      String? transferCurrencyCode,
       Set<int> splitIndices,
       Set<ExpenseField> errors,
       bool saveFailed,
@@ -267,7 +299,10 @@ extension AddExpenseStatePatterns on AddExpenseState {
           _that.title,
           _that.category,
           _that.amount,
+          _that.mode,
           _that.payerIndex,
+          _that.transferRecipientIndex,
+          _that.transferCurrencyCode,
           _that.splitIndices,
           _that.errors,
           _that.saveFailed,
@@ -299,7 +334,10 @@ extension AddExpenseStatePatterns on AddExpenseState {
       String title,
       ExpenseCategory? category,
       String amount,
+      AddExpenseMode mode,
       int? payerIndex,
+      int? transferRecipientIndex,
+      String? transferCurrencyCode,
       Set<int> splitIndices,
       Set<ExpenseField> errors,
       bool saveFailed,
@@ -316,7 +354,10 @@ extension AddExpenseStatePatterns on AddExpenseState {
           _that.title,
           _that.category,
           _that.amount,
+          _that.mode,
           _that.payerIndex,
+          _that.transferRecipientIndex,
+          _that.transferCurrencyCode,
           _that.splitIndices,
           _that.errors,
           _that.saveFailed,
@@ -347,7 +388,10 @@ extension AddExpenseStatePatterns on AddExpenseState {
       String title,
       ExpenseCategory? category,
       String amount,
+      AddExpenseMode mode,
       int? payerIndex,
+      int? transferRecipientIndex,
+      String? transferCurrencyCode,
       Set<int> splitIndices,
       Set<ExpenseField> errors,
       bool saveFailed,
@@ -364,7 +408,10 @@ extension AddExpenseStatePatterns on AddExpenseState {
           _that.title,
           _that.category,
           _that.amount,
+          _that.mode,
           _that.payerIndex,
+          _that.transferRecipientIndex,
+          _that.transferCurrencyCode,
           _that.splitIndices,
           _that.errors,
           _that.saveFailed,
@@ -385,7 +432,10 @@ class _AddExpenseState extends AddExpenseState {
     this.title = '',
     this.category,
     this.amount = '',
+    this.mode = AddExpenseMode.expense,
     this.payerIndex,
+    this.transferRecipientIndex,
+    this.transferCurrencyCode,
     this.splitIndices = const <int>{},
     this.errors = const <ExpenseField>{},
     this.saveFailed = false,
@@ -407,7 +457,14 @@ class _AddExpenseState extends AddExpenseState {
   @JsonKey()
   final String amount;
   @override
+  @JsonKey()
+  final AddExpenseMode mode;
+  @override
   final int? payerIndex;
+  @override
+  final int? transferRecipientIndex;
+  @override
+  final String? transferCurrencyCode;
   @override
   @JsonKey()
   final Set<int> splitIndices;
@@ -437,7 +494,12 @@ class _AddExpenseState extends AddExpenseState {
             (identical(other.title, title) || other.title == title) &&
             (identical(other.category, category) || other.category == category) &&
             (identical(other.amount, amount) || other.amount == amount) &&
+            (identical(other.mode, mode) || other.mode == mode) &&
             (identical(other.payerIndex, payerIndex) || other.payerIndex == payerIndex) &&
+            (identical(other.transferRecipientIndex, transferRecipientIndex) ||
+                other.transferRecipientIndex == transferRecipientIndex) &&
+            (identical(other.transferCurrencyCode, transferCurrencyCode) ||
+                other.transferCurrencyCode == transferCurrencyCode) &&
             const DeepCollectionEquality().equals(other.splitIndices, splitIndices) &&
             const DeepCollectionEquality().equals(other.errors, errors) &&
             (identical(other.saveFailed, saveFailed) || other.saveFailed == saveFailed));
@@ -452,7 +514,10 @@ class _AddExpenseState extends AddExpenseState {
     title,
     category,
     amount,
+    mode,
     payerIndex,
+    transferRecipientIndex,
+    transferCurrencyCode,
     const DeepCollectionEquality().hash(splitIndices),
     const DeepCollectionEquality().hash(errors),
     saveFailed,
@@ -472,7 +537,10 @@ abstract mixin class _$AddExpenseStateCopyWith<$Res> implements $AddExpenseState
     String title,
     ExpenseCategory? category,
     String amount,
+    AddExpenseMode mode,
     int? payerIndex,
+    int? transferRecipientIndex,
+    String? transferCurrencyCode,
     Set<int> splitIndices,
     Set<ExpenseField> errors,
     bool saveFailed,
@@ -497,7 +565,10 @@ class __$AddExpenseStateCopyWithImpl<$Res> implements _$AddExpenseStateCopyWith<
     Object? title = null,
     Object? category = freezed,
     Object? amount = null,
+    Object? mode = null,
     Object? payerIndex = freezed,
+    Object? transferRecipientIndex = freezed,
+    Object? transferCurrencyCode = freezed,
     Object? splitIndices = null,
     Object? errors = null,
     Object? saveFailed = null,
@@ -528,10 +599,22 @@ class __$AddExpenseStateCopyWithImpl<$Res> implements _$AddExpenseStateCopyWith<
             ? _self.amount
             : amount // ignore: cast_nullable_to_non_nullable
                   as String,
+        mode: null == mode
+            ? _self.mode
+            : mode // ignore: cast_nullable_to_non_nullable
+                  as AddExpenseMode,
         payerIndex: freezed == payerIndex
             ? _self.payerIndex
             : payerIndex // ignore: cast_nullable_to_non_nullable
                   as int?,
+        transferRecipientIndex: freezed == transferRecipientIndex
+            ? _self.transferRecipientIndex
+            : transferRecipientIndex // ignore: cast_nullable_to_non_nullable
+                  as int?,
+        transferCurrencyCode: freezed == transferCurrencyCode
+            ? _self.transferCurrencyCode
+            : transferCurrencyCode // ignore: cast_nullable_to_non_nullable
+                  as String?,
         splitIndices: null == splitIndices
             ? _self.splitIndices
             : splitIndices // ignore: cast_nullable_to_non_nullable

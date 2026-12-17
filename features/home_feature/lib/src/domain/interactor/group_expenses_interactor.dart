@@ -6,12 +6,19 @@ import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/domain/entity/new_group_expense.dart';
 import 'package:home_feature/src/domain/repository/group_expenses_repository.dart';
 
-enum ExpenseField { title, amount, payer, split }
+enum ExpenseField { title, amount, payer, split, recipient, currency }
 
 abstract interface class GroupExpensesInteractor {
   Future<Either<ExpensesStorageFailure, List<GroupExpense>>> load(HomeGroup group);
   Future<Either<ExpensesStorageFailure, Unit>> add(HomeGroup group, NewGroupExpense expense);
   Either<Set<ExpenseField>, NewGroupExpense> prepare(HomeGroup group, ExpenseDraft draft, int fractionDigits);
+  Either<Set<ExpenseField>, NewGroupExpense> prepareTransfer(
+    HomeGroup group,
+    ExpenseDraft draft,
+    int fractionDigits, {
+    required int? recipientIndex,
+    required String currencyCode,
+  });
 }
 
 final class GroupExpensesInteractorImpl implements GroupExpensesInteractor {
@@ -49,6 +56,53 @@ final class GroupExpensesInteractorImpl implements GroupExpensesInteractor {
         payerIndex: payer,
         date: draft.date,
         splitIndices: draft.splitIndices.toList()..sort(),
+      ),
+    );
+  }
+
+  @override
+  Either<Set<ExpenseField>, NewGroupExpense> prepareTransfer(
+    HomeGroup group,
+    ExpenseDraft draft,
+    int fractionDigits, {
+    required int? recipientIndex,
+    required String currencyCode,
+  }) {
+    final title = draft.title.trim();
+    final amount = parseExpenseAmount(draft.amount, fractionDigits);
+    final sender = draft.payerIndex;
+    final count = group.participants.length;
+
+    bool isValidParticipantIndex(int? index) {
+      if (index == null) return false;
+      if (index < 0) return false;
+      return index < count;
+    }
+
+    final errors = <ExpenseField>{};
+
+    if (title.isEmpty) errors.add(ExpenseField.title);
+    if (amount == null) errors.add(ExpenseField.amount);
+    if (!isValidParticipantIndex(sender)) errors.add(ExpenseField.payer);
+    if (!isValidParticipantIndex(recipientIndex)) errors.add(ExpenseField.recipient);
+    if (recipientIndex == sender) errors.add(ExpenseField.recipient);
+    if (currencyCode != group.currencyCode) errors.add(ExpenseField.currency);
+
+    if (amount == null) return Left(errors);
+    if (sender == null) return Left(errors);
+    if (recipientIndex == null) return Left(errors);
+    if (errors.isNotEmpty) return Left(errors);
+
+    return Right(
+      NewGroupExpense(
+        title: title,
+        categoryEmoji: draft.categoryEmoji,
+        categoryId: draft.categoryId,
+        amountInMinorUnits: amount,
+        payerIndex: sender,
+        date: draft.date,
+        splitIndices: const [],
+        transferRecipientIndex: recipientIndex,
       ),
     );
   }
