@@ -13,7 +13,7 @@ import 'package:home_feature/src/domain/entity/expense_draft.dart';
 import 'package:home_feature/src/domain/interactor/group_expenses_interactor.dart';
 
 void main() {
-  test('expenses survive reopening ObjectBox and stay in their original group', () async {
+  test('expenses and transfers survive reopening ObjectBox and stay in their original group', () async {
     final directory = await Directory.systemTemp.createTemp('tricount-expenses-test-');
     BoxHomeGroupsSource open() =>
         BoxHomeGroupsSource(storeOpener: () => Store(getObjectBoxModel(), directory: directory.path));

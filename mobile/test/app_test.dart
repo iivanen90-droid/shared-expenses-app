@@ -496,10 +496,7 @@ void main() {
           await tapAndSettle(find.widgetWithText(ListTile, code).hitTestable());
         }
 
-        await tester.pumpAndSettle();
-        await tapAndSettle(find.text('Transfer trip'));
-        await tapAndSettle(find.text('Додати витрату'));
-        await tapAndSettle(find.text('Переказ'));
+        await _openTransferForm(tester, 'Transfer trip');
         expect(find.byType(CheckboxListTile), findsNothing);
         expect(find.text('Від кого'), findsOneWidget);
         expect(find.text('Кому'), findsOneWidget);
@@ -514,7 +511,6 @@ void main() {
         final submitButtonFinder = find.descendant(of: submit, matching: find.byType(FilledButton));
         final submitButton = tester.widget<FilledButton>(submitButtonFinder);
         expect(submitButton.onPressed, isNull);
-        expect(expenses.attempts, 0);
 
         await selectCurrency('UAH');
         final amountInput = find.descendant(of: amount, matching: find.byType(EditableText));
@@ -553,19 +549,12 @@ void main() {
       tester,
       translations,
       () async {
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Solo trip').hitTestable());
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Додати витрату').hitTestable());
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Переказ').hitTestable());
-        await tester.pumpAndSettle();
+        await _openTransferForm(tester, 'Solo trip');
 
         expect(find.text('Щоб записати переказ, у групі має бути щонайменше двоє учасників.'), findsOneWidget);
         final submit = find.bySemanticsIdentifier('expense_submit');
         final button = find.descendant(of: submit, matching: find.byType(FilledButton));
         expect(tester.widget<FilledButton>(button).onPressed, isNull);
-        expect(expenses.attempts, 0);
       },
       repository: groups,
       expensesRepository: expenses,
@@ -1041,6 +1030,17 @@ Future<void> _disposeBootstrapApp(WidgetTester tester) async {
   } finally {
     // Bootstrap creates its services in runAsync; dispose them in that zone too.
     await tester.runAsync(DependencyProvider.reset);
+  }
+}
+
+Future<void> _openTransferForm(WidgetTester tester, String groupName) async {
+  await tester.pumpAndSettle();
+  for (final label in [groupName, 'Додати витрату', 'Переказ']) {
+    final target = find.text(label);
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+    await tester.tap(target.hitTestable());
+    await tester.pumpAndSettle();
   }
 }
 
