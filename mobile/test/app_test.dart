@@ -348,18 +348,11 @@ void main() {
       tester,
       translations,
       () async {
-        Future<void> tapAndSettle(Finder target) async {
-          await tester.ensureVisible(target);
-          await tester.pumpAndSettle();
-          await tester.tap(target.hitTestable());
-          await tester.pumpAndSettle();
-        }
-
         await tester.pumpAndSettle();
-        await tapAndSettle(find.text('City trip'));
-        await tapAndSettle(find.text('Додати витрату'));
+        await _tapVisibleAndSettle(tester, find.text('City trip'));
+        await _tapVisibleAndSettle(tester, find.text('Додати витрату'));
         final submit = find.bySemanticsIdentifier('expense_submit');
-        await tapAndSettle(submit);
+        await _tapVisibleAndSettle(tester, submit);
         expect(find.text('Введіть назву.'), findsOneWidget);
         expect(find.text('Виберіть, хто сплатив.'), findsOneWidget);
         expect(expenses.attempts, 0);
@@ -369,15 +362,15 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('33,34 UAH'), findsOneWidget);
         expect(find.text('33,33 UAH'), findsNWidgets(2));
-        await tapAndSettle(find.byType(DropdownButtonFormField<int>));
-        await tapAndSettle(find.text('Sam').last);
-        await tapAndSettle(find.widgetWithText(CheckboxListTile, 'Sam'));
+        await _tapVisibleAndSettle(tester, find.byType(DropdownButtonFormField<int>));
+        await _tapVisibleAndSettle(tester, find.text('Sam').last);
+        await _tapVisibleAndSettle(tester, find.widgetWithText(CheckboxListTile, 'Sam'));
         expect(find.text('50,00 UAH'), findsNWidgets(2));
 
-        await tapAndSettle(submit);
+        await _tapVisibleAndSettle(tester, submit);
         expect(find.text('Не вдалося зберегти витрату. Спробуйте ще раз.'), findsOneWidget);
         expect(expenses.attempts, 1);
-        await tapAndSettle(submit);
+        await _tapVisibleAndSettle(tester, submit);
         expect(expenses.attempts, 2);
         expect(expenses.saved?.splitIndices, [0, 2]);
         expect(expenses.saved?.payerIndex, 1);
@@ -386,7 +379,7 @@ void main() {
         expect(find.text('Сплатив(-ла) Sam'), findsOneWidget);
         expect(find.text('100,00 UAH'), findsOneWidget);
         expect(find.text('Сьогодні'), findsOneWidget);
-        await tapAndSettle(find.text('Баланси'));
+        await _tapVisibleAndSettle(tester, find.text('Баланси'));
         expect(find.text('+100,00 UAH').hitTestable(), findsOneWidget);
         expect(find.text('−50,00 UAH').hitTestable(), findsNWidgets(2));
       },
@@ -483,42 +476,38 @@ void main() {
       tester,
       translations,
       () async {
-        Future<void> tap(Finder target) async {
-          await tester.ensureVisible(target);
-          await tester.pumpAndSettle();
-          await tester.tap(target.hitTestable());
-          await tester.pumpAndSettle();
-        }
-
         Future<void> openEditor() async {
-          await tap(find.byTooltip('Дії з групою'));
-          await tap(find.text('Редагувати'));
+          await _tapVisibleAndSettle(tester, find.byTooltip('Дії з групою'));
+          await _tapVisibleAndSettle(tester, find.text('Редагувати'));
         }
 
         await tester.pumpAndSettle();
-        await tap(find.text('Edit trip'));
+        await _tapVisibleAndSettle(tester, find.text('Edit trip'));
         await openEditor();
         expect(find.text('UAH'), findsOneWidget);
         final name = find.bySemanticsIdentifier('edit_group_name');
         await tester.enterText(name, 'Discarded');
-        await tap(find.byTooltip(MaterialLocalizations.of(tester.element(name)).closeButtonTooltip));
+        await _tapVisibleAndSettle(
+          tester,
+          find.byTooltip(MaterialLocalizations.of(tester.element(name)).closeButtonTooltip),
+        );
         expect(find.text('Edit trip'), findsOneWidget);
         expect(find.text('Discarded'), findsNothing);
 
         await openEditor();
         await tester.enterText(name, 'Updated trip');
-        await tap(find.bySemanticsIdentifier('edit_group_select_me_0'));
-        await tap(find.bySemanticsIdentifier('edit_group_remove_1'));
+        await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('edit_group_select_me_0'));
+        await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('edit_group_remove_1'));
         expect(
           find.text('Цей учасник має історію операцій або непогашений баланс. Його не можна видалити.'),
           findsOneWidget,
         );
-        await tap(find.bySemanticsIdentifier('edit_group_remove_2'));
+        await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('edit_group_remove_2'));
         await tester.enterText(find.bySemanticsIdentifier('edit_group_participant_1'), 'Sam updated');
         FocusManager.instance.primaryFocus?.unfocus();
         await tester.pump(const Duration(seconds: 4));
         await tester.pumpAndSettle();
-        await tap(find.bySemanticsIdentifier('edit_group_save'));
+        await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('edit_group_save'));
         expect(find.text('Updated trip'), findsOneWidget);
         expect(groups.groups.single.participants, ['Owner', 'Sam updated']);
 
@@ -531,7 +520,7 @@ void main() {
         );
         expect(tester.widget<EditableText>(ownerField).readOnly, isTrue);
 
-        await tap(find.byIcon(Icons.close));
+        await _tapVisibleAndSettle(tester, find.byIcon(Icons.close));
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expect(find.text('Updated trip'), findsOneWidget);
@@ -1118,14 +1107,17 @@ Future<void> _disposeBootstrapApp(WidgetTester tester) async {
   }
 }
 
+Future<void> _tapVisibleAndSettle(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target.hitTestable());
+  await tester.pumpAndSettle();
+}
+
 Future<void> _openTransferForm(WidgetTester tester, String groupName) async {
   await tester.pumpAndSettle();
   for (final label in [groupName, 'Додати витрату', 'Переказ']) {
-    final target = find.text(label);
-    await tester.ensureVisible(target);
-    await tester.pumpAndSettle();
-    await tester.tap(target.hitTestable());
-    await tester.pumpAndSettle();
+    await _tapVisibleAndSettle(tester, find.text(label));
   }
 }
 

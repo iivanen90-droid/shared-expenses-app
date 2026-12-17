@@ -80,11 +80,18 @@ final class EditGroupCubit extends SafeCubitWrapper<EditGroupState> {
   }
 
   void renameParticipant(EditParticipant participant, String name) {
-    if (!state.canEdit || state.isProtected(participant)) return;
-    final participants = [
-      for (final current in state.participants)
-        if (identical(current.id, participant.id)) (id: current.id, key: current.key, name: name) else current,
-    ];
+    if (!state.canEdit) return;
+    if (state.isProtected(participant)) return;
+
+    final participants = <EditParticipant>[];
+    for (final current in state.participants) {
+      if (identical(current.id, participant.id)) {
+        participants.add((id: current.id, key: current.key, name: name));
+      } else {
+        participants.add(current);
+      }
+    }
+
     emit(state.copyWith(participants: participants, saveFailure: null));
   }
 

@@ -224,9 +224,13 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
       final payerIndex = updatedIndices[operation.payerIndex];
       if (payerIndex == null) return false;
 
-      final recipient = operation.transferRecipientIndex;
-      final recipientIndex = recipient == null ? null : updatedIndices[recipient];
-      if (recipient != null && recipientIndex == null) return false;
+      final previousRecipientIndex = operation.transferRecipientIndex;
+      int? recipientIndex;
+
+      if (previousRecipientIndex != null) {
+        recipientIndex = updatedIndices[previousRecipientIndex];
+        if (recipientIndex == null) return false;
+      }
 
       final split = <int>[];
       for (final index in operation.splitParticipantIndices) {
