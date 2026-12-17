@@ -89,16 +89,21 @@ final class AddExpenseCubit extends SafeCubitWrapper<AddExpenseState> {
         currencyCode: state.transferCurrencyCode ?? group.currencyCode,
       ),
     };
-    await prepared.match((errors) async => emit(state.copyWith(errors: Set.unmodifiable(errors), saveFailed: false)), (
-      expense,
-    ) async {
-      emit(state.copyWith(status: AddExpenseStatus.saving, errors: const {}, saveFailed: false));
-      final result = await _expenses.add(group, expense);
-      emit(
-        result.isRight()
-            ? state.copyWith(status: AddExpenseStatus.saved)
-            : state.copyWith(status: AddExpenseStatus.editing, saveFailed: true),
-      );
-    });
+    await prepared.match(
+      (errors) async {
+        emit(state.copyWith(errors: Set.unmodifiable(errors), saveFailed: false));
+      },
+      (expense) async {
+        emit(state.copyWith(status: AddExpenseStatus.saving, errors: const {}, saveFailed: false));
+        final result = await _expenses.add(group, expense);
+
+        if (result.isRight()) {
+          emit(state.copyWith(status: AddExpenseStatus.saved));
+          return;
+        }
+
+        emit(state.copyWith(status: AddExpenseStatus.editing, saveFailed: true));
+      },
+    );
   }
 }

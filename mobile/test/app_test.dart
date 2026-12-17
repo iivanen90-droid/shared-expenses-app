@@ -489,6 +489,13 @@ void main() {
           await tester.pumpAndSettle();
         }
 
+        Future<void> selectCurrency(String code) async {
+          await tapAndSettle(find.bySemanticsIdentifier('expense_currency'));
+          await tester.enterText(find.byKey(const ValueKey('currency_search')), code);
+          await tester.pumpAndSettle();
+          await tapAndSettle(find.widgetWithText(ListTile, code).hitTestable());
+        }
+
         await tester.pumpAndSettle();
         await tapAndSettle(find.text('Transfer trip'));
         await tapAndSettle(find.text('Додати витрату'));
@@ -500,11 +507,7 @@ void main() {
         await tester.enterText(find.bySemanticsIdentifier('expense_title'), 'Hotel repayment');
         final amount = find.bySemanticsIdentifier('expense_amount');
         await tester.enterText(amount, '40,00');
-        final currency = find.bySemanticsIdentifier('expense_currency');
-        await tapAndSettle(currency);
-        await tester.enterText(find.byKey(const ValueKey('currency_search')), 'USD');
-        await tester.pumpAndSettle();
-        await tapAndSettle(find.widgetWithText(ListTile, 'USD').hitTestable());
+        await selectCurrency('USD');
 
         final submit = find.bySemanticsIdentifier('expense_submit');
         expect(find.text('Переказ можна зберегти лише у валюті групи (UAH).'), findsOneWidget);
@@ -514,10 +517,7 @@ void main() {
         );
         expect(expenses.attempts, 0);
 
-        await tapAndSettle(currency);
-        await tester.enterText(find.byKey(const ValueKey('currency_search')), 'UAH');
-        await tester.pumpAndSettle();
-        await tapAndSettle(find.widgetWithText(ListTile, 'UAH').hitTestable());
+        await selectCurrency('UAH');
         final amountInput = find.descendant(of: amount, matching: find.byType(EditableText));
         expect(tester.widget<EditableText>(amountInput).controller.text, '40,00');
 

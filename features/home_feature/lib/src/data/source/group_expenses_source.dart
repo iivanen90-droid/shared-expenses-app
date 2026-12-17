@@ -48,14 +48,15 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
       if (recipient != null) {
         final payer = expense.payerIndex;
         final amount = expense.amountInMinorUnits;
-        if (payer < 0 ||
-            payer >= participants.length ||
-            recipient < 0 ||
-            recipient >= participants.length ||
-            payer == recipient ||
-            expense.splitParticipantIndices.isNotEmpty ||
-            amount <= 0 ||
-            amount > maxExactMinorUnits) {
+        final participantCount = participants.length;
+
+        final validPayer = payer >= 0 && payer < participantCount;
+        final validRecipient = recipient >= 0 && recipient < participantCount;
+        final distinctParticipants = payer != recipient;
+        final hasSplit = expense.splitParticipantIndices.isNotEmpty;
+        final validAmount = amount > 0 && amount <= maxExactMinorUnits;
+
+        if (!validPayer || !validRecipient || !distinctParticipants || hasSplit || !validAmount) {
           throw StateError('Invalid transfer');
         }
       }

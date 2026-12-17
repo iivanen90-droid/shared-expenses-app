@@ -130,7 +130,9 @@ class _ExpenseFormState extends State<_ExpenseForm> {
     final participants = (isTransfer ? groupParticipantLabels(participantNames) : participantNames).asMap();
     final titleError = state.errors.contains(ExpenseField.title);
     final amountError = state.errors.contains(ExpenseField.amount);
-    final payerError = state.errors.contains(ExpenseField.payer);
+    final payerLabel = isTransfer ? LocaleKeys.transferFrom : LocaleKeys.expensePaidBy;
+    final payerErrorKey = isTransfer ? LocaleKeys.transferChooseSender : LocaleKeys.expensePayerRequired;
+    final payerError = state.errors.contains(ExpenseField.payer) ? payerErrorKey : null;
     final invalidTransferCurrency = isTransfer && currency != groupCurrency;
     final needsParticipants = isTransfer && participants.length < 2;
     final canSubmit = enabled && !needsParticipants && !invalidTransferCurrency;
@@ -226,10 +228,8 @@ class _ExpenseFormState extends State<_ExpenseForm> {
                 selected: state.payerIndex,
                 enabled: enabled,
                 onChanged: cubit.choosePayer,
-                label: isTransfer ? LocaleKeys.transferFrom : LocaleKeys.expensePaidBy,
-                error: payerError
-                    ? (isTransfer ? LocaleKeys.transferChooseSender : LocaleKeys.expensePayerRequired)
-                    : null,
+                label: payerLabel,
+                error: payerError,
               ),
             ),
             const SizedBox(width: 12),
