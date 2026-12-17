@@ -124,8 +124,7 @@ class _EditGroupForm extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         Text(LocaleKeys.groupParticipants.tr(context: context), style: context.texts.title),
-        if (state.group?.adminParticipantKey == null && state.participants.isNotEmpty)
-          Text(LocaleKeys.editGroupChooseMe.tr(context: context)),
+        if (state.shouldShowAdminPrompt) Text(LocaleKeys.editGroupChooseMe.tr(context: context)),
         for (final (index, participant) in state.participants.indexed)
           _EditParticipantRow(key: ValueKey(participant.id), index: index, state: state, participant: participant),
         if (adminMissing) const _EditGroupError(messageKey: LocaleKeys.editGroupMeRequired),
@@ -173,9 +172,9 @@ class _EditParticipantRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<EditGroupCubit>();
-    final own = identical(state.adminId, participant.id);
+    final own = state.isSelectedAdmin(participant);
     final protected = state.isProtected(participant);
-    final showAdminChoice = state.group?.adminParticipantKey == null && !own;
+    final showAdminChoice = state.shouldShowAdminChoice(participant);
     final nameMissing = state.showFieldErrors && participant.name.trim().isEmpty;
     final canEdit = state.canEdit;
 

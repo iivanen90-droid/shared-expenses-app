@@ -97,7 +97,7 @@ final class EditGroupCubit extends SafeCubitWrapper<EditGroupState> {
 
   void selectAdmin(Object id) {
     if (!state.canEdit) return;
-    if (state.group?.adminParticipantKey != null) return;
+    if (state.hasSavedAdmin) return;
 
     final participantExists = state.participants.any((participant) => identical(participant.id, id));
     if (!participantExists) return;

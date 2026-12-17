@@ -26,6 +26,18 @@ abstract class EditGroupState with _$EditGroupState {
 
   bool get canEdit => status == EditGroupStatus.editing;
   bool get adminMissing => participants.isNotEmpty && adminId == null;
+  bool get hasSavedAdmin => group?.adminParticipantKey != null;
+
+  bool get shouldShowAdminPrompt => !hasSavedAdmin && participants.isNotEmpty;
+
+  bool isSelectedAdmin(EditParticipant participant) {
+    return identical(adminId, participant.id);
+  }
+
+  bool shouldShowAdminChoice(EditParticipant participant) {
+    if (hasSavedAdmin) return false;
+    return !isSelectedAdmin(participant);
+  }
 
   bool isProtected(EditParticipant participant) {
     final adminKey = group?.adminParticipantKey;
