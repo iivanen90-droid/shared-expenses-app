@@ -511,10 +511,9 @@ void main() {
 
         final submit = find.bySemanticsIdentifier('expense_submit');
         expect(find.text('Переказ можна зберегти лише у валюті групи (UAH).'), findsOneWidget);
-        expect(
-          tester.widget<FilledButton>(find.descendant(of: submit, matching: find.byType(FilledButton))).onPressed,
-          isNull,
-        );
+        final submitButtonFinder = find.descendant(of: submit, matching: find.byType(FilledButton));
+        final submitButton = tester.widget<FilledButton>(submitButtonFinder);
+        expect(submitButton.onPressed, isNull);
         expect(expenses.attempts, 0);
 
         await selectCurrency('UAH');

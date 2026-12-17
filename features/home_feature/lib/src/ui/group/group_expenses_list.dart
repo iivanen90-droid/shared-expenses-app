@@ -84,16 +84,20 @@ class _ExpenseRow extends StatelessWidget {
       return LocaleKeys.groupExpensePaidBy.tr(context: context, args: [expense.payer]);
     }
 
-    final sender = expense.payer;
+    var senderLabel = expense.payer;
+    var recipientLabel = recipient;
     final recipientIndex = expense.transferRecipientIndex;
-    if (sender == recipient && recipientIndex != null) {
-      return LocaleKeys.groupRecordedTransfer.tr(
-        context: context,
-        args: ['$sender (${expense.payerIndex + 1})', '$recipient (${recipientIndex + 1})'],
-      );
+
+    if (senderLabel == recipientLabel) {
+      if (recipientIndex != null) {
+        final senderNumber = expense.payerIndex + 1;
+        final recipientNumber = recipientIndex + 1;
+        senderLabel = '$senderLabel ($senderNumber)';
+        recipientLabel = '$recipientLabel ($recipientNumber)';
+      }
     }
 
-    return LocaleKeys.groupRecordedTransfer.tr(context: context, args: [sender, recipient]);
+    return LocaleKeys.groupRecordedTransfer.tr(context: context, args: [senderLabel, recipientLabel]);
   }
 
   @override

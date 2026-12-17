@@ -167,6 +167,7 @@ class _ExpenseFormState extends State<_ExpenseForm> {
     final payerError = hasPayerError ? payerErrorKey : null;
     final hasRecipientError = state.errors.contains(ExpenseField.recipient);
     final recipientError = hasRecipientError ? LocaleKeys.transferChooseRecipient : null;
+    final saveFailureKey = isTransfer ? LocaleKeys.transferSaveFailed : LocaleKeys.expenseSaveFailed;
 
     final transferBlocked = needsParticipants || invalidTransferCurrency;
     final canSubmit = enabled && !transferBlocked;
@@ -294,7 +295,10 @@ class _ExpenseFormState extends State<_ExpenseForm> {
           _ParticipantField(
             key: ValueKey(state.payerIndex),
             identifier: 'transfer_recipient',
-            participants: Map.of(participants)..remove(state.payerIndex),
+            participants: {
+              for (final entry in participants.entries)
+                if (entry.key != state.payerIndex) entry.key: entry.value,
+            },
             selected: state.transferRecipientIndex,
             enabled: enabled && !needsParticipants,
             onChanged: cubit.chooseTransferRecipient,
@@ -310,7 +314,7 @@ class _ExpenseFormState extends State<_ExpenseForm> {
           _ExpenseSplit(participants: participants, state: state, enabled: enabled, currency: currency, digits: digits),
         if (state.saveFailed)
           Text(
-            (isTransfer ? LocaleKeys.transferSaveFailed : LocaleKeys.expenseSaveFailed).tr(context: context),
+            saveFailureKey.tr(context: context),
             style: TextStyle(color: context.colors.error),
           ),
         const SizedBox(height: 16),

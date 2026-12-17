@@ -88,10 +88,9 @@ class _CurrencyPickerState extends State<CurrencyPicker> {
                             if (left.code == recommended) return -1;
                             if (right.code == recommended) return 1;
                           }
-                          return left
-                              .name(languageCode)
-                              .toLowerCase()
-                              .compareTo(right.name(languageCode).toLowerCase());
+                          final leftName = left.name(languageCode).toLowerCase();
+                          final rightName = right.name(languageCode).toLowerCase();
+                          return leftName.compareTo(rightName);
                         });
                   if (currencies.isEmpty) return Center(child: Text(LocaleKeys.currencyNoResults.tr(context: context)));
                   return ListView.builder(
