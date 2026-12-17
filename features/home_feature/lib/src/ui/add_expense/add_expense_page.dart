@@ -106,14 +106,23 @@ class _ExpenseFormState extends State<_ExpenseForm> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => CurrencyPicker(selectedCode: selectedCode, recommendedCode: widget.group.currencyCode),
+      builder: (_) {
+        final recommendedCode = widget.group.currencyCode;
+        return CurrencyPicker(selectedCode: selectedCode, recommendedCode: recommendedCode);
+      },
     );
-    if (context.mounted && currency != null) cubit.chooseTransferCurrency(currency.code);
+
+    if (!context.mounted) return;
+    if (currency == null) return;
+
+    cubit.chooseTransferCurrency(currency.code);
   }
 
   void _showExpenseCurrencyUnavailable(BuildContext context) {
     final message = LocaleKeys.expenseCurrencyUnavailable.tr(context: context);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    final snackBar = SnackBar(content: Text(message));
+
+    ScaffoldMessenger.of(context).showSnackBar(snackBar);
   }
 
   @override
@@ -123,22 +132,42 @@ class _ExpenseFormState extends State<_ExpenseForm> {
     final enabled = state.status == AddExpenseStatus.editing;
     final isTransfer = state.mode == AddExpenseMode.transfer;
     final groupCurrency = widget.group.currencyCode;
-    final currency = isTransfer ? state.transferCurrencyCode ?? groupCurrency : groupCurrency;
     final digits = expenseFractionDigits(groupCurrency);
     final locale = context.locale.toString();
-    final participantNames = widget.group.participants;
-    final participants = (isTransfer ? groupParticipantLabels(participantNames) : participantNames).asMap();
+
+    var currency = groupCurrency;
+    var participantLabels = widget.group.participants;
+    var payerLabel = LocaleKeys.expensePaidBy;
+    var payerErrorKey = LocaleKeys.expensePayerRequired;
+    var invalidTransferCurrency = false;
+    var needsParticipants = false;
+
+    final VoidCallback chooseCurrency;
+
+    if (isTransfer) {
+      final selectedCurrency = state.transferCurrencyCode ?? groupCurrency;
+
+      currency = selectedCurrency;
+      participantLabels = groupParticipantLabels(widget.group.participants);
+      payerLabel = LocaleKeys.transferFrom;
+      payerErrorKey = LocaleKeys.transferChooseSender;
+
+      invalidTransferCurrency = selectedCurrency != groupCurrency;
+      needsParticipants = participantLabels.length < 2;
+      chooseCurrency = () => _chooseTransferCurrency(context, cubit, selectedCurrency);
+    } else {
+      chooseCurrency = () => _showExpenseCurrencyUnavailable(context);
+    }
+
+    final participants = participantLabels.asMap();
+
     final titleError = state.errors.contains(ExpenseField.title);
     final amountError = state.errors.contains(ExpenseField.amount);
-    final payerLabel = isTransfer ? LocaleKeys.transferFrom : LocaleKeys.expensePaidBy;
-    final payerErrorKey = isTransfer ? LocaleKeys.transferChooseSender : LocaleKeys.expensePayerRequired;
-    final payerError = state.errors.contains(ExpenseField.payer) ? payerErrorKey : null;
-    final invalidTransferCurrency = isTransfer && currency != groupCurrency;
-    final needsParticipants = isTransfer && participants.length < 2;
-    final canSubmit = enabled && !needsParticipants && !invalidTransferCurrency;
-    final VoidCallback chooseCurrency = isTransfer
-        ? () => _chooseTransferCurrency(context, cubit, currency)
-        : () => _showExpenseCurrencyUnavailable(context);
+    final hasPayerError = state.errors.contains(ExpenseField.payer);
+    final payerError = hasPayerError ? payerErrorKey : null;
+
+    final transferBlocked = needsParticipants || invalidTransferCurrency;
+    final canSubmit = enabled && !transferBlocked;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -160,7 +189,14 @@ class _ExpenseFormState extends State<_ExpenseForm> {
             ),
           ],
           selected: {state.mode.name},
-          onSelectionChanged: enabled ? (modes) => cubit.chooseMode(AddExpenseMode.values.byName(modes.single)) : null,
+          onSelectionChanged: enabled
+              ? (modes) {
+                  final selectedName = modes.single;
+                  final selectedMode = AddExpenseMode.values.byName(selectedName);
+
+                  cubit.chooseMode(selectedMode);
+                }
+              : null,
         ),
         const SizedBox(height: 16),
         Row(

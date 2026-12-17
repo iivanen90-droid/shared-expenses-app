@@ -31,28 +31,38 @@ final class AddExpenseCubit extends SafeCubitWrapper<AddExpenseState> {
   void changeAmount(String value) => _edit(state.copyWith(amount: value), ExpenseField.amount);
   void chooseCategory(ExpenseCategory? category) => _edit(state.copyWith(category: category));
   void chooseMode(AddExpenseMode mode) {
-    final recipient = state.transferRecipientIndex;
-    _edit(
-      state.copyWith(
-        mode: mode,
-        errors: const {},
-        transferRecipientIndex: recipient == state.payerIndex ? null : recipient,
-      ),
-    );
+    var recipient = state.transferRecipientIndex;
+
+    if (recipient == state.payerIndex) {
+      recipient = null;
+    }
+
+    _edit(state.copyWith(mode: mode, errors: const {}, transferRecipientIndex: recipient));
   }
 
   void choosePayer(int? index) {
-    final recipient = state.transferRecipientIndex;
-    final clearsRecipient = state.mode == AddExpenseMode.transfer && recipient == index;
-    _edit(
-      state.copyWith(payerIndex: index, transferRecipientIndex: clearsRecipient ? null : recipient),
-      ExpenseField.payer,
-    );
+    var recipient = state.transferRecipientIndex;
+
+    if (state.mode == AddExpenseMode.transfer) {
+      if (recipient == index) {
+        recipient = null;
+      }
+    }
+
+    final updatedState = state.copyWith(payerIndex: index, transferRecipientIndex: recipient);
+    _edit(updatedState, ExpenseField.payer);
   }
 
-  void chooseTransferRecipient(int? index) =>
-      _edit(state.copyWith(transferRecipientIndex: index), ExpenseField.recipient);
-  void chooseTransferCurrency(String code) => _edit(state.copyWith(transferCurrencyCode: code), ExpenseField.currency);
+  void chooseTransferRecipient(int? index) {
+    final updatedState = state.copyWith(transferRecipientIndex: index);
+    _edit(updatedState, ExpenseField.recipient);
+  }
+
+  void chooseTransferCurrency(String code) {
+    final updatedState = state.copyWith(transferCurrencyCode: code);
+    _edit(updatedState, ExpenseField.currency);
+  }
+
   void chooseDate(DateTime date) => _edit(state.copyWith(date: date));
 
   void chooseParticipant(int index, {required bool selected}) {

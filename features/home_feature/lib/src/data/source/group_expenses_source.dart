@@ -50,13 +50,32 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
         final amount = expense.amountInMinorUnits;
         final participantCount = participants.length;
 
-        final validPayer = payer >= 0 && payer < participantCount;
-        final validRecipient = recipient >= 0 && recipient < participantCount;
-        final distinctParticipants = payer != recipient;
-        final hasSplit = expense.splitParticipantIndices.isNotEmpty;
-        final validAmount = amount > 0 && amount <= maxExactMinorUnits;
+        bool isValidParticipantIndex(int index) {
+          if (index < 0) return false;
+          return index < participantCount;
+        }
 
-        if (!validPayer || !validRecipient || !distinctParticipants || hasSplit || !validAmount) {
+        if (!isValidParticipantIndex(payer)) {
+          throw StateError('Invalid transfer');
+        }
+
+        if (!isValidParticipantIndex(recipient)) {
+          throw StateError('Invalid transfer');
+        }
+
+        if (payer == recipient) {
+          throw StateError('Invalid transfer');
+        }
+
+        if (expense.splitParticipantIndices.isNotEmpty) {
+          throw StateError('Invalid transfer');
+        }
+
+        if (amount <= 0) {
+          throw StateError('Invalid transfer');
+        }
+
+        if (amount > maxExactMinorUnits) {
           throw StateError('Invalid transfer');
         }
       }

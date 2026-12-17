@@ -72,15 +72,26 @@ final class GroupExpensesInteractorImpl implements GroupExpensesInteractor {
     final amount = parseExpenseAmount(draft.amount, fractionDigits);
     final sender = draft.payerIndex;
     final count = group.participants.length;
-    final errors = {
-      if (title.isEmpty) ExpenseField.title,
-      if (amount == null) ExpenseField.amount,
-      if (sender == null || sender < 0 || sender >= count) ExpenseField.payer,
-      if (recipientIndex == null || recipientIndex < 0 || recipientIndex >= count || recipientIndex == sender)
-        ExpenseField.recipient,
-      if (currencyCode != group.currencyCode) ExpenseField.currency,
-    };
-    if (amount == null || sender == null || recipientIndex == null || errors.isNotEmpty) return Left(errors);
+
+    bool isValidParticipantIndex(int? index) {
+      if (index == null) return false;
+      if (index < 0) return false;
+      return index < count;
+    }
+
+    final errors = <ExpenseField>{};
+
+    if (title.isEmpty) errors.add(ExpenseField.title);
+    if (amount == null) errors.add(ExpenseField.amount);
+    if (!isValidParticipantIndex(sender)) errors.add(ExpenseField.payer);
+    if (!isValidParticipantIndex(recipientIndex)) errors.add(ExpenseField.recipient);
+    if (recipientIndex == sender) errors.add(ExpenseField.recipient);
+    if (currencyCode != group.currencyCode) errors.add(ExpenseField.currency);
+
+    if (amount == null) return Left(errors);
+    if (sender == null) return Left(errors);
+    if (recipientIndex == null) return Left(errors);
+    if (errors.isNotEmpty) return Left(errors);
 
     return Right(
       NewGroupExpense(
