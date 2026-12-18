@@ -49,6 +49,7 @@ final class EditGroupCubit extends SafeCubitWrapper<EditGroupState> {
 
     final keys = <int>{};
     final operations = result.getOrElse((_) => const []);
+    final participantCount = group.participants.length;
     for (final operation in operations) {
       final indices = [
         operation.payerIndex,
@@ -56,7 +57,8 @@ final class EditGroupCubit extends SafeCubitWrapper<EditGroupState> {
         if (operation.transferRecipientIndex case final int recipient) recipient,
       ];
       for (final index in indices) {
-        if (index < 0 || index >= group.participants.length) return null;
+        if (index < 0) return null;
+        if (index >= participantCount) return null;
         keys.add(group.participantKeyAt(index));
       }
     }
