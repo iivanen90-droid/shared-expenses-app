@@ -1,4 +1,5 @@
 import 'package:core/core.dart';
+import 'package:home_feature/src/domain/entity/group_edit.dart';
 import 'package:home_feature/src/data/mapper/home_group_mapper.dart';
 import 'package:home_feature/src/data/model/home_group_record.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
@@ -51,6 +52,16 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
       }
     }
     return Right(_mapper.toDomain(record));
+  }
+
+  @override
+  Future<Either<GroupEditFailure, HomeGroup>> saveEdit(HomeGroup original, GroupEdit edit) async {
+    try {
+      final result = await _source.saveEdit(original, edit);
+      return result.map(_mapper.toDomain);
+    } on Exception {
+      return const Left(GroupEditFailure.unavailable);
+    }
   }
 
   @override

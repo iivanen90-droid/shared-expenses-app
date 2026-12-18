@@ -1,4 +1,5 @@
 import 'package:core/core.dart';
+import 'package:home_feature/src/domain/entity/group_edit.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/domain/repository/home_groups_repository.dart';
 
@@ -6,6 +7,7 @@ abstract interface class HomeGroupsInteractor {
   Stream<Either<GroupsStorageFailure, List<HomeGroup>>> watchGroups();
   Future<Either<GroupsStorageFailure, HomeGroup>> create(NewGroup group);
   Future<Either<GroupsStorageFailure, HomeGroup?>> getGroupById(int id);
+  Future<Either<GroupEditFailure, HomeGroup>> saveEdit(HomeGroup original, GroupEdit edit);
 }
 
 final class HomeGroupsInteractorImpl implements HomeGroupsInteractor {
@@ -21,4 +23,8 @@ final class HomeGroupsInteractorImpl implements HomeGroupsInteractor {
 
   @override
   Future<Either<GroupsStorageFailure, HomeGroup?>> getGroupById(int id) => _repository.getGroupById(id);
+
+  @override
+  Future<Either<GroupEditFailure, HomeGroup>> saveEdit(HomeGroup original, GroupEdit edit) =>
+      _repository.saveEdit(original, edit);
 }

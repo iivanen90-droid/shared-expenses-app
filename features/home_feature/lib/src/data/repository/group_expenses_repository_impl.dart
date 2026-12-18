@@ -17,7 +17,8 @@ final class GroupExpensesRepositoryImpl implements GroupExpensesRepository {
     if (group.stableId.isEmpty) return const Right([]);
     try {
       final records = await _source.load(group.stableId);
-      return Right(List<GroupExpense>.unmodifiable(records.map(_mapper.toDomain)));
+      final expenses = records.map((record) => _mapper.toDomain(group, record));
+      return Right(List<GroupExpense>.unmodifiable(expenses));
     } on Object {
       return const Left(ExpensesStorageFailure());
     }
@@ -27,7 +28,8 @@ final class GroupExpensesRepositoryImpl implements GroupExpensesRepository {
   Future<Either<ExpensesStorageFailure, Unit>> add(HomeGroup group, NewGroupExpense expense) async {
     if (group.stableId.isEmpty) return const Left(ExpensesStorageFailure());
     try {
-      await _source.insert(group.id, group.participants, _mapper.toRecord(group, expense));
+      final record = _mapper.toRecord(group, expense);
+      await _source.insert(group, record);
       return const Right(unit);
     } on Object {
       return const Left(ExpensesStorageFailure());

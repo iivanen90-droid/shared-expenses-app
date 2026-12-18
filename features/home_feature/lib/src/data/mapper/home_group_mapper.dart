@@ -20,6 +20,8 @@ final class HomeGroupMapper {
     currencyCode: record.currencyCode,
     participants: List<String>.unmodifiable(record.participants),
     stableId: record.stableId,
+    participantKeys: List<int>.unmodifiable(record.participantKeys),
+    adminParticipantKey: record.adminParticipantKey,
     remoteState: GroupRemoteState.values.firstWhere(
       (value) => value.name == record.remoteState,
       orElse: () => GroupRemoteState.notConfirmed,

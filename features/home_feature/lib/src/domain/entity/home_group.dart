@@ -11,6 +11,8 @@ final class HomeGroup {
     required this.participants,
     this.stableId = '',
     this.remoteState = GroupRemoteState.localOnly,
+    this.participantKeys = const [],
+    this.adminParticipantKey,
   });
 
   final int id;
@@ -20,4 +22,18 @@ final class HomeGroup {
   final List<String> participants;
   final String stableId;
   final GroupRemoteState remoteState;
+  final List<int> participantKeys;
+  final int? adminParticipantKey;
+
+  // Legacy groups stored identity by position. Keep those keys valid after the first edit.
+  int participantKeyAt(int index) {
+    if (participantKeys.isEmpty) return index;
+    return participantKeys[index];
+  }
+
+  int participantIndexOf(int key) {
+    if (participantKeys.isNotEmpty) return participantKeys.indexOf(key);
+    if (key < 0) return -1;
+    return key < participants.length ? key : -1;
+  }
 }

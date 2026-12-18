@@ -30,6 +30,13 @@ class GroupDetailsPage extends StatelessWidget {
             savingParticipant: state.savingParticipant,
             onSelectParticipant: cubit.selectParticipant,
             onRetryExpenses: state.expensesFailed ? cubit.refreshExpenses : null,
+            onEdit: () async {
+              final saved = await context.pushTo<bool>(EditGroupRoute(groupId: group.id));
+              if (!context.mounted) return;
+              if (saved != true) return;
+
+              await cubit.initialize(group.id);
+            },
             onAddExpense: () async {
               final added = await context.pushTo<bool>(AddExpenseRoute(groupId: group.id)) ?? false;
               if (!context.mounted) return false;

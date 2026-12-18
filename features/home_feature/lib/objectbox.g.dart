@@ -23,7 +23,7 @@ final _entities = <obx_int.ModelEntity>[
   obx_int.ModelEntity(
     id: const obx_int.IdUid(1, 6336814861840697651),
     name: 'HomeGroupRecord',
-    lastPropertyId: const obx_int.IdUid(8, 8799233779041696484),
+    lastPropertyId: const obx_int.IdUid(11, 8243139503185231268),
     flags: 0,
     properties: <obx_int.ModelProperty>[
       obx_int.ModelProperty(id: const obx_int.IdUid(1, 6004446118698529974), name: 'id', type: 6, flags: 1),
@@ -34,6 +34,24 @@ final _entities = <obx_int.ModelEntity>[
       obx_int.ModelProperty(id: const obx_int.IdUid(6, 7932969139488077501), name: 'stableId', type: 9, flags: 0),
       obx_int.ModelProperty(id: const obx_int.IdUid(7, 7186930330856829581), name: 'ownerId', type: 9, flags: 0),
       obx_int.ModelProperty(id: const obx_int.IdUid(8, 8799233779041696484), name: 'remoteState', type: 9, flags: 0),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(9, 3185934837659812548),
+        name: 'participantKeys',
+        type: 26,
+        flags: 0,
+      ),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(10, 6462130262682332976),
+        name: 'nextParticipantKey',
+        type: 6,
+        flags: 0,
+      ),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(11, 8243139503185231268),
+        name: 'adminParticipantKey',
+        type: 6,
+        flags: 0,
+      ),
     ],
     relations: <obx_int.ModelRelation>[],
     backlinks: <obx_int.ModelBacklink>[],
@@ -191,7 +209,8 @@ obx_int.ModelDefinition getObjectBoxModel() {
         final stableIdOffset = fbb.writeString(object.stableId);
         final ownerIdOffset = fbb.writeString(object.ownerId);
         final remoteStateOffset = fbb.writeString(object.remoteState);
-        fbb.startTable(9);
+        final participantKeysOffset = fbb.writeListInt32(object.participantKeys);
+        fbb.startTable(12);
         fbb.addInt64(0, object.id);
         fbb.addOffset(1, nameOffset);
         fbb.addOffset(2, emojiOffset);
@@ -200,6 +219,9 @@ obx_int.ModelDefinition getObjectBoxModel() {
         fbb.addOffset(5, stableIdOffset);
         fbb.addOffset(6, ownerIdOffset);
         fbb.addOffset(7, remoteStateOffset);
+        fbb.addOffset(8, participantKeysOffset);
+        fbb.addInt64(9, object.nextParticipantKey);
+        fbb.addInt64(10, object.adminParticipantKey);
         fbb.finish(fbb.endTable());
         return object.id;
       },
@@ -217,6 +239,12 @@ obx_int.ModelDefinition getObjectBoxModel() {
         final stableIdParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 14, '');
         final ownerIdParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 16, '');
         final remoteStateParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 18, '');
+        final participantKeysParam = const fb.ListReader<int>(
+          fb.Int32Reader(),
+          lazy: false,
+        ).vTableGet(buffer, rootOffset, 20, []);
+        final nextParticipantKeyParam = const fb.Int64Reader().vTableGet(buffer, rootOffset, 22, 0);
+        final adminParticipantKeyParam = const fb.Int64Reader().vTableGetNullable(buffer, rootOffset, 24);
         final object = HomeGroupRecord(
           id: idParam,
           name: nameParam,
@@ -226,6 +254,9 @@ obx_int.ModelDefinition getObjectBoxModel() {
           stableId: stableIdParam,
           ownerId: ownerIdParam,
           remoteState: remoteStateParam,
+          participantKeys: participantKeysParam,
+          nextParticipantKey: nextParticipantKeyParam,
+          adminParticipantKey: adminParticipantKeyParam,
         );
 
         return object;
@@ -383,6 +414,15 @@ class HomeGroupRecord_ {
 
   /// See [HomeGroupRecord.remoteState].
   static final remoteState = obx.QueryStringProperty<HomeGroupRecord>(_entities[0].properties[7]);
+
+  /// See [HomeGroupRecord.participantKeys].
+  static final participantKeys = obx.QueryIntegerVectorProperty<HomeGroupRecord>(_entities[0].properties[8]);
+
+  /// See [HomeGroupRecord.nextParticipantKey].
+  static final nextParticipantKey = obx.QueryIntegerProperty<HomeGroupRecord>(_entities[0].properties[9]);
+
+  /// See [HomeGroupRecord.adminParticipantKey].
+  static final adminParticipantKey = obx.QueryIntegerProperty<HomeGroupRecord>(_entities[0].properties[10]);
 }
 
 /// [GroupExpenseRecord] entity fields to define ObjectBox queries.
