@@ -555,17 +555,11 @@ void main() {
       tester,
       translations,
       () async {
-        Future<void> tapAndSettle(Finder target) async {
-          await tester.ensureVisible(target);
-          await tester.tap(target);
-          await tester.pumpAndSettle();
-        }
-
         Future<void> selectCurrency(String code) async {
-          await tapAndSettle(find.bySemanticsIdentifier('expense_currency'));
+          await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('expense_currency'));
           await tester.enterText(find.byKey(const ValueKey('currency_search')), code);
           await tester.pumpAndSettle();
-          await tapAndSettle(find.widgetWithText(ListTile, code).hitTestable());
+          await _tapVisibleAndSettle(tester, find.widgetWithText(ListTile, code).hitTestable());
         }
 
         await _openTransferForm(tester, 'Transfer trip');
@@ -588,20 +582,20 @@ void main() {
         final amountInput = find.descendant(of: amount, matching: find.byType(EditableText));
         expect(tester.widget<EditableText>(amountInput).controller.text, '40,00');
 
-        await tapAndSettle(find.bySemanticsIdentifier('expense_payer'));
-        await tapAndSettle(find.text('Alex').last);
-        await tapAndSettle(find.bySemanticsIdentifier('transfer_recipient'));
-        await tapAndSettle(find.text('Sam').last);
+        await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('expense_payer'));
+        await _tapVisibleAndSettle(tester, find.text('Alex').last);
+        await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('transfer_recipient'));
+        await _tapVisibleAndSettle(tester, find.text('Sam').last);
 
-        await tapAndSettle(submit);
+        await _tapVisibleAndSettle(tester, submit);
         expect(find.text('Не вдалося зберегти переказ. Спробуйте ще раз.'), findsOneWidget);
-        await tapAndSettle(submit);
+        await _tapVisibleAndSettle(tester, submit);
         expect(expenses.attempts, 2);
         expect(expenses.saved?.transferRecipientIndex, 1);
         expect(expenses.saved?.splitIndices, isEmpty);
         expect(find.text('Hotel repayment'), findsOneWidget);
         expect(find.text('Переказ · Alex → Sam'), findsOneWidget);
-        await tapAndSettle(find.text('Баланси'));
+        await _tapVisibleAndSettle(tester, find.text('Баланси'));
         expect(find.text('−60,00 UAH').hitTestable(), findsOneWidget);
         expect(find.text('+60,00 UAH').hitTestable(), findsOneWidget);
       },
@@ -696,7 +690,6 @@ void main() {
       expect(find.text('Введіть ім’я учасника'), findsOneWidget);
       expect(repository.attempts, 0);
       final first = find.byType(TextFormField).at(1);
-      await tester.enterText(first, 'First draft');
       await tester.enterText(first, 'Remove me');
       await tester.ensureVisible(add);
       await tester.tap(add);

@@ -84,22 +84,32 @@ void main() {
     expect(protected, const Left<GroupEditFailure, HomeGroupRecord>(GroupEditFailure.ownParticipant));
   }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
 
-  test('a new operation blocks deletion at save and leaves the group and records untouched', () async {
-    final draft = _edit(retainedParticipants);
-    await operations.insert(original, _operation(id: 'expense', payer: 2, split: [1]));
-    await operations.insert(original, _operation(id: 'repayment', payer: 1, recipient: 2));
+  final blockedOperations = [
+    _operation(id: 'expense', payer: 2, split: [1]),
+    _operation(id: 'transfer-sender', payer: 1, recipient: 2),
+    _operation(id: 'transfer-recipient', payer: 2, recipient: 1),
+  ];
 
-    final result = await groups.saveEdit(original, draft);
-    expect(result, const Left<GroupEditFailure, HomeGroupRecord>(GroupEditFailure.participantHasHistory));
+  for (final operation in blockedOperations) {
+    test('blocks participant removal: ${operation.stableId}', () async {
+      final draft = _edit(retainedParticipants);
+      await operations.insert(original, operation);
 
-    final unchanged = await groups.getGroupById(original.id);
-    expect(unchanged?.name, 'Trip');
-    expect(unchanged?.participants, original.participants);
-    final records = await operations.load(original.stableId);
-    final expense = records.singleWhere((record) => record.stableId == 'expense');
-    expect(expense.splitParticipantIndices, [1]);
-    expect(expense.payerIndex, 2);
-  }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
+      final result = await groups.saveEdit(original, draft);
+      expect(result, const Left<GroupEditFailure, HomeGroupRecord>(GroupEditFailure.participantHasHistory));
+
+      final unchanged = await groups.getGroupById(original.id);
+      expect(unchanged?.name, 'Trip');
+      expect(unchanged?.participants, original.participants);
+
+      final records = await operations.load(original.stableId);
+      final stored = records.single;
+
+      expect(stored.payerIndex, operation.payerIndex);
+      expect(stored.splitParticipantIndices, operation.splitParticipantIndices);
+      expect(stored.transferRecipientIndex, operation.transferRecipientIndex);
+    }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
+  }
 }
 
 GroupEdit _edit(List<GroupParticipantEdit> participants) =>

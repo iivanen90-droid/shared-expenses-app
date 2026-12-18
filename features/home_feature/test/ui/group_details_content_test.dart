@@ -80,7 +80,7 @@ void main() {
     _translations = _TranslationsLoader(translations);
   });
 
-  testWidgets('empty group opens expense entry and keeps other actions as placeholders', (tester) async {
+  testWidgets('empty group opens expense entry and displays group actions', (tester) async {
     var opens = 0;
     await _openGroup(
       tester,
