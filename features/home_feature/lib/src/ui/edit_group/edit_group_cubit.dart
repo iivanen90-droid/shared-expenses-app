@@ -118,9 +118,17 @@ final class EditGroupCubit extends SafeCubitWrapper<EditGroupState> {
       if (history.contains(key)) return GroupEditFailure.participantHasHistory;
     }
 
-    final participants = state.participants.where((item) => !identical(item.id, participant.id)).toList();
-    final adminId = identical(state.adminId, participant.id) ? null : state.adminId;
-    emit(state.copyWith(participants: participants, adminId: adminId, saveFailure: null));
+    final remainingParticipants = state.participants.where((item) => !identical(item.id, participant.id));
+    final participants = remainingParticipants.toList();
+
+    var adminId = state.adminId;
+    if (state.isSelectedAdmin(participant)) {
+      adminId = null;
+    }
+
+    final updatedState = state.copyWith(participants: participants, adminId: adminId, saveFailure: null);
+
+    emit(updatedState);
     return null;
   }
 
@@ -133,8 +141,13 @@ final class EditGroupCubit extends SafeCubitWrapper<EditGroupState> {
     final participants = <GroupParticipantEdit>[];
     int? adminIndex;
     for (final (index, participant) in state.participants.indexed) {
-      participants.add((key: participant.key, name: participant.name.trim()));
-      if (identical(participant.id, state.adminId)) adminIndex = index;
+      final name = participant.name.trim();
+
+      participants.add((key: participant.key, name: name));
+
+      if (state.isSelectedAdmin(participant)) {
+        adminIndex = index;
+      }
     }
 
     final hasUnnamedParticipant = participants.any((participant) => participant.name.isEmpty);

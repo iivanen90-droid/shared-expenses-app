@@ -161,7 +161,13 @@ class _EditParticipantRow extends StatelessWidget {
     final failure = cubit.removeParticipant(participant);
     if (failure == null) return;
 
-    final key = failure == GroupEditFailure.unavailable ? LocaleKeys.editGroupHistoryUnavailable : _failureKey(failure);
+    final String key;
+
+    if (failure == GroupEditFailure.unavailable) {
+      key = LocaleKeys.editGroupHistoryUnavailable;
+    } else {
+      key = _failureKey(failure);
+    }
     final message = key.tr(context: context);
     final snackBar = SnackBar(content: Text(message));
     final messenger = ScaffoldMessenger.of(context);

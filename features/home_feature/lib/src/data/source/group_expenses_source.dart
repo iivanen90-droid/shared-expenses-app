@@ -39,8 +39,18 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
     final database = await _openDatabase();
     final participants = expectedGroup.participants;
     database.write(() {
-      final group = database.box<HomeGroupRecord>().get(expectedGroup.id);
-      if (group == null || group.stableId != expense.groupStableId || group.currencyCode != expense.currencyCode) {
+      final groups = database.box<HomeGroupRecord>();
+      final group = groups.get(expectedGroup.id);
+
+      if (group == null) {
+        throw StateError('Expense group changed');
+      }
+
+      if (group.stableId != expense.groupStableId) {
+        throw StateError('Expense group changed');
+      }
+
+      if (group.currencyCode != expense.currencyCode) {
         throw StateError('Expense group changed');
       }
       if (!listEquals(group.participants, participants)) {
