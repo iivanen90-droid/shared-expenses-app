@@ -104,20 +104,39 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
   @override
   Future<Either<GroupEditFailure, HomeGroupRecord>> saveEdit(HomeGroup original, GroupEdit edit) async {
     final database = await openDatabase();
+
     return database.write(() {
       final groups = database.box<HomeGroupRecord>();
       final group = groups.get(original.id);
-      if (group == null) return const Left(GroupEditFailure.unavailable);
-      if (!_matchesOriginal(group, original)) return const Left(GroupEditFailure.conflict);
+
+      if (group == null) {
+        return const Left(GroupEditFailure.unavailable);
+      }
+
+      final matchesOriginal = _matchesOriginal(group, original);
+      if (!matchesOriginal) {
+        return const Left(GroupEditFailure.conflict);
+      }
 
       final name = edit.name.trim();
       final emoji = edit.emoji.trim();
-      if (name.isEmpty || emoji.isEmpty) return const Left(GroupEditFailure.invalid);
+
+      if (name.isEmpty) {
+        return const Left(GroupEditFailure.invalid);
+      }
+
+      if (emoji.isEmpty) {
+        return const Left(GroupEditFailure.invalid);
+      }
 
       final prepared = _prepareParticipants(group, original, edit);
-      return prepared.match(Left.new, (participants) {
-        final remapped = _remapOperations(database, group, participants.updatedIndices);
-        if (!remapped) return const Left(GroupEditFailure.participantHasHistory);
+
+      return prepared.match((failure) => Left(failure), (participants) {
+        final operationsRemapped = _remapOperations(database, group, participants.updatedIndices);
+
+        if (!operationsRemapped) {
+          return const Left(GroupEditFailure.participantHasHistory);
+        }
 
         group.name = name;
         group.emoji = emoji;
@@ -125,6 +144,7 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
         group.participantKeys = participants.keys;
         group.nextParticipantKey = participants.nextKey;
         group.adminParticipantKey = participants.adminKey;
+
         groups.put(group, mode: PutMode.update);
 
         return Right(group);
