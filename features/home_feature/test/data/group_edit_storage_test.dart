@@ -4,9 +4,11 @@ import 'package:core/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:home_feature/home_feature.dart';
 import 'package:home_feature/objectbox.g.dart';
+import 'package:home_feature/src/data/mapper/group_expense_mapper.dart';
 import 'package:home_feature/src/data/mapper/home_group_mapper.dart';
 import 'package:home_feature/src/data/model/group_expense_record.dart';
 import 'package:home_feature/src/data/model/home_group_record.dart';
+import 'package:home_feature/src/data/repository/group_expenses_repository_impl.dart';
 import 'package:home_feature/src/data/repository/local_group_participant_repository.dart';
 import 'package:home_feature/src/data/source/group_expenses_source.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
@@ -82,6 +84,40 @@ void main() {
     ]);
     final protected = await groups.saveEdit(updated, renameAdmin);
     expect(protected, const Left<GroupEditFailure, HomeGroupRecord>(GroupEditFailure.ownParticipant));
+  }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
+
+  test('renamed participants appear in stored expenses and transfers after reloading the group', () async {
+    final expense = _operation(id: 'expense', payer: 2, split: [3]);
+    expense.payerName = 'Alex';
+    await operations.insert(original, expense);
+
+    final transfer = _operation(id: 'transfer', payer: 3, recipient: 2);
+    transfer.payerName = 'Sam';
+    transfer.transferRecipientName = 'Alex';
+    await operations.insert(original, transfer);
+
+    final draft = _edit([
+      (key: 0, name: 'Owner'),
+      (key: 1, name: 'Unused'),
+      (key: 2, name: 'Alexander'),
+      (key: 3, name: 'Samuel'),
+    ]);
+    final result = await groups.saveEdit(original, draft);
+    expect(result.isRight(), isTrue);
+
+    final storedGroup = await groups.getGroupById(original.id);
+    final updated = const HomeGroupMapper().toDomain(storedGroup!);
+    final repository = GroupExpensesRepositoryImpl(source: operations, mapper: const GroupExpenseMapper());
+    final loaded = await repository.load(updated);
+    final expenses = loaded.getOrElse((failure) => throw StateError('Load failed: $failure'));
+
+    final savedExpense = expenses.singleWhere((item) => item.stableId == 'expense');
+    expect(savedExpense.payer, 'Alexander');
+    expect(savedExpense.transferRecipientName, isNull);
+
+    final savedTransfer = expenses.singleWhere((item) => item.stableId == 'transfer');
+    expect(savedTransfer.payer, 'Samuel');
+    expect(savedTransfer.transferRecipientName, 'Alexander');
   }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
 
   final blockedOperations = [

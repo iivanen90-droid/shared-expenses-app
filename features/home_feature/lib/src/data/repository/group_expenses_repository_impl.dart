@@ -17,7 +17,8 @@ final class GroupExpensesRepositoryImpl implements GroupExpensesRepository {
     if (group.stableId.isEmpty) return const Right([]);
     try {
       final records = await _source.load(group.stableId);
-      return Right(List<GroupExpense>.unmodifiable(records.map(_mapper.toDomain)));
+      final expenses = records.map((record) => _mapper.toDomain(group, record));
+      return Right(List<GroupExpense>.unmodifiable(expenses));
     } on Object {
       return const Left(ExpensesStorageFailure());
     }
