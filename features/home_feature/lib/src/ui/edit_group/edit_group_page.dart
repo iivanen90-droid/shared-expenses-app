@@ -17,14 +17,27 @@ class EditGroupPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (_) => DependencyProvider.get<EditGroupCubit>()..initialize(groupId),
+      create: (_) {
+        final cubit = DependencyProvider.get<EditGroupCubit>();
+        cubit.initialize(groupId);
+        return cubit;
+      },
       child: BlocConsumer<EditGroupCubit, EditGroupState>(
         listenWhen: (previous, current) => previous.status != current.status,
         listener: (context, state) {
-          if (state.status == EditGroupStatus.saved) Navigator.of(context).pop(true);
+          if (state.status == EditGroupStatus.saved) {
+            Navigator.of(context).pop(true);
+          }
         },
         builder: (context, state) {
           final saving = state.status == EditGroupStatus.saving;
+          VoidCallback? closeAction;
+
+          if (!saving) {
+            final navigator = Navigator.of(context);
+            closeAction = navigator.maybePop;
+          }
+
           return PopScope<bool>(
             canPop: !saving,
             child: Scaffold(
@@ -32,7 +45,7 @@ class EditGroupPage extends StatelessWidget {
                 leading: IconButton(
                   icon: const Icon(Icons.close),
                   tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                  onPressed: saving ? null : Navigator.of(context).maybePop,
+                  onPressed: closeAction,
                 ),
                 title: Text(LocaleKeys.editGroupTitle.tr(context: context)),
               ),
@@ -87,6 +100,21 @@ class _EditGroupForm extends StatelessWidget {
     final adminMissing = state.showFieldErrors && state.adminMissing;
     final saveFailure = state.saveFailure;
 
+    VoidCallback? selectEmojiAction;
+    if (canEdit) {
+      selectEmojiAction = () => _selectEmoji(context, cubit);
+    }
+
+    String? groupNameError;
+    if (nameMissing) {
+      groupNameError = LocaleKeys.groupNameRequired.tr(context: context);
+    }
+
+    String? saveErrorKey;
+    if (saveFailure != null) {
+      saveErrorKey = _failureKey(saveFailure);
+    }
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -95,7 +123,7 @@ class _EditGroupForm extends StatelessWidget {
           children: [
             IconButton.filledTonal(
               tooltip: LocaleKeys.groupEmoji.tr(context: context),
-              onPressed: canEdit ? () => _selectEmoji(context, cubit) : null,
+              onPressed: selectEmojiAction,
               icon: Text(state.emoji),
             ),
             const SizedBox(width: 12),
@@ -108,7 +136,7 @@ class _EditGroupForm extends StatelessWidget {
                   onChanged: cubit.changeName,
                   decoration: InputDecoration(
                     labelText: LocaleKeys.groupName.tr(context: context),
-                    errorText: nameMissing ? LocaleKeys.groupNameRequired.tr(context: context) : null,
+                    errorText: groupNameError,
                   ),
                 ),
               ),
@@ -136,7 +164,7 @@ class _EditGroupForm extends StatelessWidget {
             label: Text(LocaleKeys.groupAddParticipant.tr(context: context)),
           ),
         ),
-        if (saveFailure != null) _EditGroupError(messageKey: _failureKey(saveFailure)),
+        if (saveErrorKey != null) _EditGroupError(messageKey: saveErrorKey),
         const SizedBox(height: 16),
         Semantics(
           identifier: 'edit_group_save',
@@ -192,6 +220,19 @@ class _EditParticipantRow extends StatelessWidget {
       };
     }
 
+    String? participantNameError;
+    if (nameMissing) {
+      participantNameError = LocaleKeys.groupParticipantRequired.tr(context: context);
+    }
+
+    VoidCallback? removeAction;
+    VoidCallback? selectAdminAction;
+
+    if (canEdit) {
+      removeAction = () => _remove(context, cubit);
+      selectAdminAction = () => cubit.selectAdmin(participant.id);
+    }
+
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Column(
@@ -210,7 +251,7 @@ class _EditParticipantRow extends StatelessWidget {
                     onChanged: renameAction,
                     decoration: InputDecoration(
                       labelText: LocaleKeys.groupParticipantName.tr(context: context),
-                      errorText: nameMissing ? LocaleKeys.groupParticipantRequired.tr(context: context) : null,
+                      errorText: participantNameError,
                     ),
                   ),
                 ),
@@ -225,7 +266,7 @@ class _EditParticipantRow extends StatelessWidget {
                   identifier: 'edit_group_remove_$index',
                   child: IconButton(
                     tooltip: LocaleKeys.editGroupRemoveParticipant.tr(context: context),
-                    onPressed: canEdit ? () => _remove(context, cubit) : null,
+                    onPressed: removeAction,
                     icon: const Icon(Icons.remove_circle_outline),
                   ),
                 ),
@@ -235,7 +276,7 @@ class _EditParticipantRow extends StatelessWidget {
             Semantics(
               identifier: 'edit_group_select_me_$index',
               child: TextButton(
-                onPressed: canEdit ? () => cubit.selectAdmin(participant.id) : null,
+                onPressed: selectAdminAction,
                 child: Text(LocaleKeys.editGroupMarkAsMe.tr(context: context)),
               ),
             ),
