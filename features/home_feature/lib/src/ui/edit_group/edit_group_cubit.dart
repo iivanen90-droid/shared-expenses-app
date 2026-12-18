@@ -146,9 +146,11 @@ final class EditGroupCubit extends SafeCubitWrapper<EditGroupState> {
     final edit = GroupEdit(name: name, emoji: state.emoji, participants: participants, adminIndex: adminIndex);
     emit(state.copyWith(status: EditGroupStatus.saving, saveFailure: null));
     final result = await _groups.saveEdit(group, edit);
-    result.match(
-      (failure) => emit(state.copyWith(status: EditGroupStatus.editing, saveFailure: failure)),
-      (_) => emit(state.copyWith(status: EditGroupStatus.saved)),
+    final nextState = result.match(
+      (failure) => state.copyWith(status: EditGroupStatus.editing, saveFailure: failure),
+      (_) => state.copyWith(status: EditGroupStatus.saved),
     );
+
+    emit(nextState);
   }
 }
