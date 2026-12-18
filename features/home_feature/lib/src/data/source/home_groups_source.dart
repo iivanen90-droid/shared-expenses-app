@@ -233,11 +233,23 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
   }
 
   bool _remapOperations(ObjectBoxDatabase database, HomeGroupRecord group, Map<int, int> updatedIndices) {
-    final positionsChanged = updatedIndices.entries.any((entry) => entry.key != entry.value);
-    if (!positionsChanged && updatedIndices.length == group.participants.length) return true;
+    final positionsChanged = updatedIndices.entries.any((entry) {
+      final oldIndex = entry.key;
+      final newIndex = entry.value;
+
+      return oldIndex != newIndex;
+    });
+
+    final allParticipantsRetained = updatedIndices.length == group.participants.length;
+
+    if (!positionsChanged && allParticipantsRetained) {
+      return true;
+    }
 
     final box = database.box<GroupExpenseRecord>();
-    final query = box.query(GroupExpenseRecord_.groupStableId.equals(group.stableId)).build();
+    final condition = GroupExpenseRecord_.groupStableId.equals(group.stableId);
+    final queryBuilder = box.query(condition);
+    final query = queryBuilder.build();
     final List<GroupExpenseRecord> operations;
     try {
       operations = query.find();
