@@ -184,6 +184,14 @@ class _EditParticipantRow extends StatelessWidget {
     final nameMissing = state.showFieldErrors && participant.name.trim().isEmpty;
     final canEdit = state.canEdit;
 
+    ValueChanged<String>? renameAction;
+
+    if (!protected) {
+      renameAction = (name) {
+        cubit.renameParticipant(participant, name);
+      };
+    }
+
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Column(
@@ -199,7 +207,7 @@ class _EditParticipantRow extends StatelessWidget {
                     initialValue: participant.name,
                     enabled: canEdit,
                     readOnly: protected,
-                    onChanged: protected ? null : (name) => cubit.renameParticipant(participant, name),
+                    onChanged: renameAction,
                     decoration: InputDecoration(
                       labelText: LocaleKeys.groupParticipantName.tr(context: context),
                       errorText: nameMissing ? LocaleKeys.groupParticipantRequired.tr(context: context) : null,

@@ -19,6 +19,12 @@ void main() {
   late BoxGroupExpensesSource operations;
   late HomeGroup original;
 
+  const retainedParticipants = <GroupParticipantEdit>[
+    (key: 0, name: 'Owner'),
+    (key: 2, name: 'Alex'),
+    (key: 3, name: 'Sam'),
+  ];
+
   setUp(() async {
     final directory = await Directory.systemTemp.createTemp('tricount-edit-group-');
     groups = BoxHomeGroupsSource(storeOpener: () => Store(getObjectBoxModel(), directory: directory.path));
@@ -49,10 +55,8 @@ void main() {
     when(() => preferences.readInt(key: 'group-balances.participant.stable.edit-trip')).thenAnswer((_) async => 2);
     final currentParticipant = LocalGroupParticipantRepository(preferences: preferences);
 
-    final result = await groups.saveEdit(
-      original,
-      _edit([(key: 0, name: 'Owner'), (key: 2, name: 'Alex'), (key: 3, name: 'Sam'), (key: null, name: 'New')]),
-    );
+    final draft = _edit([...retainedParticipants, (key: null, name: 'New')]);
+    final result = await groups.saveEdit(original, draft);
     final stored = result.getOrElse((failure) => throw StateError('Edit failed: $failure'));
     final updated = const HomeGroupMapper().toDomain(stored);
     expect(updated.name, 'Updated trip');
@@ -81,7 +85,7 @@ void main() {
   }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
 
   test('a new operation blocks deletion at save and leaves the group and records untouched', () async {
-    final draft = _edit([(key: 0, name: 'Owner'), (key: 2, name: 'Alex'), (key: 3, name: 'Sam')]);
+    final draft = _edit(retainedParticipants);
     await operations.insert(original, _operation(id: 'expense', payer: 2, split: [1]));
     await operations.insert(original, _operation(id: 'repayment', payer: 1, recipient: 2));
 

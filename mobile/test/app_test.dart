@@ -487,10 +487,8 @@ void main() {
         expect(find.text('UAH'), findsOneWidget);
         final name = find.bySemanticsIdentifier('edit_group_name');
         await tester.enterText(name, 'Discarded');
-        await _tapVisibleAndSettle(
-          tester,
-          find.byTooltip(MaterialLocalizations.of(tester.element(name)).closeButtonTooltip),
-        );
+        final closeButton = find.byIcon(Icons.close);
+        await _tapVisibleAndSettle(tester, closeButton);
         expect(find.text('Edit trip'), findsOneWidget);
         expect(find.text('Discarded'), findsNothing);
 
@@ -520,7 +518,7 @@ void main() {
         );
         expect(tester.widget<EditableText>(ownerField).readOnly, isTrue);
 
-        await _tapVisibleAndSettle(tester, find.byIcon(Icons.close));
+        await _tapVisibleAndSettle(tester, closeButton);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expect(find.text('Updated trip'), findsOneWidget);

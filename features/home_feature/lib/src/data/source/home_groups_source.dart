@@ -162,9 +162,13 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
       currentIndices[original.participantKeyAt(index)] = index;
     }
 
+    final participantCount = group.participants.length;
+    final usesLegacyPositions = group.participantKeys.isEmpty;
+
     var nextKey = group.nextParticipantKey;
-    if (group.participantKeys.isEmpty && nextKey < group.participants.length) {
-      nextKey = group.participants.length;
+
+    if (usesLegacyPositions && nextKey < participantCount) {
+      nextKey = participantCount;
     }
 
     final updatedNames = <String>[];
