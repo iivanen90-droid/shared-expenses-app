@@ -650,7 +650,13 @@ void main() {
         final total = find.bySemanticsIdentifier('insights_total');
         final chart = find.bySemanticsIdentifier('insights_chart');
         final noExpenses = find.text('Немає витрат за цей період');
-        expect(find.descendant(of: total, matching: find.text('100,00 UAH')), findsOneWidget);
+
+        void expectTotal(String amount) {
+          final amountFinder = find.descendant(of: total, matching: find.text(amount));
+          expect(amountFinder, findsOneWidget);
+        }
+
+        expectTotal('100,00 UAH');
         expect(find.text('Coffee'), findsOneWidget);
         expect(chart, findsOneWidget);
 
@@ -661,7 +667,7 @@ void main() {
         expect(chart, findsOneWidget);
 
         await _tapVisibleAndSettle(tester, find.text('Усі'));
-        expect(find.descendant(of: total, matching: find.text('150,00 UAH')), findsOneWidget);
+        expectTotal('150,00 UAH');
         expect(find.text('Без категорії'), findsOneWidget);
 
         await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('insights_calendar'));
@@ -670,7 +676,7 @@ void main() {
         final localizations = MaterialLocalizations.of(tester.element(picker));
         await _tapVisibleAndSettle(tester, find.text(localizations.saveButtonLabel));
         expect(picker, findsNothing);
-        expect(find.descendant(of: total, matching: find.text('100,00 UAH')), findsOneWidget);
+        expectTotal('100,00 UAH');
       },
       repository: groups,
       expensesRepository: expenses,

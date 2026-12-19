@@ -102,28 +102,34 @@ void main() {
   test('empty periods and transfers-only periods return zero with no categories', () {
     final date = DateTime(2024, 2, 1);
     final data = _data([_expense(date, 800, recipient: 1)]);
-    final result = interactor.calculate(data, const GroupInsightsPeriod.all());
-    final summary = result.getOrElse((_) => throw StateError('Calculation failed'));
-    expect(summary.total, 0);
-    expect(summary.categories, isEmpty);
-    final empty = interactor.calculate(data, GroupInsightsPeriod.month(DateTime(2024, 3)));
-    expect(empty.getOrElse((_) => throw StateError('Calculation failed')).total, 0);
+    final periods = [const GroupInsightsPeriod.all(), GroupInsightsPeriod.month(DateTime(2024, 3))];
+
+    for (final period in periods) {
+      final result = interactor.calculate(data, period);
+      final summary = result.getOrElse((_) => throw StateError('Calculation failed'));
+
+      expect(summary.total, 0);
+      expect(summary.categories, isEmpty);
+    }
   });
 
   test('mixed currencies and sums outside the exact range are rejected', () {
     final date = DateTime(2024, 2, 1);
     const period = GroupInsightsPeriod.all();
-    final mixed = _data([_expense(date, 100, currency: 'USD')]);
-    expect(
-      interactor.calculate(mixed, period),
-      const Left<GroupInsightsFailure, GroupInsights>(GroupInsightsFailure.invalidAmounts),
-    );
+    final invalidCases = {
+      'different currency': _data([_expense(date, 100, currency: 'USD')]),
+      'amount overflow': _data([_expense(date, maxExactMinorUnits), _expense(date, 1)]),
+    };
 
-    final overflow = _data([_expense(date, maxExactMinorUnits), _expense(date, 1)]);
-    expect(
-      interactor.calculate(overflow, period),
-      const Left<GroupInsightsFailure, GroupInsights>(GroupInsightsFailure.invalidAmounts),
-    );
+    for (final entry in invalidCases.entries) {
+      final result = interactor.calculate(entry.value, period);
+
+      expect(
+        result,
+        const Left<GroupInsightsFailure, GroupInsights>(GroupInsightsFailure.invalidAmounts),
+        reason: entry.key,
+      );
+    }
 
     final exact = _data([_expense(date, maxExactMinorUnits)]);
     expect(

@@ -93,15 +93,15 @@ class _GroupDetailsContentState extends State<GroupDetailsContent> with SingleTi
         PopupMenuButton<_GroupAction>(
           tooltip: LocaleKeys.groupActions.tr(context: context),
           onSelected: (action) {
-            if (action == _GroupAction.edit) {
-              widget.onEdit();
-              return;
+            switch (action) {
+              case _GroupAction.edit:
+                widget.onEdit();
+              case _GroupAction.insights:
+                widget.onInsights();
+              case _GroupAction.share:
+              case _GroupAction.delete:
+                _showUnavailable();
             }
-            if (action == _GroupAction.insights) {
-              widget.onInsights();
-              return;
-            }
-            _showUnavailable();
           },
           itemBuilder: (context) => [
             for (final action in _GroupAction.values)

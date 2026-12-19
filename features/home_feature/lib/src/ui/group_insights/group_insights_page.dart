@@ -44,10 +44,8 @@ class GroupInsightsPage extends StatelessWidget {
     child: BlocBuilder<GroupInsightsCubit, GroupInsightsState>(
       builder: (context, state) {
         final cubit = context.read<GroupInsightsCubit>();
-        final canSelect =
-            state.status == GroupInsightsStatus.ready || state.status == GroupInsightsStatus.invalidAmounts;
         VoidCallback? chooseRange;
-        if (canSelect) {
+        if (state.canSelectPeriod) {
           chooseRange = () => _chooseRange(context, cubit, state.period);
         }
 

@@ -21,13 +21,13 @@ abstract interface class HomeDomainDependencyModuleResolver {
     DependencyProvider.registerLazySingleton<GroupExpensesInteractor>(
       () => GroupExpensesInteractorImpl(repository: DependencyProvider.get<GroupExpensesRepository>()),
     );
-    DependencyProvider.registerLazySingleton<GroupInsightsInteractor>(
-      () => GroupInsightsInteractorImpl(
-        groups: DependencyProvider.get<HomeGroupsRepository>(),
-        expenses: DependencyProvider.get<GroupExpensesRepository>(),
-        categories: DependencyProvider.get<ExpenseCategoriesRepository>(),
-      ),
-    );
+    DependencyProvider.registerLazySingleton<GroupInsightsInteractor>(() {
+      final groups = DependencyProvider.get<HomeGroupsRepository>();
+      final expenses = DependencyProvider.get<GroupExpensesRepository>();
+      final categories = DependencyProvider.get<ExpenseCategoriesRepository>();
+
+      return GroupInsightsInteractorImpl(groups: groups, expenses: expenses, categories: categories);
+    });
     DependencyProvider.registerLazySingleton<HomeGroupsInteractor>(
       () => HomeGroupsInteractorImpl(repository: DependencyProvider.get<HomeGroupsRepository>()),
     );

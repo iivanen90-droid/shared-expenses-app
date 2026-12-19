@@ -53,7 +53,9 @@ final class GroupInsightsInteractorImpl implements GroupInsightsInteractor {
       if (expense.currencyCode != data.currencyCode) return const Left(GroupInsightsFailure.invalidAmounts);
 
       final amount = expense.amountInMinorUnits;
-      if (amount <= 0 || amount > maxExactMinorUnits - total) {
+      final remainingLimit = maxExactMinorUnits - total;
+
+      if (amount <= 0 || amount > remainingLimit) {
         return const Left(GroupInsightsFailure.invalidAmounts);
       }
 

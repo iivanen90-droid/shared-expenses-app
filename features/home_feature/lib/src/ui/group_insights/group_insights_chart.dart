@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:home_feature/src/domain/entity/group_insights.dart';
 
@@ -50,6 +51,9 @@ class _InsightsRingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_InsightsRingPainter oldDelegate) {
-    return summary != oldDelegate.summary || colors != oldDelegate.colors;
+    final summaryChanged = summary != oldDelegate.summary;
+    final colorsChanged = !listEquals(colors, oldDelegate.colors);
+
+    return summaryChanged || colorsChanged;
   }
 }
