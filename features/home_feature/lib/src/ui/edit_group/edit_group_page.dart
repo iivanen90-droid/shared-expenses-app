@@ -100,11 +100,6 @@ class _EditGroupForm extends StatelessWidget {
     final adminMissing = state.showFieldErrors && state.adminMissing;
     final saveFailure = state.saveFailure;
 
-    VoidCallback? selectEmojiAction;
-    if (canEdit) {
-      selectEmojiAction = () => _selectEmoji(context, cubit);
-    }
-
     String? groupNameError;
     if (nameMissing) {
       groupNameError = LocaleKeys.groupNameRequired.tr(context: context);
@@ -123,7 +118,7 @@ class _EditGroupForm extends StatelessWidget {
           children: [
             IconButton.filledTonal(
               tooltip: LocaleKeys.groupEmoji.tr(context: context),
-              onPressed: selectEmojiAction,
+              onPressed: canEdit ? () => _selectEmoji(context, cubit) : null,
               icon: Text(state.emoji),
             ),
             const SizedBox(width: 12),
