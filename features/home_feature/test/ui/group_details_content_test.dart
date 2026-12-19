@@ -55,6 +55,7 @@ Future<void> _openGroup(
               onSelectParticipant: (_) async => false,
               onAddExpense: onAddExpense ?? () async => false,
               onEdit: () {},
+              onInsights: () {},
             ),
           ),
         ),

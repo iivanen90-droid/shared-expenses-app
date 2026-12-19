@@ -17,6 +17,7 @@ class GroupDetailsContent extends StatefulWidget {
     required this.onSelectParticipant,
     required this.onAddExpense,
     required this.onEdit,
+    required this.onInsights,
     this.onRetryExpenses,
     super.key,
   });
@@ -29,6 +30,7 @@ class GroupDetailsContent extends StatefulWidget {
   final Future<bool> Function(int index) onSelectParticipant;
   final Future<bool> Function() onAddExpense;
   final VoidCallback onEdit;
+  final VoidCallback onInsights;
   final VoidCallback? onRetryExpenses;
 
   @override
@@ -93,6 +95,10 @@ class _GroupDetailsContentState extends State<GroupDetailsContent> with SingleTi
           onSelected: (action) {
             if (action == _GroupAction.edit) {
               widget.onEdit();
+              return;
+            }
+            if (action == _GroupAction.insights) {
+              widget.onInsights();
               return;
             }
             _showUnavailable();

@@ -2,6 +2,7 @@ final class GroupExpense {
   const GroupExpense({
     required this.stableId,
     required this.categoryEmoji,
+    this.categoryId,
     required this.title,
     required this.payer,
     required this.payerIndex,
@@ -15,6 +16,7 @@ final class GroupExpense {
 
   final String stableId;
   final String categoryEmoji;
+  final int? categoryId;
   final String title;
   final String payer;
   final int payerIndex;
