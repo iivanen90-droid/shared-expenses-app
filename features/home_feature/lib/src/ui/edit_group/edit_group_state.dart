@@ -6,7 +6,7 @@ part 'edit_group_state.freezed.dart';
 
 enum EditGroupStatus { loading, unavailable, editing, saving, saved }
 
-typedef EditParticipant = ({Object id, int? key, String name});
+typedef EditParticipant = ({int id, int? key, String name});
 
 @Freezed(toStringOverride: false, makeCollectionsUnmodifiable: false)
 abstract class EditGroupState with _$EditGroupState {
@@ -19,7 +19,7 @@ abstract class EditGroupState with _$EditGroupState {
     @Default('') String emoji,
     @Default(<EditParticipant>[]) List<EditParticipant> participants,
     Set<int>? participantKeysWithHistory,
-    Object? adminId,
+    int? adminId,
     @Default(false) bool showFieldErrors,
     GroupEditFailure? saveFailure,
   }) = _EditGroupState;
@@ -31,7 +31,7 @@ abstract class EditGroupState with _$EditGroupState {
   bool get shouldShowAdminPrompt => !hasSavedAdmin && participants.isNotEmpty;
 
   bool isSelectedAdmin(EditParticipant participant) {
-    return identical(adminId, participant.id);
+    return adminId == participant.id;
   }
 
   bool shouldShowAdminChoice(EditParticipant participant) {
