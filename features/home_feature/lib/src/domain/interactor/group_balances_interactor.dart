@@ -41,6 +41,18 @@ final class GroupBalancesInteractor {
       if (!_validIndex(payerIndex, participantCount)) return null;
 
       final splitIndices = expense.splitParticipantIndices;
+      final recipientIndex = expense.transferRecipientIndex;
+      final paidAmount = BigInt.from(amount);
+      if (recipientIndex != null) {
+        if (!_validIndex(recipientIndex, participantCount)) return null;
+        if (recipientIndex == payerIndex) return null;
+        if (splitIndices.isNotEmpty) return null;
+
+        totals[payerIndex] += paidAmount;
+        totals[recipientIndex] -= paidAmount;
+        continue;
+      }
+
       if (splitIndices.isEmpty) return null;
 
       final uniqueSplitIndices = splitIndices.toSet();
@@ -49,7 +61,6 @@ final class GroupBalancesInteractor {
       final allIndicesValid = splitIndices.every((index) => _validIndex(index, participantCount));
       if (!allIndicesValid) return null;
 
-      final paidAmount = BigInt.from(amount);
       totals[payerIndex] += paidAmount;
 
       final shares = equalExpenseShares(amount, splitIndices.length);

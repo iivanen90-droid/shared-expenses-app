@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:home_feature/src/domain/entity/group_balances.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/ui/group/expense_amount_format.dart';
+import 'package:home_feature/src/ui/group/group_participant_labels.dart';
 
 class GroupBalancesTab extends StatelessWidget {
   const GroupBalancesTab({
@@ -36,21 +37,6 @@ class GroupBalancesTab extends StatelessWidget {
     final messageKey = net > 0 ? LocaleKeys.groupBalancesOwed : LocaleKeys.groupBalancesOwe;
     final amount = _amount(context, net.abs());
     return messageKey.tr(context: context, args: [amount]);
-  }
-
-  List<String> _participantLabels() {
-    final countsByName = <String, int>{};
-    for (final name in group.participants) {
-      final count = countsByName[name] ?? 0;
-      countsByName[name] = count + 1;
-    }
-
-    final labels = <String>[];
-    for (final (index, name) in group.participants.indexed) {
-      final isUniqueName = countsByName[name] == 1;
-      labels.add(isUniqueName ? name : '$name (${index + 1})');
-    }
-    return labels;
   }
 
   Future<void> _chooseParticipant(BuildContext context, List<String> labels) async {
@@ -132,7 +118,7 @@ class GroupBalancesTab extends StatelessWidget {
     }
 
     final theme = Theme.of(context);
-    final labels = _participantLabels();
+    final labels = groupParticipantLabels(group.participants);
     final participantActionKey = currentParticipant == null
         ? LocaleKeys.groupBalancesChooseSelf
         : LocaleKeys.groupBalancesChangeSelf;

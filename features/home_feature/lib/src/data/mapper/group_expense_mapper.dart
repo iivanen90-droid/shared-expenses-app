@@ -19,6 +19,11 @@ final class GroupExpenseMapper {
     amountInMinorUnits: expense.amountInMinorUnits,
     currencyCode: group.currencyCode,
     splitParticipantIndices: expense.splitIndices,
+    transferRecipientIndex: expense.transferRecipientIndex,
+    transferRecipientName: switch (expense.transferRecipientIndex) {
+      final int index => group.participants[index],
+      null => null,
+    },
   );
 
   GroupExpense toDomain(GroupExpenseRecord expense) {
@@ -33,6 +38,8 @@ final class GroupExpenseMapper {
       occurredAt: DateTime(day.year, day.month, day.day),
       amountInMinorUnits: expense.amountInMinorUnits,
       currencyCode: expense.currencyCode,
+      transferRecipientIndex: expense.transferRecipientIndex,
+      transferRecipientName: expense.transferRecipientName,
     );
   }
 }

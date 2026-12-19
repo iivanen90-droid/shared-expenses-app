@@ -8,6 +8,8 @@ part 'add_expense_state.freezed.dart';
 
 enum AddExpenseStatus { loading, groupUnavailable, editing, saving, saved }
 
+enum AddExpenseMode { expense, transfer }
+
 @Freezed(toStringOverride: false, makeCollectionsUnmodifiable: false)
 abstract class AddExpenseState with _$AddExpenseState {
   const AddExpenseState._();
@@ -19,7 +21,10 @@ abstract class AddExpenseState with _$AddExpenseState {
     @Default('') String title,
     ExpenseCategory? category,
     @Default('') String amount,
+    @Default(AddExpenseMode.expense) AddExpenseMode mode,
     int? payerIndex,
+    int? transferRecipientIndex,
+    String? transferCurrencyCode,
     @Default(<int>{}) Set<int> splitIndices,
     @Default(<ExpenseField>{}) Set<ExpenseField> errors,
     @Default(false) bool saveFailed,

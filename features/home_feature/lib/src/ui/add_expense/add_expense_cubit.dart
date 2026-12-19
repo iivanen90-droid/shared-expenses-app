@@ -30,7 +30,39 @@ final class AddExpenseCubit extends SafeCubitWrapper<AddExpenseState> {
   void changeTitle(String value) => _edit(state.copyWith(title: value), ExpenseField.title);
   void changeAmount(String value) => _edit(state.copyWith(amount: value), ExpenseField.amount);
   void chooseCategory(ExpenseCategory? category) => _edit(state.copyWith(category: category));
-  void choosePayer(int? index) => _edit(state.copyWith(payerIndex: index), ExpenseField.payer);
+  void chooseMode(AddExpenseMode mode) {
+    var recipient = state.transferRecipientIndex;
+
+    if (recipient == state.payerIndex) {
+      recipient = null;
+    }
+
+    _edit(state.copyWith(mode: mode, errors: const {}, transferRecipientIndex: recipient));
+  }
+
+  void choosePayer(int? index) {
+    var recipient = state.transferRecipientIndex;
+
+    if (state.mode == AddExpenseMode.transfer) {
+      if (recipient == index) {
+        recipient = null;
+      }
+    }
+
+    final updatedState = state.copyWith(payerIndex: index, transferRecipientIndex: recipient);
+    _edit(updatedState, ExpenseField.payer);
+  }
+
+  void chooseTransferRecipient(int? index) {
+    final updatedState = state.copyWith(transferRecipientIndex: index);
+    _edit(updatedState, ExpenseField.recipient);
+  }
+
+  void chooseTransferCurrency(String code) {
+    final updatedState = state.copyWith(transferCurrencyCode: code);
+    _edit(updatedState, ExpenseField.currency);
+  }
+
   void chooseDate(DateTime date) => _edit(state.copyWith(date: date));
 
   void chooseParticipant(int index, {required bool selected}) {
@@ -56,16 +88,31 @@ final class AddExpenseCubit extends SafeCubitWrapper<AddExpenseState> {
   Future<void> submit(int fractionDigits) async {
     final group = state.group;
     if (group == null || state.status != AddExpenseStatus.editing) return;
-    await _expenses.prepare(group, state.draft, fractionDigits).match(
-      (errors) async => emit(state.copyWith(errors: Set.unmodifiable(errors), saveFailed: false)),
+    final draft = state.draft;
+    final prepared = switch (state.mode) {
+      AddExpenseMode.expense => _expenses.prepare(group, draft, fractionDigits),
+      AddExpenseMode.transfer => _expenses.prepareTransfer(
+        group,
+        draft,
+        fractionDigits,
+        recipientIndex: state.transferRecipientIndex,
+        currencyCode: state.transferCurrencyCode ?? group.currencyCode,
+      ),
+    };
+    await prepared.match(
+      (errors) async {
+        emit(state.copyWith(errors: Set.unmodifiable(errors), saveFailed: false));
+      },
       (expense) async {
         emit(state.copyWith(status: AddExpenseStatus.saving, errors: const {}, saveFailed: false));
         final result = await _expenses.add(group, expense);
-        emit(
-          result.isRight()
-              ? state.copyWith(status: AddExpenseStatus.saved)
-              : state.copyWith(status: AddExpenseStatus.editing, saveFailed: true),
-        );
+
+        if (result.isRight()) {
+          emit(state.copyWith(status: AddExpenseStatus.saved));
+          return;
+        }
+
+        emit(state.copyWith(status: AddExpenseStatus.editing, saveFailed: true));
       },
     );
   }

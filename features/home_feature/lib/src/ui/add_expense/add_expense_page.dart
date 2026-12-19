@@ -4,13 +4,16 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:home_feature/src/domain/entity/expense_amount.dart';
+import 'package:home_feature/src/domain/entity/group_currency.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/domain/interactor/group_expenses_interactor.dart';
 import 'package:home_feature/src/ui/add_expense/add_expense_cubit.dart';
 import 'package:home_feature/src/ui/add_expense/add_expense_state.dart';
 import 'package:home_feature/src/ui/add_expense/expense_categories_cubit.dart';
 import 'package:home_feature/src/ui/add_expense/expense_category_button.dart';
+import 'package:home_feature/src/ui/create_group/currency_picker.dart';
 import 'package:home_feature/src/ui/group/expense_amount_format.dart';
+import 'package:home_feature/src/ui/group/group_participant_labels.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 class AddExpensePage extends StatelessWidget {
@@ -98,22 +101,111 @@ class _ExpenseFormState extends State<_ExpenseForm> {
     if (context.mounted && date != null) cubit.chooseDate(date);
   }
 
+  Future<void> _chooseTransferCurrency(BuildContext context, AddExpenseCubit cubit, String selectedCode) async {
+    final currency = await showModalBottomSheet<GroupCurrency>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) {
+        final recommendedCode = widget.group.currencyCode;
+        return CurrencyPicker(selectedCode: selectedCode, recommendedCode: recommendedCode);
+      },
+    );
+
+    if (!context.mounted) return;
+    if (currency == null) return;
+
+    cubit.chooseTransferCurrency(currency.code);
+  }
+
+  void _showExpenseCurrencyUnavailable(BuildContext context) {
+    final message = LocaleKeys.expenseCurrencyUnavailable.tr(context: context);
+    final snackBar = SnackBar(content: Text(message));
+
+    ScaffoldMessenger.of(context).showSnackBar(snackBar);
+  }
+
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<AddExpenseCubit>();
     final state = widget.state;
     final enabled = state.status == AddExpenseStatus.editing;
-    final currency = widget.group.currencyCode;
-    final digits = expenseFractionDigits(currency);
+    final isTransfer = state.mode == AddExpenseMode.transfer;
+    final groupCurrency = widget.group.currencyCode;
+    final digits = expenseFractionDigits(groupCurrency);
     final locale = context.locale.toString();
-    final participants = widget.group.participants.asMap();
+
+    var currency = groupCurrency;
+    var participantLabels = widget.group.participants;
+    var payerLabel = LocaleKeys.expensePaidBy;
+    var payerErrorKey = LocaleKeys.expensePayerRequired;
+    var invalidTransferCurrency = false;
+    var needsParticipants = false;
+
+    final VoidCallback chooseCurrency;
+
+    if (isTransfer) {
+      final selectedCurrency = state.transferCurrencyCode ?? groupCurrency;
+
+      currency = selectedCurrency;
+      participantLabels = groupParticipantLabels(widget.group.participants);
+      payerLabel = LocaleKeys.transferFrom;
+      payerErrorKey = LocaleKeys.transferChooseSender;
+
+      invalidTransferCurrency = selectedCurrency != groupCurrency;
+      needsParticipants = participantLabels.length < 2;
+      chooseCurrency = () => _chooseTransferCurrency(context, cubit, selectedCurrency);
+    } else {
+      chooseCurrency = () => _showExpenseCurrencyUnavailable(context);
+    }
+
+    final participants = participantLabels.asMap();
+
     final titleError = state.errors.contains(ExpenseField.title);
     final amountError = state.errors.contains(ExpenseField.amount);
-    final payerError = state.errors.contains(ExpenseField.payer);
+    final hasPayerError = state.errors.contains(ExpenseField.payer);
+    final payerError = hasPayerError ? payerErrorKey : null;
+    final hasRecipientError = state.errors.contains(ExpenseField.recipient);
+    final recipientError = hasRecipientError ? LocaleKeys.transferChooseRecipient : null;
+    final saveFailureKey = isTransfer ? LocaleKeys.transferSaveFailed : LocaleKeys.expenseSaveFailed;
+
+    final transferBlocked = needsParticipants || invalidTransferCurrency;
+    final canSubmit = enabled && !transferBlocked;
+    VoidCallback? submitAction;
+    if (canSubmit) {
+      submitAction = () => cubit.submit(digits);
+    }
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        SegmentedButton<String>(
+          segments: [
+            ButtonSegment(
+              value: 'expense',
+              label: Text(LocaleKeys.expenseModeExpense.tr(context: context)),
+            ),
+            ButtonSegment(
+              value: 'income',
+              label: Text(LocaleKeys.expenseModeIncome.tr(context: context)),
+              enabled: false,
+            ),
+            ButtonSegment(
+              value: 'transfer',
+              label: Text(LocaleKeys.expenseModeTransfer.tr(context: context)),
+            ),
+          ],
+          selected: {state.mode.name},
+          onSelectionChanged: enabled
+              ? (modes) {
+                  final selectedName = modes.single;
+                  final selectedMode = AddExpenseMode.values.byName(selectedName);
+
+                  cubit.chooseMode(selectedMode);
+                }
+              : null,
+        ),
+        const SizedBox(height: 16),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -157,41 +249,30 @@ class _ExpenseFormState extends State<_ExpenseForm> {
               ),
             ),
             const SizedBox(width: 8),
-            OutlinedButton(
-              onPressed: enabled
-                  ? () {
-                      final message = LocaleKeys.expenseCurrencyUnavailable.tr(context: context);
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-                    }
-                  : null,
-              child: Text(currency),
+            Semantics(
+              identifier: 'expense_currency',
+              child: OutlinedButton(onPressed: enabled ? chooseCurrency : null, child: Text(currency)),
             ),
           ],
         ),
+        if (invalidTransferCurrency)
+          Text(
+            LocaleKeys.transferGroupCurrencyOnly.tr(context: context, args: [groupCurrency]),
+            style: TextStyle(color: context.colors.error),
+          ),
         const SizedBox(height: 16),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Semantics(
+              child: _ParticipantField(
                 identifier: 'expense_payer',
-                child: DropdownButtonFormField<int>(
-                  isExpanded: true,
-                  initialValue: state.payerIndex,
-                  onChanged: enabled && participants.isNotEmpty ? cubit.choosePayer : null,
-                  decoration: InputDecoration(
-                    labelText: LocaleKeys.expensePaidBy.tr(context: context),
-                    errorText: payerError ? LocaleKeys.expensePayerRequired.tr(context: context) : null,
-                    errorMaxLines: 2,
-                  ),
-                  items: [
-                    for (final entry in participants.entries)
-                      DropdownMenuItem(
-                        value: entry.key,
-                        child: Text(entry.value, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                ),
+                participants: participants,
+                selected: state.payerIndex,
+                enabled: enabled,
+                onChanged: cubit.choosePayer,
+                label: payerLabel,
+                error: payerError,
               ),
             ),
             const SizedBox(width: 12),
@@ -210,21 +291,88 @@ class _ExpenseFormState extends State<_ExpenseForm> {
           ],
         ),
         const SizedBox(height: 24),
-        _ExpenseSplit(participants: participants, state: state, enabled: enabled, currency: currency, digits: digits),
+        if (isTransfer) ...[
+          _ParticipantField(
+            key: ValueKey(state.payerIndex),
+            identifier: 'transfer_recipient',
+            participants: {
+              for (final entry in participants.entries)
+                if (entry.key != state.payerIndex) entry.key: entry.value,
+            },
+            selected: state.transferRecipientIndex,
+            enabled: enabled && !needsParticipants,
+            onChanged: cubit.chooseTransferRecipient,
+            label: LocaleKeys.transferTo,
+            error: recipientError,
+          ),
+          if (needsParticipants)
+            Text(
+              LocaleKeys.transferNeedsParticipants.tr(context: context),
+              style: TextStyle(color: context.colors.error),
+            ),
+        ] else
+          _ExpenseSplit(participants: participants, state: state, enabled: enabled, currency: currency, digits: digits),
         if (state.saveFailed)
           Text(
-            LocaleKeys.expenseSaveFailed.tr(context: context),
+            saveFailureKey.tr(context: context),
             style: TextStyle(color: context.colors.error),
           ),
         const SizedBox(height: 16),
         Semantics(
           identifier: 'expense_submit',
           child: FilledButton(
-            onPressed: enabled ? () => cubit.submit(digits) : null,
+            onPressed: submitAction,
             child: Text((enabled ? LocaleKeys.expenseSubmit : LocaleKeys.expenseSaving).tr(context: context)),
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ParticipantField extends StatelessWidget {
+  const _ParticipantField({
+    required this.identifier,
+    required this.participants,
+    required this.selected,
+    required this.enabled,
+    required this.onChanged,
+    required this.label,
+    required this.error,
+    super.key,
+  });
+
+  final String identifier;
+  final Map<int, String> participants;
+  final int? selected;
+  final bool enabled;
+  final ValueChanged<int?> onChanged;
+  final String label;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final canChooseParticipant = enabled && participants.isNotEmpty;
+
+    return Semantics(
+      identifier: identifier,
+      child: DropdownButtonFormField<int>(
+        isExpanded: true,
+        initialValue: selected,
+        onChanged: canChooseParticipant ? onChanged : null,
+        decoration: InputDecoration(
+          labelText: label.tr(context: context),
+          errorText: error?.tr(context: context),
+          errorMaxLines: 2,
+        ),
+        items: [
+          for (final entry in participants.entries)
+            DropdownMenuItem(
+              value: entry.key,
+              child: Text(entry.value, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+      ),
     );
   }
 }
