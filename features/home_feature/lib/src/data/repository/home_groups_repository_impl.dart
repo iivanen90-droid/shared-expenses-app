@@ -55,9 +55,12 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
   }
 
   @override
-  Future<Either<GroupEditFailure, HomeGroup>> saveEdit(HomeGroup original, GroupEdit edit) async {
+  Future<Either<GroupEditFailure, HomeGroup>> saveEdit(HomeGroup original, PreparedGroupEdit edit) async {
     try {
-      final result = await _source.saveEdit(original, edit);
+      final expected = _mapper.toEditRecord(original);
+      final updated = _mapper.toEditRecord(edit.updatedGroup);
+
+      final result = await _source.saveEdit(expected, updated, edit.updatedIndices);
       return result.map(_mapper.toDomain);
     } on Exception {
       return const Left(GroupEditFailure.unavailable);

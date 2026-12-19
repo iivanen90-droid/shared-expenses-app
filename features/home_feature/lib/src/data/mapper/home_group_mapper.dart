@@ -13,6 +13,19 @@ final class HomeGroupMapper {
     stableId: const Uuid().v4(),
   );
 
+  HomeGroupRecord toEditRecord(HomeGroup group) => HomeGroupRecord(
+    id: group.id,
+    name: group.name,
+    emoji: group.emoji,
+    currencyCode: group.currencyCode,
+    participants: List.of(group.participants),
+    stableId: group.stableId,
+    remoteState: group.remoteState.name,
+    participantKeys: List.of(group.participantKeys),
+    nextParticipantKey: group.nextParticipantKey,
+    adminParticipantKey: group.adminParticipantKey,
+  );
+
   HomeGroup toDomain(HomeGroupRecord record) => HomeGroup(
     id: record.id,
     name: record.name,
@@ -21,6 +34,7 @@ final class HomeGroupMapper {
     participants: List<String>.unmodifiable(record.participants),
     stableId: record.stableId,
     participantKeys: List<int>.unmodifiable(record.participantKeys),
+    nextParticipantKey: record.nextParticipantKey,
     adminParticipantKey: record.adminParticipantKey,
     remoteState: GroupRemoteState.values.firstWhere(
       (value) => value.name == record.remoteState,

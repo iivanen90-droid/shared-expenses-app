@@ -1244,28 +1244,11 @@ class _GroupsRepository implements HomeGroupsRepository {
   }
 
   @override
-  Future<Either<GroupEditFailure, HomeGroup>> saveEdit(HomeGroup original, GroupEdit edit) async {
+  Future<Either<GroupEditFailure, HomeGroup>> saveEdit(HomeGroup original, PreparedGroupEdit edit) async {
     final index = groups.indexWhere((group) => group.id == original.id);
     if (index < 0) return const Left(GroupEditFailure.unavailable);
 
-    final adminIndex = edit.adminIndex;
-    final keys = <int>[];
-    var newKey = original.participants.length;
-    for (final participant in edit.participants) {
-      keys.add(participant.key ?? newKey++);
-    }
-
-    final updated = HomeGroup(
-      id: original.id,
-      name: edit.name,
-      emoji: edit.emoji,
-      currencyCode: original.currencyCode,
-      participants: [for (final participant in edit.participants) participant.name],
-      stableId: original.stableId,
-      remoteState: original.remoteState,
-      participantKeys: keys,
-      adminParticipantKey: adminIndex == null ? null : keys[adminIndex],
-    );
+    final updated = edit.updatedGroup;
     groups[index] = updated;
     _updates.add(Right(List.of(groups)));
     return Right(updated);

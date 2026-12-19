@@ -9,9 +9,11 @@ import 'package:home_feature/src/data/mapper/home_group_mapper.dart';
 import 'package:home_feature/src/data/model/group_expense_record.dart';
 import 'package:home_feature/src/data/model/home_group_record.dart';
 import 'package:home_feature/src/data/repository/group_expenses_repository_impl.dart';
+import 'package:home_feature/src/data/repository/home_groups_repository_impl.dart';
 import 'package:home_feature/src/data/repository/local_group_participant_repository.dart';
 import 'package:home_feature/src/data/source/group_expenses_source.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
+import 'package:home_feature/src/domain/interactor/home_groups_interactor.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _Preferences extends Mock implements PreferencesStorage {}
@@ -19,6 +21,7 @@ class _Preferences extends Mock implements PreferencesStorage {}
 void main() {
   late BoxHomeGroupsSource groups;
   late BoxGroupExpensesSource operations;
+  late HomeGroupsInteractor interactor;
   late HomeGroup original;
 
   const retainedParticipants = <GroupParticipantEdit>[
@@ -31,6 +34,8 @@ void main() {
     final directory = await Directory.systemTemp.createTemp('tricount-edit-group-');
     groups = BoxHomeGroupsSource(storeOpener: () => Store(getObjectBoxModel(), directory: directory.path));
     operations = BoxGroupExpensesSource(openDatabase: groups.openDatabase);
+    final repository = HomeGroupsRepositoryImpl(source: groups, mapper: const HomeGroupMapper());
+    interactor = HomeGroupsInteractorImpl(repository: repository);
     addTearDown(() async {
       await groups.close();
       Store.removeDbFiles(directory.path);
@@ -44,6 +49,8 @@ void main() {
         emoji: '🧳',
         currencyCode: 'UAH',
         participants: ['Owner', 'Unused', 'Alex', 'Sam'],
+        ownerId: 'owner-test',
+        remoteState: 'uploaded',
       ),
     );
     original = const HomeGroupMapper().toDomain(record);
@@ -58,11 +65,13 @@ void main() {
     final currentParticipant = LocalGroupParticipantRepository(preferences: preferences);
 
     final draft = _edit([...retainedParticipants, (key: null, name: 'New')]);
-    final result = await groups.saveEdit(original, draft);
-    final stored = result.getOrElse((failure) => throw StateError('Edit failed: $failure'));
-    final updated = const HomeGroupMapper().toDomain(stored);
+    final result = await interactor.saveEdit(original, draft);
+    final updated = result.getOrElse((failure) => throw StateError('Edit failed: $failure'));
     expect(updated.name, 'Updated trip');
     expect(updated.currencyCode, 'UAH');
+    expect(updated.remoteState, GroupRemoteState.uploaded);
+    final storedGroup = await groups.getGroupById(original.id);
+    expect(storedGroup?.ownerId, 'owner-test');
     expect(updated.participants, ['Owner', 'Alex', 'Sam', 'New']);
     expect(await currentParticipant.readCurrentParticipant(updated), 1);
     expect(updated.participantIndexOf(1), -1);
@@ -82,8 +91,8 @@ void main() {
       (key: 3, name: 'Sam'),
       (key: 4, name: 'New'),
     ]);
-    final protected = await groups.saveEdit(updated, renameAdmin);
-    expect(protected, const Left<GroupEditFailure, HomeGroupRecord>(GroupEditFailure.ownParticipant));
+    final protected = await interactor.saveEdit(updated, renameAdmin);
+    expect(protected, const Left<GroupEditFailure, HomeGroup>(GroupEditFailure.ownParticipant));
   }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
 
   test('renamed participants appear in stored expenses and transfers after reloading the group', () async {
@@ -102,7 +111,7 @@ void main() {
       (key: 2, name: 'Alexander'),
       (key: 3, name: 'Samuel'),
     ]);
-    final result = await groups.saveEdit(original, draft);
+    final result = await interactor.saveEdit(original, draft);
     expect(result.isRight(), isTrue);
 
     final storedGroup = await groups.getGroupById(original.id);
@@ -120,6 +129,33 @@ void main() {
     expect(savedTransfer.transferRecipientName, 'Alexander');
   }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
 
+  test('participant keys are never reused and an outdated counter rejects a stale edit', () async {
+    Future<HomeGroup> save(HomeGroup group, List<GroupParticipantEdit> participants) async {
+      final result = await interactor.saveEdit(group, _edit(participants));
+      return result.getOrElse((failure) => throw StateError('Edit failed: $failure'));
+    }
+
+    final baseline = await save(original, retainedParticipants);
+    final withNew = await save(baseline, [...retainedParticipants, (key: null, name: 'Temporary')]);
+    expect(withNew.participantKeys.last, 4);
+
+    final afterRemoval = await save(withNew, retainedParticipants);
+    expect(afterRemoval.participantKeys, baseline.participantKeys);
+    expect(afterRemoval.nextParticipantKey, 5);
+
+    final loaded = await interactor.getGroupById(original.id);
+    final reloaded = loaded.getOrElse((_) => null);
+    expect(reloaded?.nextParticipantKey, 5);
+
+    final newParticipants = [...retainedParticipants, (key: null, name: 'New')];
+    final stale = await interactor.saveEdit(baseline, _edit(newParticipants));
+    expect(stale, const Left<GroupEditFailure, HomeGroup>(GroupEditFailure.conflict));
+
+    final fresh = await save(afterRemoval, newParticipants);
+    expect(fresh.participantKeys.last, 5);
+    expect(fresh.nextParticipantKey, 6);
+  }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
+
   final blockedOperations = [
     _operation(id: 'expense', payer: 2, split: [1]),
     _operation(id: 'transfer-sender', payer: 1, recipient: 2),
@@ -131,8 +167,8 @@ void main() {
       final draft = _edit(retainedParticipants);
       await operations.insert(original, operation);
 
-      final result = await groups.saveEdit(original, draft);
-      expect(result, const Left<GroupEditFailure, HomeGroupRecord>(GroupEditFailure.participantHasHistory));
+      final result = await interactor.saveEdit(original, draft);
+      expect(result, const Left<GroupEditFailure, HomeGroup>(GroupEditFailure.participantHasHistory));
 
       final unchanged = await groups.getGroupById(original.id);
       expect(unchanged?.name, 'Trip');
