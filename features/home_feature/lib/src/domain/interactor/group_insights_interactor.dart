@@ -71,9 +71,11 @@ final class GroupInsightsInteractorImpl implements GroupInsightsInteractor {
     ];
     categories.sort(_compareTotals);
 
-    return Right(
-      GroupInsights(currencyCode: data.currencyCode, total: total, categories: List.unmodifiable(categories)),
-    );
+    final categoryTotals = List<GroupCategoryTotal>.unmodifiable(categories);
+
+    final summary = GroupInsights(currencyCode: data.currencyCode, total: total, categories: categoryTotals);
+
+    return Right(summary);
   }
 
   int _compareTotals(GroupCategoryTotal first, GroupCategoryTotal second) {

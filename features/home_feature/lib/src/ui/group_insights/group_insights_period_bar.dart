@@ -21,7 +21,10 @@ class GroupInsightsPeriodBar extends StatelessWidget {
     if (period.mode == InsightsPeriodMode.year) return DateFormat.y(locale).format(first);
 
     final format = DateFormat.yMMMd(locale);
-    return '${format.format(first)} – ${format.format(last)}';
+    final startDate = format.format(first);
+    final endDate = format.format(last);
+
+    return '$startDate – $endDate';
   }
 
   @override

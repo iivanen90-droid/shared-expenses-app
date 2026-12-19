@@ -34,10 +34,13 @@ final class GroupInsightsPeriod {
     final date = start;
     if (date == null) return this;
     if (mode == InsightsPeriodMode.month) {
-      return GroupInsightsPeriod.month(DateTime.utc(date.year, date.month + offset));
+      final nextMonth = DateTime.utc(date.year, date.month + offset);
+      return GroupInsightsPeriod.month(nextMonth);
     }
+
     if (mode == InsightsPeriodMode.year) {
-      return GroupInsightsPeriod.year(DateTime.utc(date.year + offset));
+      final nextYear = DateTime.utc(date.year + offset);
+      return GroupInsightsPeriod.year(nextYear);
     }
     return this;
   }
@@ -48,7 +51,10 @@ final class GroupInsightsPeriod {
     if (first == null || last == null) return true;
 
     final day = _day(date);
-    return !day.isBefore(first) && !day.isAfter(last);
+
+    if (day.isBefore(first)) return false;
+
+    return !day.isAfter(last);
   }
 
   static DateTime _day(DateTime date) => DateTime.utc(date.year, date.month, date.day);

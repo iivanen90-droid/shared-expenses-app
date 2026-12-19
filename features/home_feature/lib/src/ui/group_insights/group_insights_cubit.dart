@@ -40,12 +40,15 @@ final class GroupInsightsCubit extends SafeCubitWrapper<GroupInsightsState> {
   }
 
   void selectRange(DateTime start, DateTime end) {
-    _showPeriod(GroupInsightsPeriod.custom(start, end));
+    final period = GroupInsightsPeriod.custom(start, end);
+    _showPeriod(period);
   }
 
   void movePeriod(int offset) {
     if (!state.period.canNavigate) return;
-    _showPeriod(state.period.move(offset));
+
+    final period = state.period.move(offset);
+    _showPeriod(period);
   }
 
   void _showPeriod(GroupInsightsPeriod period) {

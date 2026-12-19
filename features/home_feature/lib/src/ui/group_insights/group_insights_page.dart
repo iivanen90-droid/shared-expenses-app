@@ -30,7 +30,9 @@ class GroupInsightsPage extends StatelessWidget {
       lastDate: DateTime(lastYear, 12, 31),
       initialDateRange: DateTimeRange(start: start, end: end),
     );
-    if (!context.mounted || selected == null) return;
+    if (!context.mounted) return;
+    if (selected == null) return;
+
     cubit.selectRange(selected.start, selected.end);
   }
 

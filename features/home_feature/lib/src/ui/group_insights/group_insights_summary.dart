@@ -69,9 +69,13 @@ class _CategoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final category = total.category;
-    final name = category?.displayName(context) ?? LocaleKeys.expenseCategoryNone.tr(context: context);
+    final categoryName = category?.displayName(context);
+    final name = categoryName ?? LocaleKeys.expenseCategoryNone.tr(context: context);
+
     final emoji = category?.emoji ?? uncategorizedExpenseEmoji;
-    final amount = formatExpenseAmount(total.amount, currencyCode, context.locale.toString());
+
+    final locale = context.locale.toString();
+    final amount = formatExpenseAmount(total.amount, currencyCode, locale);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),

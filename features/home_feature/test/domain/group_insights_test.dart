@@ -132,10 +132,11 @@ void main() {
     }
 
     final exact = _data([_expense(date, maxExactMinorUnits)]);
-    expect(
-      interactor.calculate(exact, period).getOrElse((_) => throw StateError('Calculation failed')).total,
-      maxExactMinorUnits,
-    );
+
+    final result = interactor.calculate(exact, period);
+    final summary = result.getOrElse((_) => throw StateError('Calculation failed'));
+
+    expect(summary.total, maxExactMinorUnits);
   });
 
   test('Cubit defaults to current month and updates totals for year, all and a custom inclusive range', () async {
