@@ -73,6 +73,17 @@ abstract class LocaleKeys {
   static const editGroupLoadFailed = 'editGroupLoadFailed';
   static const groupActionShare = 'groupActionShare';
   static const groupActionInsights = 'groupActionInsights';
+  static const groupInsightsMonth = 'groupInsightsMonth';
+  static const groupInsightsYear = 'groupInsightsYear';
+  static const groupInsightsAll = 'groupInsightsAll';
+  static const groupInsightsAllTime = 'groupInsightsAllTime';
+  static const groupInsightsPrevious = 'groupInsightsPrevious';
+  static const groupInsightsNext = 'groupInsightsNext';
+  static const groupInsightsDateRange = 'groupInsightsDateRange';
+  static const groupInsightsTotal = 'groupInsightsTotal';
+  static const groupInsightsEmpty = 'groupInsightsEmpty';
+  static const groupInsightsLoadFailed = 'groupInsightsLoadFailed';
+  static const groupInsightsInvalidAmounts = 'groupInsightsInvalidAmounts';
   static const groupActionDelete = 'groupActionDelete';
   static const groupActionUnavailable = 'groupActionUnavailable';
   static const groupExpenseToday = 'groupExpenseToday';

@@ -17,6 +17,7 @@ class GroupDetailsContent extends StatefulWidget {
     required this.onSelectParticipant,
     required this.onAddExpense,
     required this.onEdit,
+    required this.onInsights,
     this.onRetryExpenses,
     super.key,
   });
@@ -29,6 +30,7 @@ class GroupDetailsContent extends StatefulWidget {
   final Future<bool> Function(int index) onSelectParticipant;
   final Future<bool> Function() onAddExpense;
   final VoidCallback onEdit;
+  final VoidCallback onInsights;
   final VoidCallback? onRetryExpenses;
 
   @override
@@ -91,11 +93,15 @@ class _GroupDetailsContentState extends State<GroupDetailsContent> with SingleTi
         PopupMenuButton<_GroupAction>(
           tooltip: LocaleKeys.groupActions.tr(context: context),
           onSelected: (action) {
-            if (action == _GroupAction.edit) {
-              widget.onEdit();
-              return;
+            switch (action) {
+              case _GroupAction.edit:
+                widget.onEdit();
+              case _GroupAction.insights:
+                widget.onInsights();
+              case _GroupAction.share:
+              case _GroupAction.delete:
+                _showUnavailable();
             }
-            _showUnavailable();
           },
           itemBuilder: (context) => [
             for (final action in _GroupAction.values)

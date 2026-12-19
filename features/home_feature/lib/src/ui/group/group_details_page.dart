@@ -37,6 +37,7 @@ class GroupDetailsPage extends StatelessWidget {
 
               await cubit.initialize(group.id);
             },
+            onInsights: () => context.pushTo<void>(GroupInsightsRoute(groupId: group.id)),
             onAddExpense: () async {
               final added = await context.pushTo<bool>(AddExpenseRoute(groupId: group.id)) ?? false;
               if (!context.mounted) return false;
