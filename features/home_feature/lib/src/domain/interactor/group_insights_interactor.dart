@@ -1,5 +1,6 @@
 import 'package:core/core.dart';
 import 'package:home_feature/src/domain/entity/expense_amount.dart';
+import 'package:home_feature/src/domain/entity/expense_category.dart';
 import 'package:home_feature/src/domain/entity/group_insights.dart';
 import 'package:home_feature/src/domain/entity/group_insights_period.dart';
 import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
@@ -43,7 +44,12 @@ final class GroupInsightsInteractorImpl implements GroupInsightsInteractor {
 
   @override
   Either<GroupInsightsFailure, GroupInsights> calculate(GroupInsightsData data, GroupInsightsPeriod period) {
-    final categoriesById = {for (final category in data.categories) category.id: category};
+    final categoriesById = <int, ExpenseCategory>{};
+
+    for (final category in data.categories) {
+      categoriesById[category.id] = category;
+    }
+
     final amounts = <int?, int>{};
     var total = 0;
 

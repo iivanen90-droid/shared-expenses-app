@@ -28,7 +28,11 @@ final class GroupInsightsPeriod {
   final DateTime? start;
   final DateTime? end;
 
-  bool get canNavigate => mode == InsightsPeriodMode.month || mode == InsightsPeriodMode.year;
+  bool get canNavigate {
+    if (mode == InsightsPeriodMode.month) return true;
+
+    return mode == InsightsPeriodMode.year;
+  }
 
   GroupInsightsPeriod move(int offset) {
     final date = start;
