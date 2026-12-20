@@ -68,11 +68,16 @@ class _HomeView extends StatelessWidget {
                     colorFilter: ColorFilter.mode(context.colors.primary, BlendMode.srcIn),
                   ),
                   const SizedBox(width: 8),
-                  Flexible(
+                  Expanded(
                     child: Text(
                       LocaleKeys.brandName.tr(context: context),
                       style: context.texts.heading.copyWith(fontWeight: FontWeight.bold),
                     ),
+                  ),
+                  IconButton(
+                    onPressed: context.read<HomeCubit>().refresh,
+                    tooltip: LocaleKeys.inviteRefresh.tr(context: context),
+                    icon: const Icon(Icons.refresh),
                   ),
                 ],
               ),

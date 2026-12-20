@@ -1,4 +1,5 @@
 import 'package:core/core.dart';
+import 'package:home_feature/src/data/repository/group_sharing_repository_impl.dart';
 import 'package:home_feature/src/data/mapper/group_expense_mapper.dart';
 import 'package:home_feature/src/data/source/group_expenses_source.dart';
 import 'package:home_feature/src/domain/entity/group_expense.dart';
@@ -7,13 +8,22 @@ import 'package:home_feature/src/domain/entity/new_group_expense.dart';
 import 'package:home_feature/src/domain/repository/group_expenses_repository.dart';
 
 final class GroupExpensesRepositoryImpl implements GroupExpensesRepository {
-  const GroupExpensesRepositoryImpl({required this._source, required this._mapper});
+  const GroupExpensesRepositoryImpl({required this._source, required this._mapper, this._sharing});
 
   final GroupExpensesSource _source;
   final GroupExpenseMapper _mapper;
+  final GroupSharingRepositoryImpl? _sharing;
 
   @override
   Future<Either<ExpensesStorageFailure, List<GroupExpense>>> load(HomeGroup group) async {
+    final sharing = _sharing;
+    if (group.sharedAccountId.isNotEmpty && sharing?.currentUserId != group.sharedAccountId) {
+      return const Left(ExpensesStorageFailure());
+    }
+    if (group.isShared) {
+      if (sharing == null) return const Left(ExpensesStorageFailure());
+      return sharing.loadExpenses(group);
+    }
     if (group.stableId.isEmpty) return const Right([]);
     try {
       final records = await _source.load(group.stableId);
@@ -26,6 +36,12 @@ final class GroupExpensesRepositoryImpl implements GroupExpensesRepository {
 
   @override
   Future<Either<ExpensesStorageFailure, Unit>> add(HomeGroup group, NewGroupExpense expense) async {
+    if (group.sharingPending) return const Left(ExpensesStorageFailure());
+    if (group.isShared) {
+      final sharing = _sharing;
+      if (sharing == null) return const Left(ExpensesStorageFailure());
+      return sharing.addExpense(group, expense);
+    }
     if (group.stableId.isEmpty) return const Left(ExpensesStorageFailure());
     try {
       final record = _mapper.toRecord(group, expense);

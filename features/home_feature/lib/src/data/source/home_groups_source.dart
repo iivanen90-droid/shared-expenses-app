@@ -108,7 +108,7 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
       final groups = database.box<HomeGroupRecord>();
       final stored = groups.get(expected.id);
 
-      if (stored == null) {
+      if (stored == null || stored.sharedAccountId.isNotEmpty) {
         return const Left(GroupEditFailure.unavailable);
       }
 

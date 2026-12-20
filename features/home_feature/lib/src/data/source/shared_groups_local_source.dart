@@ -1,0 +1,74 @@
+import 'package:home_feature/objectbox.g.dart';
+import 'package:home_feature/src/data/model/group_expense_record.dart';
+import 'package:home_feature/src/data/model/home_group_record.dart';
+import 'package:home_feature/src/data/source/home_groups_source.dart';
+
+final class PublicationPermissionFailure implements Exception {
+  const PublicationPermissionFailure();
+}
+
+typedef GroupPublication = ({HomeGroupRecord group, List<GroupExpenseRecord> operations});
+
+final class SharedGroupsLocalSource {
+  const SharedGroupsLocalSource({required this._groups});
+
+  final BoxHomeGroupsSource _groups;
+
+  /// Freeze local writes before taking the publication snapshot. A timed-out
+  /// publication can then be retried without losing a concurrent local edit.
+  Future<GroupPublication> beginPublication(int groupId, String account) async {
+    final database = await _groups.openDatabase();
+    return database.write(() {
+      final box = database.box<HomeGroupRecord>();
+      final group = box.get(groupId);
+      if (group == null) throw StateError('Group missing');
+      if (group.ownerId.isNotEmpty && group.ownerId != account) throw const PublicationPermissionFailure();
+      if (group.sharedAccountId.isNotEmpty && group.sharedAccountId != account) {
+        throw const PublicationPermissionFailure();
+      }
+
+      final operations = <GroupExpenseRecord>[];
+      if (!group.isShared) {
+        final expenseBox = database.box<GroupExpenseRecord>();
+        final query = expenseBox.query(GroupExpenseRecord_.groupStableId.equals(group.stableId)).build();
+        try {
+          operations.addAll(query.find());
+        } finally {
+          query.close();
+        }
+        group.ownerId = account;
+        group.sharedAccountId = account;
+        group.remoteState = 'pending';
+        box.put(group, mode: PutMode.update);
+      }
+      return (group: group, operations: operations);
+    });
+  }
+
+  Future<HomeGroupRecord> cache(HomeGroupRecord remoteGroup, {required bool Function() isCurrentAccount}) async {
+    final database = await _groups.openDatabase();
+    return database.write(() {
+      if (!isCurrentAccount()) throw const PublicationPermissionFailure();
+      final box = database.box<HomeGroupRecord>();
+      final query = box.query(HomeGroupRecord_.stableId.equals(remoteGroup.stableId)).build();
+      try {
+        final existing = query.findUnique();
+        if (existing != null) {
+          if (existing.ownerId.isEmpty || existing.ownerId != remoteGroup.ownerId) {
+            throw StateError('Group identity conflict');
+          }
+          if (existing.isShared &&
+              existing.sharedAccountId == remoteGroup.sharedAccountId &&
+              existing.sharedRevision > remoteGroup.sharedRevision) {
+            return existing;
+          }
+          remoteGroup.id = existing.id;
+        }
+        remoteGroup.id = box.put(remoteGroup);
+        return remoteGroup;
+      } finally {
+        query.close();
+      }
+    });
+  }
+}

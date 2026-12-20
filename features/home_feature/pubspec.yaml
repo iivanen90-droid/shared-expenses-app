@@ -18,6 +18,7 @@ dependencies:
   objectbox:
   objectbox_flutter_libs:
   uuid:
+  share_plus:
 dev_dependencies:
   flutter_test:
     sdk: flutter

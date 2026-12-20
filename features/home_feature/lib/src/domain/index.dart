@@ -1,6 +1,8 @@
 export 'di/home_domain_dependency_module_resolver.dart';
 export 'entity/expense_category.dart';
 export 'entity/group_edit.dart';
+export 'entity/group_invitation.dart';
+export 'repository/group_sharing_repository.dart';
 export 'entity/group_expense.dart';
 export 'entity/home_group.dart';
 export 'entity/new_group_expense.dart';

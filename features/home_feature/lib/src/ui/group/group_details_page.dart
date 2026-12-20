@@ -37,6 +37,12 @@ class GroupDetailsPage extends StatelessWidget {
 
               await cubit.initialize(group.id);
             },
+            onShare: () async {
+              await context.pushTo<void>(GroupShareRoute(groupId: group.id));
+              if (!context.mounted) return;
+              await cubit.initialize(group.id);
+            },
+            onRefresh: group.isShared || group.sharingPending ? () => cubit.initialize(group.id) : null,
             onInsights: () {
               final route = GroupInsightsRoute(groupId: group.id);
               context.pushTo<void>(route);

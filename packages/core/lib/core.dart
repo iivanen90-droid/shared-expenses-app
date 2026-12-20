@@ -10,6 +10,7 @@ export 'src/analytics/analytics_tracker.dart' show AnalyticsTracker, AnalyticsTr
 export 'src/analytics/crash_reporting_service.dart' show CrashReportingService;
 export 'src/startup/startup_status.dart';
 export 'src/auth/auth_configuration.dart';
+export 'src/auth/group_invite_link.dart';
 export 'src/auth/auth_service.dart';
 export 'src/preferences_storage/app_language.dart';
 

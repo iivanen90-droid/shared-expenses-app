@@ -9,17 +9,36 @@ import 'package:router/router.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 class AuthPage extends StatelessWidget {
-  const AuthPage({super.key});
+  const AuthPage({this.inviteLink, this.shareGroupId, super.key});
+
+  final String? inviteLink;
+  final int? shareGroupId;
 
   @override
   Widget build(BuildContext context) => BlocProvider<AuthCubit>(
     create: (_) => DependencyProvider.get<AuthCubit>()..initialize(),
-    child: const _AuthView(),
+    child: _AuthView(inviteLink: inviteLink, shareGroupId: shareGroupId),
   );
 }
 
 class _AuthView extends StatelessWidget {
-  const _AuthView();
+  const _AuthView({this.inviteLink, this.shareGroupId});
+  final String? inviteLink;
+  final int? shareGroupId;
+
+  void _continue(BuildContext context) {
+    final invitation = inviteLink;
+    if (invitation != null) {
+      context.goTo(JoinGroupRoute(link: invitation));
+      return;
+    }
+    final groupId = shareGroupId;
+    if (groupId != null) {
+      context.goTo(GroupShareRoute(groupId: groupId));
+      return;
+    }
+    context.goTo(const HomeRoute());
+  }
 
   String _messageKey(AuthState state) => switch (state.status) {
     AuthStatus.loading => LocaleKeys.authWaiting,
@@ -39,7 +58,10 @@ class _AuthView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(LocaleKeys.authTitle.tr(context: context))),
+    appBar: AppBar(
+      title: Text(LocaleKeys.authTitle.tr(context: context)),
+      leading: inviteLink != null || shareGroupId != null ? CloseButton(onPressed: () => _continue(context)) : null,
+    ),
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
@@ -49,7 +71,7 @@ class _AuthView extends StatelessWidget {
             child: BlocConsumer<AuthCubit, AuthState>(
               listenWhen: (previous, current) =>
                   previous.status != current.status && current.status == AuthStatus.authenticated,
-              listener: (context, _) => context.goTo(const HomeRoute()),
+              listener: (context, _) => _continue(context),
               builder: (context, state) {
                 final cubit = context.read<AuthCubit>();
                 return Column(
@@ -90,7 +112,13 @@ class _AuthView extends StatelessWidget {
                       ),
                     if (state.session == AuthenticationStatus.signedIn && !state.isBusy)
                       FilledButton(
-                        onPressed: () => context.goTo(const ProfileRoute()),
+                        onPressed: () {
+                          if (inviteLink != null || shareGroupId != null) {
+                            _continue(context);
+                          } else {
+                            context.goTo(const ProfileRoute());
+                          }
+                        },
                         child: Text(LocaleKeys.authAccount.tr(context: context)),
                       ),
                   ],

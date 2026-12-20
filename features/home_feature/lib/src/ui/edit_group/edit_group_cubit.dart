@@ -16,7 +16,7 @@ final class EditGroupCubit extends SafeCubitWrapper<EditGroupState> {
     emit(const EditGroupState());
     final result = await _groups.getGroupById(groupId);
     final group = result.getOrElse((_) => null);
-    if (group == null) {
+    if (group == null || group.sharingPending || (group.isShared && !group.sharedAdmin)) {
       emit(const EditGroupState(status: EditGroupStatus.unavailable));
       return;
     }

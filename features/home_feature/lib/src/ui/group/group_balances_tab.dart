@@ -139,7 +139,7 @@ class GroupBalancesTab extends StatelessWidget {
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton(
-              onPressed: savingParticipant ? null : () => _chooseParticipant(context, labels),
+              onPressed: savingParticipant || group.isShared ? null : () => _chooseParticipant(context, labels),
               child: Text(participantActionKey.tr(context: context)),
             ),
           ),

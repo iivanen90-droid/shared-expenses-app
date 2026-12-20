@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart' show CachingAssetBundle, rootBundle, SystemChannels, MethodCall;
+import 'package:flutter/services.dart' show CachingAssetBundle, rootBundle, SystemChannels, MethodCall, MethodChannel;
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:common/common.dart';
 import 'package:core/core.dart';
@@ -227,7 +227,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(joinButton);
       await tester.pumpAndSettle();
-      expect(find.text('Приєднання буде доступне пізніше'), findsOneWidget);
+      expect(find.text('Недійсне посилання-запрошення'), findsOneWidget);
       expect(find.text('invite text'), findsOneWidget);
 
       await tester.element(linkField).setLocale(const Locale('en'));
@@ -235,12 +235,12 @@ void main() {
       expect(find.text('Join a group'), findsOneWidget);
       expect(find.text('Paste your link here'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Join'), findsOneWidget);
-      expect(find.text('Joining will be available later'), findsOneWidget);
+      expect(find.text('Invalid invitation link'), findsOneWidget);
 
       await tester.enterText(linkField, '');
       await tester.pumpAndSettle();
       expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Join')).onPressed, isNull);
-      expect(find.text('Joining will be available later'), findsNothing);
+      expect(find.text('Invalid invitation link'), findsNothing);
 
       await tester.tap(find.byType(CloseButton));
       await tester.pumpAndSettle();
@@ -250,7 +250,7 @@ void main() {
 
       await openJoin();
       expect(find.text('invite text'), findsNothing);
-      expect(find.text('Joining will be available later'), findsNothing);
+      expect(find.text('Invalid invitation link'), findsNothing);
       expect(await tester.binding.handlePopRoute(), isTrue);
       await tester.pumpAndSettle();
       expect(tester.element(home), same(homeElement));
@@ -601,6 +601,94 @@ void main() {
       },
       repository: groups,
       expensesRepository: expenses,
+    );
+  });
+
+  testWidgets('Share creates a link and Join previews before adding a group', (tester) async {
+    final groups = _GroupsRepository();
+    groups.groups.add(
+      const HomeGroup(id: 72, name: 'Owner trip', emoji: 'T', currencyCode: 'UAH', participants: ['Alex']),
+    );
+    final sharing = _SharingRepository(groups);
+
+    await _withApp(
+      tester,
+      translations,
+      () async {
+        await tester.pumpAndSettle();
+        await _tapVisibleAndSettle(tester, find.text('Owner trip'));
+        await _tapVisibleAndSettle(tester, find.byTooltip('Дії з групою'));
+        await _tapVisibleAndSettle(tester, find.text('Поділитися'));
+        await _tapVisibleAndSettle(tester, find.text('Створити запрошення'));
+        expect(sharing.created, 1);
+        expect(find.text(sharing.link), findsOneWidget);
+        expect(find.text('Копіювати посилання'), findsOneWidget);
+
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
+        await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('home_new_tricount'));
+        await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('add_tricount_join'));
+        await tester.enterText(find.byType(TextField), sharing.link);
+        await _tapVisibleAndSettle(tester, find.text('Приєднатися'));
+        expect(sharing.joined, 0);
+        expect(find.text('Прив’язати акаунт до учасника Sam'), findsOneWidget);
+        await _tapVisibleAndSettle(tester, find.text('Підтвердити приєднання'));
+        expect(sharing.joined, 1);
+        expect(find.text('Shared trip'), findsOneWidget);
+      },
+      repository: groups,
+      expensesRepository: _ExpensesRepository(),
+      sharingRepository: sharing,
+    );
+  });
+
+  testWidgets('An invitation received on startup survives sign-in and requires confirmation', (tester) async {
+    final groups = _GroupsRepository();
+    final sharing = _SharingRepository(groups)..isSignedIn = false;
+    final auth = _AuthService();
+    addTearDown(auth.updates.close);
+    const links = GroupInviteLink(
+      AuthConfiguration(
+        url: 'https://project.supabase.co',
+        publishableKey: 'sb_publishable_test',
+        environment: EnvironmentType.dev,
+      ),
+    );
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('com.llfbandit.app_links/messages'),
+      (call) async => call.method == 'getInitialLink' ? sharing.link : null,
+    );
+    messenger.setMockMethodCallHandler(const MethodChannel('com.llfbandit.app_links/events'), (_) async => null);
+
+    await _withApp(
+      tester,
+      translations,
+      () async {
+        await tester.pumpAndSettle();
+        expect(find.text(sharing.link), findsOneWidget);
+        await _tapVisibleAndSettle(tester, find.text('Приєднатися'));
+        await tester.tap(find.bySemanticsIdentifier('auth_google'));
+        await tester.pump();
+        expect(auth.lastSource, AuthSource.google);
+
+        sharing.isSignedIn = true;
+        auth.emitSession(AuthenticationStatus.signedIn);
+        await tester.pumpAndSettle();
+        expect(find.text(sharing.link), findsOneWidget);
+        await _tapVisibleAndSettle(tester, find.text('Приєднатися'));
+        expect(sharing.joined, 0);
+        await _tapVisibleAndSettle(tester, find.text('Підтвердити приєднання'));
+        expect(sharing.joined, 1);
+        expect(find.text('Shared trip'), findsOneWidget);
+      },
+      repository: groups,
+      expensesRepository: _ExpensesRepository(),
+      sharingRepository: sharing,
+      authService: auth,
+      inviteLinks: links,
     );
   });
 
@@ -1203,6 +1291,8 @@ Future<void> _withApp(
   GroupExpensesRepository? expensesRepository,
   AuthService? authService,
   ExpenseCategoriesRepository? categoriesRepository,
+  GroupSharingRepository? sharingRepository,
+  GroupInviteLink? inviteLinks,
 }) async {
   final groups = repository ?? _GroupsRepository();
   try {
@@ -1214,6 +1304,14 @@ Future<void> _withApp(
     if (categoriesRepository != null) {
       await GetIt.instance.unregister<ExpenseCategoriesRepository>();
       DependencyProvider.registerLazySingleton<ExpenseCategoriesRepository>(() => categoriesRepository);
+    }
+    if (sharingRepository != null) {
+      await GetIt.instance.unregister<GroupSharingRepository>();
+      DependencyProvider.registerLazySingleton<GroupSharingRepository>(() => sharingRepository);
+    }
+    if (inviteLinks != null) {
+      await GetIt.instance.unregister<GroupInviteLink>();
+      DependencyProvider.registerLazySingleton<GroupInviteLink>(() => inviteLinks);
     }
     if (authService != null) {
       await GetIt.instance.unregister<AuthService>();
@@ -1244,6 +1342,40 @@ Future<void> _disposeApp(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox.shrink());
   } finally {
     await DependencyProvider.reset();
+  }
+}
+
+class _SharingRepository implements GroupSharingRepository {
+  _SharingRepository(this.groups);
+  final _GroupsRepository groups;
+  final link = 'sharedexpenses-dev://join#${'a' * 64}';
+  int created = 0;
+  int joined = 0;
+
+  @override
+  bool isSignedIn = true;
+
+  @override
+  Future<Either<GroupSharingFailure, GroupInvitation>> createInvitation(HomeGroup group, int? targetKey) async {
+    created++;
+    return Right(GroupInvitation(link: Uri.parse(link), expiresAt: DateTime(2027, 1, 1)));
+  }
+
+  @override
+  Future<Either<GroupSharingFailure, Unit>> revokeInvitations(HomeGroup group) async => const Right(unit);
+
+  @override
+  Future<Either<GroupSharingFailure, GroupInvitationPreview>> preview(String token) async => const Right(
+    GroupInvitationPreview(name: 'Shared trip', emoji: 'T', participantName: 'Sam', alreadyMember: false),
+  );
+
+  @override
+  Future<Either<GroupSharingFailure, HomeGroup>> join(String token, String name) async {
+    joined++;
+    const group = HomeGroup(id: 73, name: 'Shared trip', emoji: 'T', currencyCode: 'UAH', participants: ['Sam']);
+    groups.groups.add(group);
+    groups._updates.add(Right(List.of(groups.groups)));
+    return const Right(group);
   }
 }
 

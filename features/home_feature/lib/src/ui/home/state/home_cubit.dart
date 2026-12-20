@@ -17,6 +17,7 @@ class HomeCubit extends SafeCubitWrapper<HomeState> {
   final HomeAnalytics _analytics;
   final HomeGroupsInteractor _interactor;
   StreamSubscription<Either<GroupsStorageFailure, List<HomeGroup>>>? _subscription;
+  bool _refreshing = false;
 
   void initialize() {
     _analytics.onOpened();
@@ -33,6 +34,19 @@ class HomeCubit extends SafeCubitWrapper<HomeState> {
       ),
       onDone: () => _subscription = null,
     );
+  }
+
+  Future<void> refresh() async {
+    if (isClosed || _refreshing) return;
+    _refreshing = true;
+    final subscription = _subscription;
+    _subscription = null;
+    try {
+      await subscription?.cancel();
+      if (!isClosed) retry();
+    } finally {
+      _refreshing = false;
+    }
   }
 
   @override

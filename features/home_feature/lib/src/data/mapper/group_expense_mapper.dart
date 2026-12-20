@@ -8,7 +8,7 @@ final class GroupExpenseMapper {
   const GroupExpenseMapper();
 
   GroupExpenseRecord toRecord(HomeGroup group, NewGroupExpense expense) => GroupExpenseRecord(
-    stableId: const Uuid().v4(),
+    stableId: expense.operationId ?? const Uuid().v4(),
     groupStableId: group.stableId,
     categoryEmoji: expense.categoryEmoji,
     categoryId: expense.categoryId,

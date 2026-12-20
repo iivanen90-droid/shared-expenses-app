@@ -65,6 +65,12 @@ final class HomeGroupsInteractorImpl implements HomeGroupsInteractor {
         participantKeys: List.unmodifiable(participants.keys),
         nextParticipantKey: participants.nextKey,
         adminParticipantKey: participants.adminKey,
+        isShared: original.isShared,
+        sharingPending: original.sharingPending,
+        sharedRevision: original.sharedRevision,
+        sharedAdmin: original.sharedAdmin,
+        sharedParticipantKey: original.sharedParticipantKey,
+        sharedAccountId: original.sharedAccountId,
       );
 
       return PreparedGroupEdit(updatedGroup: updated, updatedIndices: Map.unmodifiable(participants.updatedIndices));

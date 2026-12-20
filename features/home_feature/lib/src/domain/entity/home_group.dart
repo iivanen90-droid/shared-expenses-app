@@ -14,6 +14,12 @@ final class HomeGroup {
     this.participantKeys = const [],
     this.nextParticipantKey = 0,
     this.adminParticipantKey,
+    this.isShared = false,
+    this.sharingPending = false,
+    this.sharedRevision = 0,
+    this.sharedAdmin = false,
+    this.sharedParticipantKey,
+    this.sharedAccountId = '',
   });
 
   final int id;
@@ -26,6 +32,12 @@ final class HomeGroup {
   final List<int> participantKeys;
   final int nextParticipantKey;
   final int? adminParticipantKey;
+  final bool isShared;
+  final bool sharingPending;
+  final int sharedRevision;
+  final bool sharedAdmin;
+  final int? sharedParticipantKey;
+  final String sharedAccountId;
 
   // Legacy groups stored identity by position. Keep those keys valid after the first edit.
   int participantKeyAt(int index) {
