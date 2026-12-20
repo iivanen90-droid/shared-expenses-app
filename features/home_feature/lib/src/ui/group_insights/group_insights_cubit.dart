@@ -25,7 +25,8 @@ final class GroupInsightsCubit extends SafeCubitWrapper<GroupInsightsState> {
     final result = await _interactor.load(groupId);
     result.match(
       (_) {
-        emit(GroupInsightsState(period: period, status: GroupInsightsStatus.loadFailed));
+        final failedState = GroupInsightsState(period: period, status: GroupInsightsStatus.loadFailed);
+        emit(failedState);
       },
       (data) {
         _data = data;

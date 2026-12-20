@@ -673,8 +673,10 @@ void main() {
         await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('insights_calendar'));
         final picker = find.byType(DateRangePickerDialog);
         expect(picker, findsOneWidget);
-        final localizations = MaterialLocalizations.of(tester.element(picker));
-        await _tapVisibleAndSettle(tester, find.text(localizations.saveButtonLabel));
+        final pickerContext = tester.element(picker);
+        final localizations = MaterialLocalizations.of(pickerContext);
+        final saveButton = find.text(localizations.saveButtonLabel);
+        await _tapVisibleAndSettle(tester, saveButton);
         expect(picker, findsNothing);
         expectTotal('100,00 UAH');
       },

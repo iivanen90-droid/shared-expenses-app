@@ -57,6 +57,14 @@ void main() {
     interactor = GroupInsightsInteractorImpl(groups: groups, expenses: expenses, categories: categories);
   });
 
+  GroupInsightsCubit createCubit() {
+    when(() => groups.getGroupById(1)).thenAnswer((_) async => const Right(_group));
+
+    final cubit = GroupInsightsCubit(interactor: interactor);
+    addTearDown(cubit.close);
+    return cubit;
+  }
+
   test('calendar periods include both boundaries and move across leap months and years', () {
     final february = GroupInsightsPeriod.month(DateTime(2024, 2, 16));
     expect(february.contains(DateTime(2024, 2, 1)), isTrue);
@@ -95,8 +103,8 @@ void main() {
     final summary = result.getOrElse((_) => throw StateError('Calculation failed'));
     expect(summary.total, 1100);
     expect(summary.currencyCode, 'UAH');
-    expect(summary.categories.map((item) => item.category?.id), [null, 2, 1]);
-    expect(summary.categories.map((item) => item.amount), [600, 300, 200]);
+    final totals = summary.categories.map((item) => (item.category?.id, item.amount));
+    expect(totals, [(null, 600), (2, 300), (1, 200)]);
   });
 
   test('empty periods and transfers-only periods return zero with no categories', () {
@@ -143,13 +151,11 @@ void main() {
     final now = DateTime.now();
     final current = DateTime(now.year, now.month);
     final previousYear = DateTime(now.year - 1, 12, 31);
-    when(() => groups.getGroupById(1)).thenAnswer((_) async => const Right(_group));
-    when(() => expenses.load(_group))
-        .thenAnswer((_) async => Right([_expense(current, 100), _expense(previousYear, 200)]));
+    final savedExpenses = [_expense(current, 100), _expense(previousYear, 200)];
+    when(() => expenses.load(_group)).thenAnswer((_) async => Right(savedExpenses));
     when(categories.load).thenAnswer((_) async => const Right(_categories));
 
-    final cubit = GroupInsightsCubit(interactor: interactor);
-    addTearDown(cubit.close);
+    final cubit = createCubit();
     await cubit.initialize(1);
     expect(cubit.state.period.mode, InsightsPeriodMode.month);
     expect(cubit.state.summary?.total, 100);
@@ -169,12 +175,10 @@ void main() {
   });
 
   test('Cubit retries after category loading fails', () async {
-    when(() => groups.getGroupById(1)).thenAnswer((_) async => const Right(_group));
     when(() => expenses.load(_group)).thenAnswer((_) async => const Right([]));
     when(categories.load).thenAnswer((_) async => const Left(ExpenseCategoriesFailure.storage));
 
-    final cubit = GroupInsightsCubit(interactor: interactor);
-    addTearDown(cubit.close);
+    final cubit = createCubit();
     await cubit.initialize(1);
     expect(cubit.state.status, GroupInsightsStatus.loadFailed);
 
