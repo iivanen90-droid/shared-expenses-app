@@ -20,7 +20,9 @@ final class GroupInsightsCubit extends SafeCubitWrapper<GroupInsightsState> {
   Future<void> initialize(int groupId) async {
     _data = null;
     final period = state.period;
-    emit(GroupInsightsState(period: period, status: GroupInsightsStatus.loading));
+    final loadingState = GroupInsightsState(period: period, status: GroupInsightsStatus.loading);
+
+    emit(loadingState);
 
     final result = await _interactor.load(groupId);
     result.match(
@@ -64,9 +66,14 @@ final class GroupInsightsCubit extends SafeCubitWrapper<GroupInsightsState> {
 
     final result = _interactor.calculate(data, period);
     final nextState = result.match(
-      (_) => GroupInsightsState(period: period, status: GroupInsightsStatus.invalidAmounts),
-      (summary) => GroupInsightsState(period: period, status: GroupInsightsStatus.ready, summary: summary),
+      (_) {
+        return GroupInsightsState(period: period, status: GroupInsightsStatus.invalidAmounts);
+      },
+      (summary) {
+        return GroupInsightsState(period: period, status: GroupInsightsStatus.ready, summary: summary);
+      },
     );
+
     emit(nextState);
   }
 }

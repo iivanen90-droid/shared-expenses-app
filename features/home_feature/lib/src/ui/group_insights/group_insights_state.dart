@@ -11,6 +11,8 @@ final class GroupInsightsState {
   final GroupInsights? summary;
 
   bool get canSelectPeriod {
-    return status == GroupInsightsStatus.ready || status == GroupInsightsStatus.invalidAmounts;
+    if (status == GroupInsightsStatus.ready) return true;
+
+    return status == GroupInsightsStatus.invalidAmounts;
   }
 }

@@ -17,8 +17,15 @@ class GroupInsightsPeriodBar extends StatelessWidget {
     if (first == null || last == null) return LocaleKeys.groupInsightsAllTime.tr(context: context);
 
     final locale = context.locale.toString();
-    if (period.mode == InsightsPeriodMode.month) return DateFormat.yMMMM(locale).format(first);
-    if (period.mode == InsightsPeriodMode.year) return DateFormat.y(locale).format(first);
+    if (period.mode == InsightsPeriodMode.month) {
+      final format = DateFormat.yMMMM(locale);
+      return format.format(first);
+    }
+
+    if (period.mode == InsightsPeriodMode.year) {
+      final format = DateFormat.y(locale);
+      return format.format(first);
+    }
 
     final format = DateFormat.yMMMd(locale);
     final startDate = format.format(first);
@@ -29,7 +36,12 @@ class GroupInsightsPeriodBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final selected = <InsightsPeriodMode>{if (period.mode != InsightsPeriodMode.custom) period.mode};
+    final selected = <InsightsPeriodMode>{};
+
+    if (period.mode != InsightsPeriodMode.custom) {
+      selected.add(period.mode);
+    }
+
     final label = _periodLabel(context);
 
     return Column(
