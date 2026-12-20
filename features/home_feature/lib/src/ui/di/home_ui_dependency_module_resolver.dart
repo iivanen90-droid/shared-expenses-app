@@ -38,9 +38,10 @@ abstract interface class HomeUiDependencyModuleResolver {
         expenses: DependencyProvider.get<GroupExpensesInteractor>(),
       ),
     );
-    DependencyProvider.registerFactory<GroupInsightsCubit>(
-      () => GroupInsightsCubit(interactor: DependencyProvider.get<GroupInsightsInteractor>()),
-    );
+    DependencyProvider.registerFactory<GroupInsightsCubit>(() {
+      final interactor = DependencyProvider.get<GroupInsightsInteractor>();
+      return GroupInsightsCubit(interactor: interactor);
+    });
     DependencyProvider.registerFactory<JoinGroupCubit>(JoinGroupCubit.new);
     DependencyProvider.registerFactory<CreateGroupCubit>(
       () => CreateGroupCubit(interactor: DependencyProvider.get<HomeGroupsInteractor>()),

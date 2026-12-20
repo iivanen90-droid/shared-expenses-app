@@ -6,7 +6,13 @@ import 'package:home_feature/src/ui/group_insights/group_insights_state.dart';
 
 final class GroupInsightsCubit extends SafeCubitWrapper<GroupInsightsState> {
   GroupInsightsCubit({required this._interactor})
-    : super(GroupInsightsState(period: GroupInsightsPeriod.month(DateTime.now()), status: GroupInsightsStatus.loading));
+    : super(
+        GroupInsightsState(
+          // Open Insights on the current calendar month.
+          period: GroupInsightsPeriod.month(DateTime.now()),
+          status: GroupInsightsStatus.loading,
+        ),
+      );
 
   final GroupInsightsInteractor _interactor;
   GroupInsightsData? _data;
