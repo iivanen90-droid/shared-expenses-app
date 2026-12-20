@@ -19,7 +19,7 @@ mixin _$EditGroupState {
   String get emoji;
   List<EditParticipant> get participants;
   Set<int>? get participantKeysWithHistory;
-  Object? get adminId;
+  int? get adminId;
   bool get showFieldErrors;
   GroupEditFailure? get saveFailure;
 
@@ -41,7 +41,7 @@ mixin _$EditGroupState {
             (identical(other.emoji, emoji) || other.emoji == emoji) &&
             const DeepCollectionEquality().equals(other.participants, participants) &&
             const DeepCollectionEquality().equals(other.participantKeysWithHistory, participantKeysWithHistory) &&
-            const DeepCollectionEquality().equals(other.adminId, adminId) &&
+            (identical(other.adminId, adminId) || other.adminId == adminId) &&
             (identical(other.showFieldErrors, showFieldErrors) || other.showFieldErrors == showFieldErrors) &&
             (identical(other.saveFailure, saveFailure) || other.saveFailure == saveFailure));
   }
@@ -55,7 +55,7 @@ mixin _$EditGroupState {
     emoji,
     const DeepCollectionEquality().hash(participants),
     const DeepCollectionEquality().hash(participantKeysWithHistory),
-    const DeepCollectionEquality().hash(adminId),
+    adminId,
     showFieldErrors,
     saveFailure,
   );
@@ -73,7 +73,7 @@ abstract mixin class $EditGroupStateCopyWith<$Res> {
     String emoji,
     List<EditParticipant> participants,
     Set<int>? participantKeysWithHistory,
-    Object? adminId,
+    int? adminId,
     bool showFieldErrors,
     GroupEditFailure? saveFailure,
   });
@@ -127,7 +127,10 @@ class _$EditGroupStateCopyWithImpl<$Res> implements $EditGroupStateCopyWith<$Res
             ? _self.participantKeysWithHistory
             : participantKeysWithHistory // ignore: cast_nullable_to_non_nullable
                   as Set<int>?,
-        adminId: freezed == adminId ? _self.adminId : adminId,
+        adminId: freezed == adminId
+            ? _self.adminId
+            : adminId // ignore: cast_nullable_to_non_nullable
+                  as int?,
         showFieldErrors: null == showFieldErrors
             ? _self.showFieldErrors
             : showFieldErrors // ignore: cast_nullable_to_non_nullable
@@ -237,7 +240,7 @@ extension EditGroupStatePatterns on EditGroupState {
       String emoji,
       List<EditParticipant> participants,
       Set<int>? participantKeysWithHistory,
-      Object? adminId,
+      int? adminId,
       bool showFieldErrors,
       GroupEditFailure? saveFailure,
     )?
@@ -285,7 +288,7 @@ extension EditGroupStatePatterns on EditGroupState {
       String emoji,
       List<EditParticipant> participants,
       Set<int>? participantKeysWithHistory,
-      Object? adminId,
+      int? adminId,
       bool showFieldErrors,
       GroupEditFailure? saveFailure,
     )
@@ -331,7 +334,7 @@ extension EditGroupStatePatterns on EditGroupState {
       String emoji,
       List<EditParticipant> participants,
       Set<int>? participantKeysWithHistory,
-      Object? adminId,
+      int? adminId,
       bool showFieldErrors,
       GroupEditFailure? saveFailure,
     )?
@@ -389,7 +392,7 @@ class _EditGroupState extends EditGroupState {
   @override
   final Set<int>? participantKeysWithHistory;
   @override
-  final Object? adminId;
+  final int? adminId;
   @override
   @JsonKey()
   final bool showFieldErrors;
@@ -415,7 +418,7 @@ class _EditGroupState extends EditGroupState {
             (identical(other.emoji, emoji) || other.emoji == emoji) &&
             const DeepCollectionEquality().equals(other.participants, participants) &&
             const DeepCollectionEquality().equals(other.participantKeysWithHistory, participantKeysWithHistory) &&
-            const DeepCollectionEquality().equals(other.adminId, adminId) &&
+            (identical(other.adminId, adminId) || other.adminId == adminId) &&
             (identical(other.showFieldErrors, showFieldErrors) || other.showFieldErrors == showFieldErrors) &&
             (identical(other.saveFailure, saveFailure) || other.saveFailure == saveFailure));
   }
@@ -429,7 +432,7 @@ class _EditGroupState extends EditGroupState {
     emoji,
     const DeepCollectionEquality().hash(participants),
     const DeepCollectionEquality().hash(participantKeysWithHistory),
-    const DeepCollectionEquality().hash(adminId),
+    adminId,
     showFieldErrors,
     saveFailure,
   );
@@ -448,7 +451,7 @@ abstract mixin class _$EditGroupStateCopyWith<$Res> implements $EditGroupStateCo
     String emoji,
     List<EditParticipant> participants,
     Set<int>? participantKeysWithHistory,
-    Object? adminId,
+    int? adminId,
     bool showFieldErrors,
     GroupEditFailure? saveFailure,
   });
@@ -502,7 +505,10 @@ class __$EditGroupStateCopyWithImpl<$Res> implements _$EditGroupStateCopyWith<$R
             ? _self.participantKeysWithHistory
             : participantKeysWithHistory // ignore: cast_nullable_to_non_nullable
                   as Set<int>?,
-        adminId: freezed == adminId ? _self.adminId : adminId,
+        adminId: freezed == adminId
+            ? _self.adminId
+            : adminId // ignore: cast_nullable_to_non_nullable
+                  as int?,
         showFieldErrors: null == showFieldErrors
             ? _self.showFieldErrors
             : showFieldErrors // ignore: cast_nullable_to_non_nullable

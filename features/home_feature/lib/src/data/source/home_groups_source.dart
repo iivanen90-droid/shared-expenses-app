@@ -3,26 +3,21 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:core/core.dart';
 import 'package:home_feature/src/domain/entity/group_edit.dart';
-import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/objectbox.g.dart';
 import 'package:home_feature/src/data/model/home_group_record.dart';
 import 'package:home_feature/src/data/model/group_expense_record.dart';
 import 'package:uuid/uuid.dart';
-
-typedef _PreparedParticipants = ({
-  List<String> names,
-  List<int> keys,
-  int nextKey,
-  int? adminKey,
-  Map<int, int> updatedIndices,
-});
 
 abstract interface class HomeGroupsSource {
   Stream<List<HomeGroupRecord>> watchGroups();
   Future<HomeGroupRecord> insert(HomeGroupRecord group);
   Future<HomeGroupRecord?> getGroupById(int id);
   Future<void> updateRemoteState(HomeGroupRecord group);
-  Future<Either<GroupEditFailure, HomeGroupRecord>> saveEdit(HomeGroup original, GroupEdit edit);
+  Future<Either<GroupEditFailure, HomeGroupRecord>> saveEdit(
+    HomeGroupRecord expected,
+    HomeGroupRecord updated,
+    Map<int, int> updatedIndices,
+  );
 }
 
 final class BoxHomeGroupsSource implements HomeGroupsSource {
@@ -102,136 +97,51 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
   }
 
   @override
-  Future<Either<GroupEditFailure, HomeGroupRecord>> saveEdit(HomeGroup original, GroupEdit edit) async {
+  Future<Either<GroupEditFailure, HomeGroupRecord>> saveEdit(
+    HomeGroupRecord expected,
+    HomeGroupRecord updated,
+    Map<int, int> updatedIndices,
+  ) async {
     final database = await openDatabase();
 
     return database.write(() {
       final groups = database.box<HomeGroupRecord>();
-      final group = groups.get(original.id);
+      final stored = groups.get(expected.id);
 
-      if (group == null) {
+      if (stored == null) {
         return const Left(GroupEditFailure.unavailable);
       }
 
-      final matchesOriginal = _matchesOriginal(group, original);
-      if (!matchesOriginal) {
+      if (!_matchesOriginal(stored, expected)) {
         return const Left(GroupEditFailure.conflict);
       }
 
-      final name = edit.name.trim();
-      final emoji = edit.emoji.trim();
-
-      if (name.isEmpty) {
-        return const Left(GroupEditFailure.invalid);
+      final remapped = _remapOperations(database, stored, updatedIndices);
+      if (!remapped) {
+        return const Left(GroupEditFailure.participantHasHistory);
       }
 
-      if (emoji.isEmpty) {
-        return const Left(GroupEditFailure.invalid);
-      }
+      // Keep ownership and remote state from the current record.
+      stored.name = updated.name;
+      stored.emoji = updated.emoji;
+      stored.participants = updated.participants;
+      stored.participantKeys = updated.participantKeys;
+      stored.nextParticipantKey = updated.nextParticipantKey;
+      stored.adminParticipantKey = updated.adminParticipantKey;
 
-      final prepared = _prepareParticipants(group, original, edit);
+      groups.put(stored, mode: PutMode.update);
 
-      return prepared.match((failure) => Left(failure), (participants) {
-        final operationsRemapped = _remapOperations(database, group, participants.updatedIndices);
-
-        if (!operationsRemapped) {
-          return const Left(GroupEditFailure.participantHasHistory);
-        }
-
-        group.name = name;
-        group.emoji = emoji;
-        group.participants = participants.names;
-        group.participantKeys = participants.keys;
-        group.nextParticipantKey = participants.nextKey;
-        group.adminParticipantKey = participants.adminKey;
-
-        groups.put(group, mode: PutMode.update);
-
-        return Right(group);
-      });
+      return Right(stored);
     });
   }
 
-  Either<GroupEditFailure, _PreparedParticipants> _prepareParticipants(
-    HomeGroupRecord group,
-    HomeGroup original,
-    GroupEdit edit,
-  ) {
-    final currentIndices = <int, int>{};
-    for (var index = 0; index < group.participants.length; index++) {
-      currentIndices[original.participantKeyAt(index)] = index;
-    }
-
-    final participantCount = group.participants.length;
-    final usesLegacyPositions = group.participantKeys.isEmpty;
-
-    var nextKey = group.nextParticipantKey;
-
-    if (usesLegacyPositions && nextKey < participantCount) {
-      nextKey = participantCount;
-    }
-
-    final updatedNames = <String>[];
-    final updatedKeys = <int>[];
-    final updatedIndices = <int, int>{};
-    for (final participant in edit.participants) {
-      final participantName = participant.name.trim();
-      if (participantName.isEmpty) return const Left(GroupEditFailure.invalid);
-
-      final key = participant.key;
-      if (key == null) {
-        updatedKeys.add(nextKey);
-        nextKey++;
-      } else {
-        final oldIndex = currentIndices[key];
-        if (oldIndex == null) return const Left(GroupEditFailure.invalid);
-        if (updatedIndices.containsKey(oldIndex)) return const Left(GroupEditFailure.invalid);
-        updatedIndices[oldIndex] = updatedNames.length;
-        updatedKeys.add(key);
-      }
-      updatedNames.add(participantName);
-    }
-
-    final adminIndex = edit.adminIndex;
-    int? adminKey;
-    if (adminIndex != null) {
-      if (adminIndex < 0) return const Left(GroupEditFailure.invalid);
-      if (adminIndex >= updatedKeys.length) return const Left(GroupEditFailure.invalid);
-      adminKey = updatedKeys[adminIndex];
-    } else if (updatedKeys.isNotEmpty) {
-      return const Left(GroupEditFailure.invalid);
-    }
-
-    final existingAdmin = group.adminParticipantKey;
-    if (existingAdmin != null) {
-      if (existingAdmin != adminKey) return const Left(GroupEditFailure.ownParticipant);
-
-      final previousAdminIndex = currentIndices[existingAdmin];
-      if (previousAdminIndex == null) return const Left(GroupEditFailure.invalid);
-      if (adminIndex == null) return const Left(GroupEditFailure.invalid);
-
-      final previousAdminName = group.participants[previousAdminIndex];
-      final updatedAdminName = updatedNames[adminIndex];
-      if (updatedAdminName != previousAdminName) {
-        return const Left(GroupEditFailure.ownParticipant);
-      }
-    }
-
-    return Right((
-      names: updatedNames,
-      keys: updatedKeys,
-      nextKey: nextKey,
-      adminKey: adminKey,
-      updatedIndices: updatedIndices,
-    ));
-  }
-
-  bool _matchesOriginal(HomeGroupRecord group, HomeGroup original) {
+  bool _matchesOriginal(HomeGroupRecord group, HomeGroupRecord original) {
     if (group.stableId != original.stableId) return false;
     if (group.name != original.name) return false;
     if (group.emoji != original.emoji) return false;
     if (group.currencyCode != original.currencyCode) return false;
     if (group.adminParticipantKey != original.adminParticipantKey) return false;
+    if (group.nextParticipantKey != original.nextParticipantKey) return false;
     if (!listEquals(group.participants, original.participants)) return false;
     return listEquals(group.participantKeys, original.participantKeys);
   }

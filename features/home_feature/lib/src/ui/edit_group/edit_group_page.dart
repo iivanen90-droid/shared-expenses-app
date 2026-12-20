@@ -100,11 +100,6 @@ class _EditGroupForm extends StatelessWidget {
     final adminMissing = state.showFieldErrors && state.adminMissing;
     final saveFailure = state.saveFailure;
 
-    VoidCallback? selectEmojiAction;
-    if (canEdit) {
-      selectEmojiAction = () => _selectEmoji(context, cubit);
-    }
-
     String? groupNameError;
     if (nameMissing) {
       groupNameError = LocaleKeys.groupNameRequired.tr(context: context);
@@ -123,7 +118,7 @@ class _EditGroupForm extends StatelessWidget {
           children: [
             IconButton.filledTonal(
               tooltip: LocaleKeys.groupEmoji.tr(context: context),
-              onPressed: selectEmojiAction,
+              onPressed: canEdit ? () => _selectEmoji(context, cubit) : null,
               icon: Text(state.emoji),
             ),
             const SizedBox(width: 12),
@@ -225,14 +220,6 @@ class _EditParticipantRow extends StatelessWidget {
       participantNameError = LocaleKeys.groupParticipantRequired.tr(context: context);
     }
 
-    VoidCallback? removeAction;
-    VoidCallback? selectAdminAction;
-
-    if (canEdit) {
-      removeAction = () => _remove(context, cubit);
-      selectAdminAction = () => cubit.selectAdmin(participant.id);
-    }
-
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Column(
@@ -266,7 +253,7 @@ class _EditParticipantRow extends StatelessWidget {
                   identifier: 'edit_group_remove_$index',
                   child: IconButton(
                     tooltip: LocaleKeys.editGroupRemoveParticipant.tr(context: context),
-                    onPressed: removeAction,
+                    onPressed: canEdit ? () => _remove(context, cubit) : null,
                     icon: const Icon(Icons.remove_circle_outline),
                   ),
                 ),
@@ -276,7 +263,7 @@ class _EditParticipantRow extends StatelessWidget {
             Semantics(
               identifier: 'edit_group_select_me_$index',
               child: TextButton(
-                onPressed: selectAdminAction,
+                onPressed: canEdit ? () => cubit.selectAdmin(participant.id) : null,
                 child: Text(LocaleKeys.editGroupMarkAsMe.tr(context: context)),
               ),
             ),

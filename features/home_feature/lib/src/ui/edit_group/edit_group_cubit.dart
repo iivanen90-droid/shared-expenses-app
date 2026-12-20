@@ -10,6 +10,7 @@ final class EditGroupCubit extends SafeCubitWrapper<EditGroupState> {
 
   final HomeGroupsInteractor _groups;
   final GroupExpensesInteractor _expenses;
+  int _nextDraftId = 0;
 
   Future<void> initialize(int groupId) async {
     emit(const EditGroupState());
@@ -21,12 +22,19 @@ final class EditGroupCubit extends SafeCubitWrapper<EditGroupState> {
     }
 
     final participants = <EditParticipant>[];
-    Object? adminId;
+    int? adminId;
+
     for (final (index, name) in group.participants.indexed) {
       final key = group.participantKeyAt(index);
-      final id = Object();
+
+      final id = _nextDraftId;
+      _nextDraftId++;
+
       participants.add((id: id, key: key, name: name));
-      if (key == group.adminParticipantKey) adminId = id;
+
+      if (key == group.adminParticipantKey) {
+        adminId = id;
+      }
     }
 
     final history = await _loadHistory(group);
@@ -77,7 +85,11 @@ final class EditGroupCubit extends SafeCubitWrapper<EditGroupState> {
 
   void addParticipant() {
     if (!state.canEdit) return;
-    final participant = (id: Object(), key: null, name: '');
+    final id = _nextDraftId;
+    _nextDraftId++;
+
+    final participant = (id: id, key: null, name: '');
+
     emit(state.copyWith(participants: [...state.participants, participant], saveFailure: null));
   }
 
@@ -87,7 +99,7 @@ final class EditGroupCubit extends SafeCubitWrapper<EditGroupState> {
 
     final participants = <EditParticipant>[];
     for (final current in state.participants) {
-      if (identical(current.id, participant.id)) {
+      if (current.id == participant.id) {
         participants.add((id: current.id, key: current.key, name: name));
       } else {
         participants.add(current);
@@ -97,11 +109,11 @@ final class EditGroupCubit extends SafeCubitWrapper<EditGroupState> {
     emit(state.copyWith(participants: participants, saveFailure: null));
   }
 
-  void selectAdmin(Object id) {
+  void selectAdmin(int id) {
     if (!state.canEdit) return;
     if (state.hasSavedAdmin) return;
 
-    final participantExists = state.participants.any((participant) => identical(participant.id, id));
+    final participantExists = state.participants.any((participant) => participant.id == id);
     if (!participantExists) return;
 
     emit(state.copyWith(adminId: id, saveFailure: null));
@@ -118,7 +130,7 @@ final class EditGroupCubit extends SafeCubitWrapper<EditGroupState> {
       if (history.contains(key)) return GroupEditFailure.participantHasHistory;
     }
 
-    final remainingParticipants = state.participants.where((item) => !identical(item.id, participant.id));
+    final remainingParticipants = state.participants.where((item) => item.id != participant.id);
     final participants = remainingParticipants.toList();
 
     var adminId = state.adminId;

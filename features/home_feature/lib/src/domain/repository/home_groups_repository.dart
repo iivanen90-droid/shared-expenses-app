@@ -10,5 +10,5 @@ abstract interface class HomeGroupsRepository {
   Stream<Either<GroupsStorageFailure, List<HomeGroup>>> watchGroups();
   Future<Either<GroupsStorageFailure, HomeGroup>> create(NewGroup group);
   Future<Either<GroupsStorageFailure, HomeGroup?>> getGroupById(int id);
-  Future<Either<GroupEditFailure, HomeGroup>> saveEdit(HomeGroup original, GroupEdit edit);
+  Future<Either<GroupEditFailure, HomeGroup>> saveEdit(HomeGroup original, PreparedGroupEdit edit);
 }

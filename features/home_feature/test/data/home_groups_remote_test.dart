@@ -162,8 +162,11 @@ class _Local implements HomeGroupsSource {
   @override
   Future<HomeGroupRecord?> getGroupById(int id) async => records.where((group) => group.id == id).firstOrNull;
   @override
-  Future<Either<GroupEditFailure, HomeGroupRecord>> saveEdit(HomeGroup original, GroupEdit edit) =>
-      throw UnimplementedError();
+  Future<Either<GroupEditFailure, HomeGroupRecord>> saveEdit(
+    HomeGroupRecord expected,
+    HomeGroupRecord updated,
+    Map<int, int> updatedIndices,
+  ) => throw UnimplementedError();
   @override
   Stream<List<HomeGroupRecord>> watchGroups() => Stream.value(records.map(_copy).toList());
 }
