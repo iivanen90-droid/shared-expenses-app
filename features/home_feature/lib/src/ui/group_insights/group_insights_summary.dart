@@ -17,8 +17,11 @@ class GroupInsightsSummary extends StatelessWidget {
     if (category == null) return theme.colorScheme.onSurfaceVariant;
 
     final hue = (category.id * 137.508) % 360;
-    final lightness = theme.brightness == Brightness.dark ? 0.62 : 0.42;
-    return HSLColor.fromAHSL(1, hue, 0.65, lightness).toColor();
+    final isDark = theme.brightness == Brightness.dark;
+    final lightness = isDark ? 0.62 : 0.42;
+
+    final hslColor = HSLColor.fromAHSL(1, hue, 0.65, lightness);
+    return hslColor.toColor();
   }
 
   @override
@@ -26,7 +29,12 @@ class GroupInsightsSummary extends StatelessWidget {
     final theme = Theme.of(context);
     final locale = context.locale.toString();
     final total = formatExpenseAmount(summary.total, summary.currencyCode, locale);
-    final colors = [for (final item in summary.categories) _categoryColor(theme, item.category)];
+    final colors = <Color>[];
+
+    for (final item in summary.categories) {
+      final color = _categoryColor(theme, item.category);
+      colors.add(color);
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

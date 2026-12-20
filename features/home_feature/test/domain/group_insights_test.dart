@@ -109,11 +109,13 @@ void main() {
 
   test('empty periods and transfers-only periods return zero with no categories', () {
     final date = DateTime(2024, 2, 1);
-    final data = _data([_expense(date, 800, recipient: 1)]);
-    final periods = [const GroupInsightsPeriod.all(), GroupInsightsPeriod.month(DateTime(2024, 3))];
+    final cases = <GroupInsightsPeriod, GroupInsightsData>{
+      const GroupInsightsPeriod.all(): _data([_expense(date, 800, recipient: 1)]),
+      GroupInsightsPeriod.month(DateTime(2024, 3)): _data([_expense(date, 800)]),
+    };
 
-    for (final period in periods) {
-      final result = interactor.calculate(data, period);
+    for (final entry in cases.entries) {
+      final result = interactor.calculate(entry.value, entry.key);
       final summary = result.getOrElse((_) => throw StateError('Calculation failed'));
 
       expect(summary.total, 0);
