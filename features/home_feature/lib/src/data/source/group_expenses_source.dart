@@ -6,10 +6,11 @@ import 'package:home_feature/src/data/model/group_expense_record.dart';
 import 'package:home_feature/src/data/model/home_group_record.dart';
 import 'package:home_feature/src/domain/entity/expense_amount.dart';
 import 'package:home_feature/src/domain/entity/expense_category.dart';
+import 'package:home_feature/src/domain/entity/home_group.dart';
 
 abstract interface class GroupExpensesSource {
   Future<List<GroupExpenseRecord>> load(String groupStableId);
-  Future<void> insert(int groupId, List<String> participants, GroupExpenseRecord expense);
+  Future<void> insert(HomeGroup expectedGroup, GroupExpenseRecord expense);
 }
 
 final class BoxGroupExpensesSource implements GroupExpensesSource {
@@ -34,16 +35,31 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
   }
 
   @override
-  Future<void> insert(int groupId, List<String> participants, GroupExpenseRecord expense) async {
+  Future<void> insert(HomeGroup expectedGroup, GroupExpenseRecord expense) async {
     final database = await _openDatabase();
+    final participants = expectedGroup.participants;
     database.write(() {
-      final group = database.box<HomeGroupRecord>().get(groupId);
-      if (group == null || group.stableId != expense.groupStableId || group.currencyCode != expense.currencyCode) {
+      final groups = database.box<HomeGroupRecord>();
+      final group = groups.get(expectedGroup.id);
+
+      if (group == null) {
+        throw StateError('Expense group changed');
+      }
+
+      if (group.stableId != expense.groupStableId) {
+        throw StateError('Expense group changed');
+      }
+
+      if (group.currencyCode != expense.currencyCode) {
         throw StateError('Expense group changed');
       }
       if (!listEquals(group.participants, participants)) {
         throw StateError('Expense participants changed');
       }
+      if (!listEquals(group.participantKeys, expectedGroup.participantKeys)) {
+        throw StateError('Expense participant identities changed');
+      }
+
       final recipient = expense.transferRecipientIndex;
       if (recipient != null) {
         final payer = expense.payerIndex;

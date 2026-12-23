@@ -16,7 +16,10 @@ final class LocalGroupParticipantRepository implements GroupParticipantRepositor
   Future<int?> readCurrentParticipant(HomeGroup group) async {
     try {
       final preferenceKey = _key(group);
-      return await _preferences.readInt(key: preferenceKey);
+      final participantKey = await _preferences.readInt(key: preferenceKey);
+      if (participantKey == null) return null;
+      final index = group.participantIndexOf(participantKey);
+      return index < 0 ? null : index;
     } on Exception {
       return null;
     }
@@ -26,7 +29,8 @@ final class LocalGroupParticipantRepository implements GroupParticipantRepositor
   Future<bool> saveCurrentParticipant(HomeGroup group, int index) async {
     try {
       final preferenceKey = _key(group);
-      await _preferences.writeInt(key: preferenceKey, value: index);
+      final participantKey = group.participantKeyAt(index);
+      await _preferences.writeInt(key: preferenceKey, value: participantKey);
       return true;
     } on Exception {
       return false;

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:core/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:home_feature/objectbox.g.dart';
+import 'package:home_feature/src/data/mapper/home_group_mapper.dart';
 import 'package:home_feature/src/data/model/group_expense_record.dart';
 import 'package:home_feature/src/data/model/home_group_record.dart';
 import 'package:home_feature/src/data/repository/box_expense_categories_repository.dart';
@@ -67,6 +68,7 @@ void main() {
     final group = await writer.insert(
       HomeGroupRecord(stableId: 'trip', name: 'Trip', emoji: '🧳', currencyCode: 'UAH', participants: ['Alex']),
     );
+    final savedGroup = const HomeGroupMapper().toDomain(group);
     GroupExpenseRecord expense(String id, int? categoryId) => GroupExpenseRecord(
       stableId: id,
       groupStableId: group.stableId,
@@ -81,9 +83,9 @@ void main() {
       splitParticipantIndices: [0],
     );
     final writeExpenses = BoxGroupExpensesSource(openDatabase: writer.openDatabase);
-    await writeExpenses.insert(group.id, group.participants, expense('linked', coffee.id));
-    await writeExpenses.insert(group.id, group.participants, expense('same-emoji', tea.id));
-    await writeExpenses.insert(group.id, group.participants, expense('legacy', null));
+    await writeExpenses.insert(savedGroup, expense('linked', coffee.id));
+    await writeExpenses.insert(savedGroup, expense('same-emoji', tea.id));
+    await writeExpenses.insert(savedGroup, expense('legacy', null));
     expect(
       _success(await categories.remove(coffee.id, confirmUsed: false)),
       CategoryRemovalResult.confirmationRequired,
@@ -98,7 +100,7 @@ void main() {
     expect(_success(await reopened.load()).map((category) => category.id), reordered);
     expect(_success(await reopened.remove(coffee.id, confirmUsed: true)), CategoryRemovalResult.removed);
     final readExpenses = BoxGroupExpensesSource(openDatabase: reader.openDatabase);
-    await readExpenses.insert(group.id, group.participants, expense('stale-selection', coffee.id));
+    await readExpenses.insert(savedGroup, expense('stale-selection', coffee.id));
     final stored = {for (final item in await readExpenses.load(group.stableId)) item.stableId: item};
     expect(stored['linked']!.categoryId, isNull);
     expect(stored['linked']!.categoryEmoji, uncategorizedExpenseEmoji);

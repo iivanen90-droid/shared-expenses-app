@@ -5,7 +5,7 @@
   "entities": [
     {
       "id": "1:6336814861840697651",
-      "lastPropertyId": "8:8799233779041696484",
+      "lastPropertyId": "11:8243139503185231268",
       "name": "HomeGroupRecord",
       "properties": [
         {
@@ -48,6 +48,21 @@
           "id": "8:8799233779041696484",
           "name": "remoteState",
           "type": 9
+        },
+        {
+          "id": "9:3185934837659812548",
+          "name": "participantKeys",
+          "type": 26
+        },
+        {
+          "id": "10:6462130262682332976",
+          "name": "nextParticipantKey",
+          "type": 6
+        },
+        {
+          "id": "11:8243139503185231268",
+          "name": "adminParticipantKey",
+          "type": 6
         }
       ],
       "relations": []

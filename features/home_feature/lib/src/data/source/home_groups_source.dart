@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:core/core.dart';
+import 'package:home_feature/src/domain/entity/group_edit.dart';
 import 'package:home_feature/objectbox.g.dart';
 import 'package:home_feature/src/data/model/home_group_record.dart';
+import 'package:home_feature/src/data/model/group_expense_record.dart';
 import 'package:uuid/uuid.dart';
 
 abstract interface class HomeGroupsSource {
@@ -10,6 +13,11 @@ abstract interface class HomeGroupsSource {
   Future<HomeGroupRecord> insert(HomeGroupRecord group);
   Future<HomeGroupRecord?> getGroupById(int id);
   Future<void> updateRemoteState(HomeGroupRecord group);
+  Future<Either<GroupEditFailure, HomeGroupRecord>> saveEdit(
+    HomeGroupRecord expected,
+    HomeGroupRecord updated,
+    Map<int, int> updatedIndices,
+  );
 }
 
 final class BoxHomeGroupsSource implements HomeGroupsSource {
@@ -77,7 +85,126 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
 
   @override
   Future<void> updateRemoteState(HomeGroupRecord group) async {
-    (await openDatabase()).box<HomeGroupRecord>().put(group, mode: PutMode.update);
+    final database = await openDatabase();
+    database.write(() {
+      final box = database.box<HomeGroupRecord>();
+      final stored = box.get(group.id);
+      if (stored == null) return;
+
+      stored.remoteState = group.remoteState;
+      box.put(stored, mode: PutMode.update);
+    });
+  }
+
+  @override
+  Future<Either<GroupEditFailure, HomeGroupRecord>> saveEdit(
+    HomeGroupRecord expected,
+    HomeGroupRecord updated,
+    Map<int, int> updatedIndices,
+  ) async {
+    final database = await openDatabase();
+
+    return database.write(() {
+      final groups = database.box<HomeGroupRecord>();
+      final stored = groups.get(expected.id);
+
+      if (stored == null) {
+        return const Left(GroupEditFailure.unavailable);
+      }
+
+      if (!_matchesOriginal(stored, expected)) {
+        return const Left(GroupEditFailure.conflict);
+      }
+
+      final remapped = _remapOperations(database, stored, updatedIndices);
+      if (!remapped) {
+        return const Left(GroupEditFailure.participantHasHistory);
+      }
+
+      // Keep ownership and remote state from the current record.
+      stored.name = updated.name;
+      stored.emoji = updated.emoji;
+      stored.participants = updated.participants;
+      stored.participantKeys = updated.participantKeys;
+      stored.nextParticipantKey = updated.nextParticipantKey;
+      stored.adminParticipantKey = updated.adminParticipantKey;
+
+      groups.put(stored, mode: PutMode.update);
+
+      return Right(stored);
+    });
+  }
+
+  bool _matchesOriginal(HomeGroupRecord group, HomeGroupRecord original) {
+    if (group.stableId != original.stableId) return false;
+    if (group.name != original.name) return false;
+    if (group.emoji != original.emoji) return false;
+    if (group.currencyCode != original.currencyCode) return false;
+    if (group.adminParticipantKey != original.adminParticipantKey) return false;
+    if (group.nextParticipantKey != original.nextParticipantKey) return false;
+    if (!listEquals(group.participants, original.participants)) return false;
+    return listEquals(group.participantKeys, original.participantKeys);
+  }
+
+  bool _remapOperations(ObjectBoxDatabase database, HomeGroupRecord group, Map<int, int> updatedIndices) {
+    final positionsChanged = updatedIndices.entries.any((entry) {
+      final oldIndex = entry.key;
+      final newIndex = entry.value;
+
+      return oldIndex != newIndex;
+    });
+
+    final allParticipantsRetained = updatedIndices.length == group.participants.length;
+
+    if (!positionsChanged && allParticipantsRetained) {
+      return true;
+    }
+
+    final box = database.box<GroupExpenseRecord>();
+    final condition = GroupExpenseRecord_.groupStableId.equals(group.stableId);
+    final queryBuilder = box.query(condition);
+    final query = queryBuilder.build();
+    final List<GroupExpenseRecord> operations;
+    try {
+      operations = query.find();
+    } finally {
+      query.close();
+    }
+
+    final changed = <GroupExpenseRecord>[];
+    for (final operation in operations) {
+      final payerIndex = updatedIndices[operation.payerIndex];
+      if (payerIndex == null) return false;
+
+      final previousRecipientIndex = operation.transferRecipientIndex;
+      int? recipientIndex;
+
+      if (previousRecipientIndex != null) {
+        recipientIndex = updatedIndices[previousRecipientIndex];
+        if (recipientIndex == null) return false;
+      }
+
+      final split = <int>[];
+      for (final index in operation.splitParticipantIndices) {
+        final newIndex = updatedIndices[index];
+        if (newIndex == null) return false;
+        split.add(newIndex);
+      }
+
+      final payerUnchanged = payerIndex == operation.payerIndex;
+      final recipientUnchanged = recipientIndex == operation.transferRecipientIndex;
+      final splitUnchanged = listEquals(split, operation.splitParticipantIndices);
+
+      if (payerUnchanged && recipientUnchanged && splitUnchanged) continue;
+
+      operation.payerIndex = payerIndex;
+      operation.transferRecipientIndex = recipientIndex;
+      operation.splitParticipantIndices = split;
+      changed.add(operation);
+    }
+
+    box.putMany(changed, mode: PutMode.update);
+    return true;
   }
 
   Future<void> close() async {

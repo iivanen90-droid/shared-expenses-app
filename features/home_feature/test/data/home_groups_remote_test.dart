@@ -5,6 +5,7 @@ import 'package:home_feature/src/data/model/home_group_record.dart';
 import 'package:home_feature/src/data/repository/home_groups_repository_impl.dart';
 import 'package:home_feature/src/data/source/home_groups_remote_source.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
+import 'package:home_feature/src/domain/entity/group_edit.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -160,6 +161,12 @@ class _Local implements HomeGroupsSource {
 
   @override
   Future<HomeGroupRecord?> getGroupById(int id) async => records.where((group) => group.id == id).firstOrNull;
+  @override
+  Future<Either<GroupEditFailure, HomeGroupRecord>> saveEdit(
+    HomeGroupRecord expected,
+    HomeGroupRecord updated,
+    Map<int, int> updatedIndices,
+  ) => throw UnimplementedError();
   @override
   Stream<List<HomeGroupRecord>> watchGroups() => Stream.value(records.map(_copy).toList());
 }

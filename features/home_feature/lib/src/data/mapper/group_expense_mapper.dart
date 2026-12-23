@@ -26,20 +26,25 @@ final class GroupExpenseMapper {
     },
   );
 
-  GroupExpense toDomain(GroupExpenseRecord expense) {
+  GroupExpense toDomain(HomeGroup group, GroupExpenseRecord expense) {
     final day = expense.day.toUtc();
+    final participants = group.participants.asMap();
+
+    final payerName = participants[expense.payerIndex] ?? expense.payerName;
+    final recipientName = participants[expense.transferRecipientIndex] ?? expense.transferRecipientName;
+
     return GroupExpense(
       stableId: expense.stableId,
       categoryEmoji: expense.categoryEmoji,
       title: expense.title,
-      payer: expense.payerName,
+      payer: payerName,
       payerIndex: expense.payerIndex,
       splitParticipantIndices: List.unmodifiable(expense.splitParticipantIndices),
       occurredAt: DateTime(day.year, day.month, day.day),
       amountInMinorUnits: expense.amountInMinorUnits,
       currencyCode: expense.currencyCode,
       transferRecipientIndex: expense.transferRecipientIndex,
-      transferRecipientName: expense.transferRecipientName,
+      transferRecipientName: recipientName,
     );
   }
 }

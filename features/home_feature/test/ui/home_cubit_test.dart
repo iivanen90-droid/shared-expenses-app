@@ -6,6 +6,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:home_feature/src/domain/entity/group_edit.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/domain/repository/home_groups_repository.dart';
 import 'package:home_feature/src/domain/interactor/home_groups_interactor.dart';
@@ -31,6 +32,9 @@ class _Groups implements HomeGroupsInteractor {
 
   @override
   Future<Either<GroupsStorageFailure, HomeGroup?>> getGroupById(int id) => throw UnimplementedError();
+  @override
+  Future<Either<GroupEditFailure, HomeGroup>> saveEdit(HomeGroup original, GroupEdit edit) =>
+      throw UnimplementedError();
 }
 
 class _TranslationsLoader extends AssetLoader {
