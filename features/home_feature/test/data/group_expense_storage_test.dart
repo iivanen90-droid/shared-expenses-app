@@ -87,6 +87,7 @@ void main() {
     expect(reopenedTransfer.splitParticipantIndices, isEmpty);
     expect(expense.stableId, stableId);
     expect(expense.title, 'Coffee');
+    expect(expense.categoryId, category.id);
     expect(expense.occurredAt, date);
     expect(expense.amountInMinorUnits, 10000);
     expect(expense.currencyCode, 'UAH');

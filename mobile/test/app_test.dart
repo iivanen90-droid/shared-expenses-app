@@ -604,6 +604,88 @@ void main() {
     );
   });
 
+  testWidgets('Insights opens from the group menu and updates the chart and totals by period', (tester) async {
+    final groups = _GroupsRepository();
+    groups.groups.add(
+      const HomeGroup(
+        id: 44,
+        stableId: 'insights-trip',
+        name: 'Insights trip',
+        emoji: '🧳',
+        currencyCode: 'UAH',
+        participants: ['Alex', 'Sam'],
+      ),
+    );
+    final now = DateTime.now();
+    final expenses = _ExpensesRepository();
+    expenses.saved = NewGroupExpense(
+      title: 'Coffee expense',
+      categoryEmoji: '☕',
+      categoryId: 1,
+      amountInMinorUnits: 10000,
+      payerIndex: 0,
+      date: DateTime(now.year, now.month),
+      splitIndices: [1],
+    );
+    expenses._earlier.add(
+      NewGroupExpense(
+        title: 'Old expense',
+        categoryEmoji: '🧾',
+        amountInMinorUnits: 5000,
+        payerIndex: 1,
+        date: DateTime(now.year - 1, now.month),
+        splitIndices: [0],
+      ),
+    );
+
+    await _withApp(
+      tester,
+      translations,
+      () async {
+        await tester.pumpAndSettle();
+        await _tapVisibleAndSettle(tester, find.text('Insights trip'));
+        await _tapVisibleAndSettle(tester, find.byTooltip('Дії з групою'));
+        await _tapVisibleAndSettle(tester, find.text('Статистика'));
+
+        final total = find.bySemanticsIdentifier('insights_total');
+        final chart = find.bySemanticsIdentifier('insights_chart');
+        final noExpenses = find.text('Немає витрат за цей період');
+
+        void expectTotal(String amount) {
+          final amountFinder = find.descendant(of: total, matching: find.text(amount));
+          expect(amountFinder, findsOneWidget);
+        }
+
+        expectTotal('100,00 UAH');
+        expect(find.text('Coffee'), findsOneWidget);
+        expect(chart, findsOneWidget);
+
+        await _tapVisibleAndSettle(tester, find.byTooltip('Попередній період'));
+        expect(noExpenses, findsOneWidget);
+        expect(chart, findsNothing);
+        await _tapVisibleAndSettle(tester, find.byTooltip('Наступний період'));
+        expect(chart, findsOneWidget);
+
+        await _tapVisibleAndSettle(tester, find.text('Усі'));
+        expectTotal('150,00 UAH');
+        expect(find.text('Без категорії'), findsOneWidget);
+
+        await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('insights_calendar'));
+        final picker = find.byType(DateRangePickerDialog);
+        expect(picker, findsOneWidget);
+        final pickerContext = tester.element(picker);
+        final localizations = MaterialLocalizations.of(pickerContext);
+        final saveButton = find.text(localizations.saveButtonLabel);
+        await _tapVisibleAndSettle(tester, saveButton);
+        expect(picker, findsNothing);
+        expectTotal('100,00 UAH');
+      },
+      repository: groups,
+      expensesRepository: expenses,
+      categoriesRepository: _InsightsCategoriesRepository(),
+    );
+  });
+
   testWidgets('a group of one cannot record a transfer', (tester) async {
     final groups = _GroupsRepository()
       ..groups.add(
@@ -1120,6 +1202,7 @@ Future<void> _withApp(
   _GroupsRepository? repository,
   GroupExpensesRepository? expensesRepository,
   AuthService? authService,
+  ExpenseCategoriesRepository? categoriesRepository,
 }) async {
   final groups = repository ?? _GroupsRepository();
   try {
@@ -1127,6 +1210,10 @@ Future<void> _withApp(
     if (expensesRepository != null) {
       await GetIt.instance.unregister<GroupExpensesRepository>();
       DependencyProvider.registerLazySingleton<GroupExpensesRepository>(() => expensesRepository);
+    }
+    if (categoriesRepository != null) {
+      await GetIt.instance.unregister<ExpenseCategoriesRepository>();
+      DependencyProvider.registerLazySingleton<ExpenseCategoriesRepository>(() => categoriesRepository);
     }
     if (authService != null) {
       await GetIt.instance.unregister<AuthService>();
@@ -1160,6 +1247,23 @@ Future<void> _disposeApp(WidgetTester tester) async {
   }
 }
 
+class _InsightsCategoriesRepository implements ExpenseCategoriesRepository {
+  @override
+  Future<Either<ExpenseCategoriesFailure, List<ExpenseCategory>>> load() async =>
+      const Right([ExpenseCategory(id: 1, name: 'Coffee', emoji: '☕', isBuiltIn: false)]);
+
+  @override
+  Future<Either<ExpenseCategoriesFailure, Unit>> add({required String name, required String emoji}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<Either<ExpenseCategoriesFailure, Unit>> reorder(List<int> ids) => throw UnimplementedError();
+
+  @override
+  Future<Either<ExpenseCategoriesFailure, CategoryRemovalResult>> remove(int id, {required bool confirmUsed}) =>
+      throw UnimplementedError();
+}
+
 class _ExpensesRepository implements GroupExpensesRepository {
   final _earlier = <NewGroupExpense>[];
   NewGroupExpense? saved;
@@ -1185,6 +1289,7 @@ class _ExpensesRepository implements GroupExpensesRepository {
         GroupExpense(
           stableId: 'expense-$index',
           categoryEmoji: expense.categoryEmoji,
+          categoryId: expense.categoryId,
           title: expense.title,
           payer: group.participants[expense.payerIndex],
           payerIndex: expense.payerIndex,

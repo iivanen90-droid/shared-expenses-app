@@ -53,6 +53,7 @@ class SplashRoute extends GoRouteData with $SplashRoute implements RouteModel {
               routes: [
                 TypedGoRoute<AddExpenseRoute>(path: 'expenses/new'),
                 TypedGoRoute<EditGroupRoute>(path: 'edit'),
+                TypedGoRoute<GroupInsightsRoute>(path: 'insights'),
               ],
             ),
           ],
@@ -153,6 +154,21 @@ class EditGroupRoute extends GoRouteData with $EditGroupRoute implements RouteMo
     context: context,
     state: state,
     child: EditGroupPage(groupId: groupId),
+  );
+}
+
+@immutable
+class GroupInsightsRoute extends GoRouteData with $GroupInsightsRoute implements RouteModel {
+  const GroupInsightsRoute({required this.groupId});
+
+  static final GlobalKey<NavigatorState> $parentNavigatorKey = GoRouterConfig.rootNavigatorKey;
+  final int groupId;
+
+  @override
+  Page<void> buildPage(BuildContext context, GoRouterState state) => buildPlatformPage(
+    context: context,
+    state: state,
+    child: GroupInsightsPage(groupId: groupId),
   );
 }
 

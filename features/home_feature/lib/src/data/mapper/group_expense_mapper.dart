@@ -36,6 +36,7 @@ final class GroupExpenseMapper {
     return GroupExpense(
       stableId: expense.stableId,
       categoryEmoji: expense.categoryEmoji,
+      categoryId: expense.categoryId,
       title: expense.title,
       payer: payerName,
       payerIndex: expense.payerIndex,

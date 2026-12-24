@@ -2,12 +2,14 @@ import 'package:core/core.dart';
 import 'package:home_feature/src/domain/interactor/expense_categories_interactor.dart';
 import 'package:home_feature/src/domain/interactor/group_balances_interactor.dart';
 import 'package:home_feature/src/domain/interactor/group_expenses_interactor.dart';
+import 'package:home_feature/src/domain/interactor/group_insights_interactor.dart';
 import 'package:home_feature/src/ui/add_expense/add_expense_cubit.dart';
 import 'package:home_feature/src/ui/add_expense/expense_categories_cubit.dart';
 import 'package:home_feature/src/domain/interactor/home_groups_interactor.dart';
 import 'package:home_feature/src/ui/create_group/create_group_cubit.dart';
 import 'package:home_feature/src/ui/edit_group/edit_group_cubit.dart';
 import 'package:home_feature/src/ui/group/group_details_cubit.dart';
+import 'package:home_feature/src/ui/group_insights/group_insights_cubit.dart';
 import 'package:home_feature/src/ui/home/home_analytics.dart';
 import 'package:home_feature/src/ui/home/state/home_cubit.dart';
 import 'package:home_feature/src/ui/join_group/join_group_cubit.dart';
@@ -36,6 +38,10 @@ abstract interface class HomeUiDependencyModuleResolver {
         expenses: DependencyProvider.get<GroupExpensesInteractor>(),
       ),
     );
+    DependencyProvider.registerFactory<GroupInsightsCubit>(() {
+      final interactor = DependencyProvider.get<GroupInsightsInteractor>();
+      return GroupInsightsCubit(interactor: interactor);
+    });
     DependencyProvider.registerFactory<JoinGroupCubit>(JoinGroupCubit.new);
     DependencyProvider.registerFactory<CreateGroupCubit>(
       () => CreateGroupCubit(interactor: DependencyProvider.get<HomeGroupsInteractor>()),
