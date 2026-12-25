@@ -163,6 +163,65 @@ begin
   perform public.revoke_group_invitations(test_group_id);
 end $$;
 
+-- Every case uses a fresh operation ID so replay checks cannot mask validation.
+do $$
+declare
+  test_group_id uuid := '20000000-0000-0000-0000-000000000001';
+  expense jsonb := '{
+    "title": "Lunch",
+    "category_emoji": "Food",
+    "payer_key": 0,
+    "split_keys": [0, 7],
+    "day": "2026-12-12",
+    "amount": 100,
+    "currency_code": "UAH"
+  }';
+  invalid_case record;
+  valid_amount bigint;
+  candidate jsonb;
+begin
+  for invalid_case in
+    select * from (values
+      ('missing payer', '{"payer_key": null}'),
+      ('unknown payer', '{"payer_key": 99}'),
+      ('missing amount', '{"amount": null}'),
+      ('negative amount', '{"amount": -1}'),
+      ('zero amount', '{"amount": 0}'),
+      ('amount above limit', '{"amount": 9007199254740992}'),
+      ('blank title', '{"title": " "}'),
+      ('missing emoji', '{"category_emoji": null}'),
+      ('missing day', '{"day": null}'),
+      ('wrong currency', '{"currency_code": "USD"}'),
+      ('missing currency', '{"currency_code": null}'),
+      ('empty split', '{"split_keys": []}'),
+      ('duplicate participant', '{"split_keys": [7, 7]}'),
+      ('unknown participant', '{"split_keys": [99]}'),
+      ('null participant', '{"split_keys": [null]}'),
+      ('self transfer', '{"recipient_key": 0, "split_keys": []}'),
+      ('unknown recipient', '{"recipient_key": 99, "split_keys": []}'),
+      ('transfer with split', '{"recipient_key": 7, "split_keys": [7]}')
+    ) as cases(label, changes)
+  loop
+    candidate := expense || invalid_case.changes::jsonb;
+    candidate := candidate || jsonb_build_object('id', gen_random_uuid());
+    begin
+      perform public.add_shared_operation(test_group_id, candidate);
+      raise exception 'Accepted invalid operation: %', invalid_case.label;
+    exception when sqlstate '22023' then
+      if sqlerrm <> 'Invalid operation' then raise; end if;
+    end;
+  end loop;
+
+  -- Both ends of the allowed range are inclusive.
+  foreach valid_amount in array array[1, 9007199254740991] loop
+    candidate := expense || jsonb_build_object('id', gen_random_uuid(), 'amount', valid_amount);
+    perform public.add_shared_operation(test_group_id, candidate);
+  end loop;
+  if jsonb_array_length(public.load_shared_operations(test_group_id)) <> 4 then
+    raise exception 'Expected two existing operations and two valid boundary amounts';
+  end if;
+end $$;
+
 reset role;
 update public.group_invitations set revoked = false, expires_at = now() - interval '1 minute'
   where token_hash = sha256(convert_to((select token from invite_fixtures where name = 'expired'), 'UTF8'));

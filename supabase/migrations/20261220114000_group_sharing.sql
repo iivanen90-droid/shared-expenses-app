@@ -198,18 +198,48 @@ begin
   end if;
   select coalesce(array_agg(value::integer order by ordinality), '{}'::integer[]) into splits
     from jsonb_array_elements_text(p_operation->'split_keys') with ordinality as entries(value, ordinality);
-  if payer is null or not payer = any(keys)
-    or amount is null or amount <= 0 or amount > 9007199254740991
+
+  -- Validate common operation fields.
+  if payer is null
+    or not payer = any(keys)
+    or amount is null
+    or amount not between 1 and 9007199254740991
     or length(btrim(coalesce(p_operation->>'title', ''))) = 0
     or length(btrim(coalesce(p_operation->>'category_emoji', ''))) = 0
-    or p_operation->>'day' is null or p_operation->>'currency_code' is distinct from (
-      select currency_code from public.expense_groups where id = p_group_id)
-    or cardinality(splits) <> (select count(distinct key) from unnest(splits) key)
-    or exists (select 1 from unnest(splits) key where key is null or not key = any(keys))
-    or (recipient is null and cardinality(splits) = 0)
-    or (recipient is not null and (recipient = payer or not recipient = any(keys) or cardinality(splits) <> 0)) then
+    or p_operation->>'day' is null
+    or p_operation->>'currency_code' is distinct from (
+      select currency_code
+      from public.expense_groups
+      where id = p_group_id
+    )
+  then
     raise exception 'Invalid operation' using errcode = '22023';
   end if;
+
+  if recipient is null then
+    -- Expenses require a nonempty split of distinct group participants.
+    if cardinality(splits) = 0
+      or cardinality(splits) <> (
+        select count(distinct key)
+        from unnest(splits) key
+      )
+      or exists (
+        select 1
+        from unnest(splits) key
+        where key is null or not key = any(keys)
+      )
+    then
+      raise exception 'Invalid operation' using errcode = '22023';
+    end if;
+
+  -- Transfers require a different group participant and no split.
+  elsif recipient = payer
+    or not recipient = any(keys)
+    or cardinality(splits) <> 0
+  then
+    raise exception 'Invalid operation' using errcode = '22023';
+  end if;
+
   perform (p_operation->>'day')::date;
   if p_operation->>'category_key' is not null then
     if recipient is not null or length(btrim(coalesce(p_operation->>'category_name', ''))) = 0 then
