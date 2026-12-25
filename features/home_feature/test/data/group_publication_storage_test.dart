@@ -38,7 +38,6 @@ void main() {
     when(() => database.call(function: 'list_shared_groups', parameters: {})).thenAnswer((_) async => const Right([]));
 
     var attempts = 0;
-    DatabaseRow? sharedGroup;
     List<DatabaseRow>? publishedOperations;
     when(
       () => database.call(
@@ -52,7 +51,7 @@ void main() {
       attempts++;
       if (attempts == 1) return const Left(DatabaseFailure(DatabaseFailureKind.connection));
 
-      sharedGroup = {
+      final sharedGroup = {
         ...snapshot,
         'id': parameters['p_group_id'],
         'owner_id': 'owner',
@@ -62,15 +61,6 @@ void main() {
       };
       return Right({'status': 'ok', 'token': 'a' * 64, 'expires_at': '2027-01-01T00:00:00Z', 'group': sharedGroup});
     });
-    when(
-      () => database.call(
-        function: 'get_shared_group',
-        parameters: any(named: 'parameters'),
-      ),
-    ).thenAnswer(
-      (_) async =>
-          sharedGroup == null ? const Left(DatabaseFailure(DatabaseFailureKind.permission)) : Right(sharedGroup),
-    );
 
     const groupMapper = HomeGroupMapper();
     const expenseMapper = GroupExpenseMapper();
@@ -118,8 +108,10 @@ void main() {
     final retried = await sharing.createInvitation(group, 1);
     expect(retried.isRight(), isTrue);
     expect(publishedOperations, firstOperations);
-    expect(publishedOperations?.single['amount'], 101);
-    expect(publishedOperations?.single['split_keys'], [1]);
+
+    final operation = publishedOperations?.single;
+    expect(operation?['amount'], 101);
+    expect(operation?['split_keys'], [1]);
     final stored = await source.getGroupById(group.id);
     expect(stored?.id, group.id);
     expect(stored?.isShared, isTrue);

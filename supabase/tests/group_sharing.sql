@@ -14,8 +14,31 @@ select set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001
 do $$
 declare
   test_group_id uuid := '20000000-0000-0000-0000-000000000001';
-  details jsonb := '{"name":"Trip","emoji":"T","currency_code":"UAH","participants":[{"key":0,"name":"Owner"},{"key":7,"name":"Alex"}],"next_key":8,"admin_key":0}';
-  operation jsonb := '{"id":"30000000-0000-0000-0000-000000000001","title":"Coffee","category_emoji":"Cup","category_key":"builtin:coffee","category_name":"coffee","category_builtin":true,"payer_key":0,"recipient_key":null,"split_keys":[7],"day":"2026-12-10","amount":101,"currency_code":"UAH"}';
+  details jsonb := '{
+    "name": "Trip",
+    "emoji": "T",
+    "currency_code": "UAH",
+    "participants": [
+      {"key": 0, "name": "Owner"},
+      {"key": 7, "name": "Alex"}
+    ],
+    "next_key": 8,
+    "admin_key": 0
+  }';
+  operation jsonb := '{
+    "id": "30000000-0000-0000-0000-000000000001",
+    "title": "Coffee",
+    "category_emoji": "Cup",
+    "category_key": "builtin:coffee",
+    "category_name": "coffee",
+    "category_builtin": true,
+    "payer_key": 0,
+    "recipient_key": null,
+    "split_keys": [7],
+    "day": "2026-12-10",
+    "amount": 101,
+    "currency_code": "UAH"
+  }';
   invitation jsonb;
 begin
   invitation := public.create_group_invitation(test_group_id, details, jsonb_build_array(operation), 7);
@@ -48,27 +71,50 @@ begin
   result := public.join_shared_group(token, 'Unrelated name');
   if jsonb_array_length(result->'group'->'participants') <> 2 then raise exception 'Join duplicated participant'; end if;
   if (public.load_shared_operations(test_group_id)->0->>'amount')::integer <> 101 then raise exception 'History not visible'; end if;
+
+  -- A denied action must not skip either of the other permission checks.
   begin
-    -- The old tables must not allow the shared snapshot to be bypassed.
-  update public.expense_groups set currency_code = 'USD' where id = test_group_id;
-  if (select currency_code from public.expense_groups where id = test_group_id) <> 'UAH' then
-    raise exception 'Shared currency could be changed directly';
-  end if;
-  insert into invite_fixtures values ('expired', public.create_group_invitation(test_group_id, '{}'::jsonb, '[]'::jsonb, null)->>'token');
-  perform public.revoke_group_invitations(test_group_id);
-    raise exception 'Member revoked invitations';
+    update public.expense_groups
+    set currency_code = 'USD'
+    where id = test_group_id;
+
+    if (select currency_code from public.expense_groups where id = test_group_id) <> 'UAH' then
+      raise exception 'Shared currency could be changed directly';
+    end if;
   exception when insufficient_privilege then null;
   end;
+
   begin
     perform public.create_group_invitation(test_group_id, '{}'::jsonb, '[]'::jsonb, null);
     raise exception 'Member created invitation';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    perform public.revoke_group_invitations(test_group_id);
+    raise exception 'Member revoked invitations';
   exception when insufficient_privilege then null;
   end;
 end $$;
 
 select set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000003', true);
 do $$
-declare test_group_id uuid := '20000000-0000-0000-0000-000000000001'; token text; result jsonb;
+declare
+  test_group_id uuid := '20000000-0000-0000-0000-000000000001';
+  token text;
+  result jsonb;
+  operations jsonb;
+  transfer jsonb := '{
+    "id": "30000000-0000-0000-0000-000000000002",
+    "title": "Transfer",
+    "category_emoji": "T",
+    "payer_key": 8,
+    "recipient_key": 7,
+    "split_keys": [],
+    "day": "2026-12-11",
+    "amount": 25,
+    "currency_code": "UAH"
+  }';
 begin
   select f.token into token from invite_fixtures f where f.name = 'target';
   if public.join_shared_group(token, 'Alex')->>'status' <> 'occupied' then raise exception 'Target link reused'; end if;
@@ -76,18 +122,37 @@ begin
   result := public.join_shared_group(token, 'Alex');
   if (result->'group'->>'member_key')::integer <> 8 then raise exception 'Name matched existing participant'; end if;
   if jsonb_array_length(public.list_shared_groups()) <> 1 then raise exception 'Joined group missing'; end if;
-  perform public.add_shared_operation(test_group_id, '{"id":"30000000-0000-0000-0000-000000000002","title":"Transfer","category_emoji":"T","payer_key":8,"recipient_key":7,"split_keys":[],"day":"2026-12-11","amount":25,"currency_code":"UAH"}');
-  perform public.add_shared_operation(test_group_id, '{"id":"30000000-0000-0000-0000-000000000002","title":"Transfer","category_emoji":"T","payer_key":8,"recipient_key":7,"split_keys":[],"day":"2026-12-11","amount":25,"currency_code":"UAH"}');
-  if jsonb_array_length(public.load_shared_operations(test_group_id)) <> 2 then raise exception 'Operation retry duplicated'; end if;
+
+  perform public.add_shared_operation(test_group_id, transfer);
+  perform public.add_shared_operation(test_group_id, transfer);
+
+  operations := public.load_shared_operations(test_group_id);
+  if jsonb_array_length(operations) <> 2 then
+    raise exception 'Operation retry duplicated';
+  end if;
 end $$;
 
 select set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001', true);
 do $$
-declare test_group_id uuid := '20000000-0000-0000-0000-000000000001'; result jsonb;
+declare
+  test_group_id uuid := '20000000-0000-0000-0000-000000000001';
+  result jsonb;
+  updated_details jsonb := '{
+    "name": "Trip renamed",
+    "emoji": "T",
+    "currency_code": "UAH",
+    "participants": [
+      {"key": 8, "name": "Alex"},
+      {"key": 7, "name": "Alex"},
+      {"key": 0, "name": "Owner"}
+    ],
+    "next_key": 9,
+    "admin_key": 0
+  }';
 begin
   result := public.edit_shared_group(test_group_id, 1, '{}'::jsonb);
   if result->>'status' <> 'conflict' then raise exception 'Stale group edit accepted'; end if;
-  result := public.edit_shared_group(test_group_id, 2, '{"name":"Trip renamed","emoji":"T","currency_code":"UAH","participants":[{"key":8,"name":"Alex"},{"key":7,"name":"Alex"},{"key":0,"name":"Owner"}],"next_key":9,"admin_key":0}');
+  result := public.edit_shared_group(test_group_id, 2, updated_details);
   if result->>'status' <> 'ok' then raise exception 'Stable-key edit failed: %', result->>'status'; end if;
   -- The old tables must not allow the shared snapshot to be bypassed.
   update public.expense_groups set currency_code = 'USD' where id = test_group_id;

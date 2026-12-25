@@ -632,11 +632,8 @@ void main() {
         await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('add_tricount_join'));
         await tester.enterText(find.byType(TextField), sharing.link);
         await _tapVisibleAndSettle(tester, find.text('Приєднатися'));
-        expect(sharing.joined, 0);
         expect(find.text('Прив’язати акаунт до учасника Sam'), findsOneWidget);
-        await _tapVisibleAndSettle(tester, find.text('Підтвердити приєднання'));
-        expect(sharing.joined, 1);
-        expect(find.text('Shared trip'), findsOneWidget);
+        await _confirmJoining(tester, sharing);
       },
       repository: groups,
       expensesRepository: _ExpensesRepository(),
@@ -679,10 +676,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text(sharing.link), findsOneWidget);
         await _tapVisibleAndSettle(tester, find.text('Приєднатися'));
-        expect(sharing.joined, 0);
-        await _tapVisibleAndSettle(tester, find.text('Підтвердити приєднання'));
-        expect(sharing.joined, 1);
-        expect(find.text('Shared trip'), findsOneWidget);
+        await _confirmJoining(tester, sharing);
       },
       repository: groups,
       expensesRepository: _ExpensesRepository(),
@@ -1273,6 +1267,16 @@ Future<void> _tapVisibleAndSettle(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
   await tester.tap(target.hitTestable());
   await tester.pumpAndSettle();
+}
+
+Future<void> _confirmJoining(WidgetTester tester, _SharingRepository sharing) async {
+  expect(sharing.joined, 0);
+
+  final confirmButton = find.text('Підтвердити приєднання');
+  await _tapVisibleAndSettle(tester, confirmButton);
+
+  expect(sharing.joined, 1);
+  expect(find.text('Shared trip'), findsOneWidget);
 }
 
 Future<void> _openTransferForm(WidgetTester tester, String groupName) async {
