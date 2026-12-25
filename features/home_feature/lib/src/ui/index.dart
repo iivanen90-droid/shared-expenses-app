@@ -3,6 +3,7 @@ export 'di/home_ui_dependency_module_resolver.dart';
 export 'edit_group/edit_group_page.dart';
 export 'home/home_page.dart';
 export 'group/group_details_page.dart';
+export 'group_share/group_share_page.dart';
 export 'group_insights/group_insights_page.dart';
 export 'create_group/create_group_page.dart';
 export 'group_created/group_created_page.dart';

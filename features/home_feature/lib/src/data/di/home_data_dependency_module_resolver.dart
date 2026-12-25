@@ -1,4 +1,9 @@
 import 'package:core/core.dart';
+import 'package:home_feature/src/data/mapper/shared_group_mapper.dart';
+import 'package:home_feature/src/data/source/shared_groups_remote_source.dart';
+import 'package:home_feature/src/data/source/shared_groups_local_source.dart';
+import 'package:home_feature/src/data/repository/group_sharing_repository_impl.dart';
+import 'package:home_feature/src/domain/repository/group_sharing_repository.dart';
 import 'package:home_feature/src/data/repository/local_group_participant_repository.dart';
 import 'package:home_feature/src/domain/repository/group_participant_repository.dart';
 import 'package:home_feature/src/data/mapper/group_expense_mapper.dart';
@@ -38,10 +43,34 @@ abstract interface class HomeDataDependencyModuleResolver {
       () => GroupExpensesRepositoryImpl(
         source: DependencyProvider.get<GroupExpensesSource>(),
         mapper: DependencyProvider.get<GroupExpenseMapper>(),
+        sharing: DependencyProvider.get<GroupSharingRepositoryImpl>(),
       ),
     );
 
     DependencyProvider.registerLazySingleton<HomeGroupMapper>(() => const HomeGroupMapper());
+    DependencyProvider.registerLazySingleton<SharedGroupsLocalSource>(() {
+      final groups = DependencyProvider.get<BoxHomeGroupsSource>();
+      return SharedGroupsLocalSource(groups: groups);
+    });
+    DependencyProvider.registerLazySingleton<SharedGroupsRemoteSource>(() {
+      final database = DependencyProvider.get<RemoteDatabase>();
+      return SharedGroupsRemoteSource(database: database);
+    });
+    DependencyProvider.registerLazySingleton<SharedGroupMapper>(SharedGroupMapper.new);
+    DependencyProvider.registerLazySingleton<GroupSharingRepositoryImpl>(
+      () => GroupSharingRepositoryImpl(
+        local: DependencyProvider.get<SharedGroupsLocalSource>(),
+        remote: DependencyProvider.get<SharedGroupsRemoteSource>(),
+        categories: DependencyProvider.get<ExpenseCategoriesRepository>(),
+        groupsMapper: DependencyProvider.get<HomeGroupMapper>(),
+        expensesMapper: DependencyProvider.get<GroupExpenseMapper>(),
+        mapper: DependencyProvider.get<SharedGroupMapper>(),
+        links: DependencyProvider.get<GroupInviteLink>(),
+      ),
+    );
+    DependencyProvider.registerLazySingleton<GroupSharingRepository>(
+      DependencyProvider.get<GroupSharingRepositoryImpl>,
+    );
     DependencyProvider.registerLazySingleton<HomeGroupsRemoteSource>(
       () => HomeGroupsRemoteSourceImpl(database: DependencyProvider.get<RemoteDatabase>()),
     );
@@ -50,6 +79,8 @@ abstract interface class HomeDataDependencyModuleResolver {
         source: DependencyProvider.get<HomeGroupsSource>(),
         mapper: DependencyProvider.get<HomeGroupMapper>(),
         remote: DependencyProvider.get<HomeGroupsRemoteSource>(),
+        sharing: DependencyProvider.get<GroupSharingRepositoryImpl>(),
+        session: DependencyProvider.get<AuthSessionSource>(),
       ),
     );
   }

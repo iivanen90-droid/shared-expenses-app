@@ -18,6 +18,8 @@ class GroupDetailsContent extends StatefulWidget {
     required this.onAddExpense,
     required this.onEdit,
     required this.onInsights,
+    this.onShare,
+    this.onRefresh,
     this.onRetryExpenses,
     super.key,
   });
@@ -31,6 +33,8 @@ class GroupDetailsContent extends StatefulWidget {
   final Future<bool> Function() onAddExpense;
   final VoidCallback onEdit;
   final VoidCallback onInsights;
+  final VoidCallback? onShare;
+  final VoidCallback? onRefresh;
   final VoidCallback? onRetryExpenses;
 
   @override
@@ -83,6 +87,12 @@ class _GroupDetailsContentState extends State<GroupDetailsContent> with SingleTi
         ],
       ),
       actions: [
+        if (widget.onRefresh != null)
+          IconButton(
+            tooltip: LocaleKeys.inviteRefresh.tr(context: context),
+            onPressed: widget.onRefresh,
+            icon: const Icon(Icons.refresh),
+          ),
         IconButton(
           icon: Icon(_searching ? Icons.search_off : Icons.search),
           tooltip: (_searching ? LocaleKeys.groupExpenseSearchClose : LocaleKeys.groupExpenseSearch).tr(
@@ -99,6 +109,12 @@ class _GroupDetailsContentState extends State<GroupDetailsContent> with SingleTi
               case _GroupAction.insights:
                 widget.onInsights();
               case _GroupAction.share:
+                final share = widget.onShare;
+                if (share != null) {
+                  share();
+                } else {
+                  _showUnavailable();
+                }
               case _GroupAction.delete:
                 _showUnavailable();
             }
@@ -107,6 +123,7 @@ class _GroupDetailsContentState extends State<GroupDetailsContent> with SingleTi
             for (final action in _GroupAction.values)
               PopupMenuItem(
                 value: action,
+                enabled: action != _GroupAction.edit || widget.group.canEdit,
                 child: ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(action.icon),
@@ -140,6 +157,19 @@ class _GroupDetailsContentState extends State<GroupDetailsContent> with SingleTi
         container: true,
         child: Column(
           children: [
+            if (widget.group.sharingPending)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(LocaleKeys.invitePublicationPending.tr(context: context))),
+                    TextButton(
+                      onPressed: widget.onShare,
+                      child: Text(LocaleKeys.retry.tr(context: context)),
+                    ),
+                  ],
+                ),
+              ),
             TabBar(
               controller: _tabs,
               tabs: [
@@ -171,7 +201,7 @@ class _GroupDetailsContentState extends State<GroupDetailsContent> with SingleTi
       listenable: _tabs,
       builder: (context, _) => _tabs.index == 0
           ? FloatingActionButton.extended(
-              onPressed: _addExpense,
+              onPressed: widget.group.sharingPending ? null : _addExpense,
               icon: const Icon(Icons.add),
               label: Text(LocaleKeys.groupAddExpense.tr(context: context)),
             )

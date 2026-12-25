@@ -26,8 +26,8 @@ async function main() {
     await db.exec(`
       create role anon; create role authenticated;
       create schema auth;
-      create table auth.users(id uuid primary key);
-      insert into auth.users values ('${a}'), ('${b}');
+      create table auth.users(id uuid primary key, email text);
+      insert into auth.users(id) values ('${a}'), ('${b}');
       create function auth.uid() returns uuid language sql stable as
         $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
       grant usage on schema auth to anon, authenticated;
@@ -73,6 +73,10 @@ async function main() {
     await db.query('delete from public.expense_groups where id=$1', [id]);
     check((await db.query('select * from public.group_participants')).rows, []);
     console.log(`Passed ${assertions} PostgreSQL assertions (RLS, CRUD, replay, atomicity, cascade).`);
+    await db.exec('reset role');
+    await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261220114000_group_sharing.sql'), 'utf8'));
+    await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/tests/group_sharing.sql'), 'utf8'));
+    console.log('Passed group sharing integration scenarios (publication, permissions, linking, idempotence, edits, expiry and revocation).');
   } finally { await db.close(); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

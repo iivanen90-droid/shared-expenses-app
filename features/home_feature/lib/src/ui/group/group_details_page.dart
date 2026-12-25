@@ -22,6 +22,7 @@ class GroupDetailsPage extends StatelessWidget {
         final group = state.group;
         if (state.status == GroupDetailsStatus.ready && group != null) {
           final cubit = context.read<GroupDetailsCubit>();
+          final canRefresh = group.isShared || group.sharingPending;
           return GroupDetailsContent(
             group: group,
             expenses: state.expenses,
@@ -37,6 +38,12 @@ class GroupDetailsPage extends StatelessWidget {
 
               await cubit.initialize(group.id);
             },
+            onShare: () async {
+              await context.pushTo<void>(GroupShareRoute(groupId: group.id));
+              if (!context.mounted) return;
+              await cubit.initialize(group.id);
+            },
+            onRefresh: canRefresh ? () => cubit.initialize(group.id) : null,
             onInsights: () {
               final route = GroupInsightsRoute(groupId: group.id);
               context.pushTo<void>(route);

@@ -13,6 +13,7 @@ dependencies:
   router:
   easy_localization:
   objectbox_flutter_libs:
+  app_links:
 dev_dependencies:
   get_it:
   home_feature:

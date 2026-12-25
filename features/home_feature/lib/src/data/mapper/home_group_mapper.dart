@@ -36,6 +36,12 @@ final class HomeGroupMapper {
     participantKeys: List<int>.unmodifiable(record.participantKeys),
     nextParticipantKey: record.nextParticipantKey,
     adminParticipantKey: record.adminParticipantKey,
+    isShared: record.isShared,
+    sharingPending: record.sharedAccountId.isNotEmpty && !record.isShared,
+    sharedRevision: record.sharedRevision,
+    sharedAdmin: record.sharedAdmin,
+    sharedParticipantKey: record.sharedParticipantKey,
+    sharedAccountId: record.sharedAccountId,
     remoteState: GroupRemoteState.values.firstWhere(
       (value) => value.name == record.remoteState,
       orElse: () => GroupRemoteState.notConfirmed,

@@ -14,6 +14,11 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$JoinGroupState {
   JoinGroupStatus get status;
+  String get link;
+  String get name;
+  GroupInvitationPreview? get preview;
+  GroupSharingFailure? get failure;
+  int? get groupId;
 
   /// Create a copy of JoinGroupState
   /// with the given fields replaced by the non-null parameter values.
@@ -27,16 +32,16 @@ mixin _$JoinGroupState {
     return identical(this, other) ||
         (other.runtimeType == runtimeType &&
             other is JoinGroupState &&
-            (identical(other.status, status) || other.status == status));
+            (identical(other.status, status) || other.status == status) &&
+            (identical(other.link, link) || other.link == link) &&
+            (identical(other.name, name) || other.name == name) &&
+            (identical(other.preview, preview) || other.preview == preview) &&
+            (identical(other.failure, failure) || other.failure == failure) &&
+            (identical(other.groupId, groupId) || other.groupId == groupId));
   }
 
   @override
-  int get hashCode => Object.hash(runtimeType, status);
-
-  @override
-  String toString() {
-    return 'JoinGroupState(status: $status)';
-  }
+  int get hashCode => Object.hash(runtimeType, status, link, name, preview, failure, groupId);
 }
 
 /// @nodoc
@@ -44,7 +49,14 @@ abstract mixin class $JoinGroupStateCopyWith<$Res> {
   factory $JoinGroupStateCopyWith(JoinGroupState value, $Res Function(JoinGroupState) _then) =
       _$JoinGroupStateCopyWithImpl;
   @useResult
-  $Res call({JoinGroupStatus status});
+  $Res call({
+    JoinGroupStatus status,
+    String link,
+    String name,
+    GroupInvitationPreview? preview,
+    GroupSharingFailure? failure,
+    int? groupId,
+  });
 }
 
 /// @nodoc
@@ -58,13 +70,40 @@ class _$JoinGroupStateCopyWithImpl<$Res> implements $JoinGroupStateCopyWith<$Res
   /// with the given fields replaced by the non-null parameter values.
   @pragma('vm:prefer-inline')
   @override
-  $Res call({Object? status = null}) {
+  $Res call({
+    Object? status = null,
+    Object? link = null,
+    Object? name = null,
+    Object? preview = freezed,
+    Object? failure = freezed,
+    Object? groupId = freezed,
+  }) {
     return _then(
       _self.copyWith(
         status: null == status
             ? _self.status
             : status // ignore: cast_nullable_to_non_nullable
                   as JoinGroupStatus,
+        link: null == link
+            ? _self.link
+            : link // ignore: cast_nullable_to_non_nullable
+                  as String,
+        name: null == name
+            ? _self.name
+            : name // ignore: cast_nullable_to_non_nullable
+                  as String,
+        preview: freezed == preview
+            ? _self.preview
+            : preview // ignore: cast_nullable_to_non_nullable
+                  as GroupInvitationPreview?,
+        failure: freezed == failure
+            ? _self.failure
+            : failure // ignore: cast_nullable_to_non_nullable
+                  as GroupSharingFailure?,
+        groupId: freezed == groupId
+            ? _self.groupId
+            : groupId // ignore: cast_nullable_to_non_nullable
+                  as int?,
       ),
     );
   }
@@ -159,13 +198,21 @@ extension JoinGroupStatePatterns on JoinGroupState {
 
   @optionalTypeArgs
   TResult maybeWhen<TResult extends Object?>(
-    TResult Function(JoinGroupStatus status)? $default, {
+    TResult Function(
+      JoinGroupStatus status,
+      String link,
+      String name,
+      GroupInvitationPreview? preview,
+      GroupSharingFailure? failure,
+      int? groupId,
+    )?
+    $default, {
     required TResult orElse(),
   }) {
     final _that = this;
     switch (_that) {
       case _JoinGroupState() when $default != null:
-        return $default(_that.status);
+        return $default(_that.status, _that.link, _that.name, _that.preview, _that.failure, _that.groupId);
       case _:
         return orElse();
     }
@@ -185,11 +232,21 @@ extension JoinGroupStatePatterns on JoinGroupState {
   /// ```
 
   @optionalTypeArgs
-  TResult when<TResult extends Object?>(TResult Function(JoinGroupStatus status) $default) {
+  TResult when<TResult extends Object?>(
+    TResult Function(
+      JoinGroupStatus status,
+      String link,
+      String name,
+      GroupInvitationPreview? preview,
+      GroupSharingFailure? failure,
+      int? groupId,
+    )
+    $default,
+  ) {
     final _that = this;
     switch (_that) {
       case _JoinGroupState():
-        return $default(_that.status);
+        return $default(_that.status, _that.link, _that.name, _that.preview, _that.failure, _that.groupId);
       case _:
         throw StateError('Unexpected subclass');
     }
@@ -208,11 +265,21 @@ extension JoinGroupStatePatterns on JoinGroupState {
   /// ```
 
   @optionalTypeArgs
-  TResult? whenOrNull<TResult extends Object?>(TResult? Function(JoinGroupStatus status)? $default) {
+  TResult? whenOrNull<TResult extends Object?>(
+    TResult? Function(
+      JoinGroupStatus status,
+      String link,
+      String name,
+      GroupInvitationPreview? preview,
+      GroupSharingFailure? failure,
+      int? groupId,
+    )?
+    $default,
+  ) {
     final _that = this;
     switch (_that) {
       case _JoinGroupState() when $default != null:
-        return $default(_that.status);
+        return $default(_that.status, _that.link, _that.name, _that.preview, _that.failure, _that.groupId);
       case _:
         return null;
     }
@@ -222,11 +289,30 @@ extension JoinGroupStatePatterns on JoinGroupState {
 /// @nodoc
 
 class _JoinGroupState extends JoinGroupState {
-  const _JoinGroupState({this.status = JoinGroupStatus.empty}) : super._();
+  const _JoinGroupState({
+    this.status = JoinGroupStatus.empty,
+    this.link = '',
+    this.name = '',
+    this.preview,
+    this.failure,
+    this.groupId,
+  }) : super._();
 
   @override
   @JsonKey()
   final JoinGroupStatus status;
+  @override
+  @JsonKey()
+  final String link;
+  @override
+  @JsonKey()
+  final String name;
+  @override
+  final GroupInvitationPreview? preview;
+  @override
+  final GroupSharingFailure? failure;
+  @override
+  final int? groupId;
 
   /// Create a copy of JoinGroupState
   /// with the given fields replaced by the non-null parameter values.
@@ -241,16 +327,16 @@ class _JoinGroupState extends JoinGroupState {
     return identical(this, other) ||
         (other.runtimeType == runtimeType &&
             other is _JoinGroupState &&
-            (identical(other.status, status) || other.status == status));
+            (identical(other.status, status) || other.status == status) &&
+            (identical(other.link, link) || other.link == link) &&
+            (identical(other.name, name) || other.name == name) &&
+            (identical(other.preview, preview) || other.preview == preview) &&
+            (identical(other.failure, failure) || other.failure == failure) &&
+            (identical(other.groupId, groupId) || other.groupId == groupId));
   }
 
   @override
-  int get hashCode => Object.hash(runtimeType, status);
-
-  @override
-  String toString() {
-    return 'JoinGroupState(status: $status)';
-  }
+  int get hashCode => Object.hash(runtimeType, status, link, name, preview, failure, groupId);
 }
 
 /// @nodoc
@@ -259,7 +345,14 @@ abstract mixin class _$JoinGroupStateCopyWith<$Res> implements $JoinGroupStateCo
       __$JoinGroupStateCopyWithImpl;
   @override
   @useResult
-  $Res call({JoinGroupStatus status});
+  $Res call({
+    JoinGroupStatus status,
+    String link,
+    String name,
+    GroupInvitationPreview? preview,
+    GroupSharingFailure? failure,
+    int? groupId,
+  });
 }
 
 /// @nodoc
@@ -273,13 +366,40 @@ class __$JoinGroupStateCopyWithImpl<$Res> implements _$JoinGroupStateCopyWith<$R
   /// with the given fields replaced by the non-null parameter values.
   @override
   @pragma('vm:prefer-inline')
-  $Res call({Object? status = null}) {
+  $Res call({
+    Object? status = null,
+    Object? link = null,
+    Object? name = null,
+    Object? preview = freezed,
+    Object? failure = freezed,
+    Object? groupId = freezed,
+  }) {
     return _then(
       _JoinGroupState(
         status: null == status
             ? _self.status
             : status // ignore: cast_nullable_to_non_nullable
                   as JoinGroupStatus,
+        link: null == link
+            ? _self.link
+            : link // ignore: cast_nullable_to_non_nullable
+                  as String,
+        name: null == name
+            ? _self.name
+            : name // ignore: cast_nullable_to_non_nullable
+                  as String,
+        preview: freezed == preview
+            ? _self.preview
+            : preview // ignore: cast_nullable_to_non_nullable
+                  as GroupInvitationPreview?,
+        failure: freezed == failure
+            ? _self.failure
+            : failure // ignore: cast_nullable_to_non_nullable
+                  as GroupSharingFailure?,
+        groupId: freezed == groupId
+            ? _self.groupId
+            : groupId // ignore: cast_nullable_to_non_nullable
+                  as int?,
       ),
     );
   }
