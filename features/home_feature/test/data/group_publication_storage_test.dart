@@ -15,6 +15,7 @@ import 'package:home_feature/src/data/source/home_groups_source.dart';
 import 'package:home_feature/src/data/source/shared_groups_local_source.dart';
 import 'package:home_feature/src/data/source/shared_groups_remote_source.dart';
 import 'package:home_feature/src/domain/entity/group_invitation.dart';
+import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/domain/entity/new_group_expense.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -116,11 +117,20 @@ void main() {
     expect(stored?.id, group.id);
     expect(stored?.isShared, isTrue);
 
-    final visible = await groups.watchGroups().first;
-    expect(visible.getOrElse((_) => const []).map((item) => item.id), [group.id]);
+    Future<List<HomeGroup>> loadVisibleGroups() async {
+      final result = await groups.watchGroups().first;
+      return result.getOrElse((_) {
+        throw StateError('Groups unavailable');
+      });
+    }
+
+    final visibleGroups = await loadVisibleGroups();
+    final visibleIds = visibleGroups.map((item) => item.id);
+    expect(visibleIds, [group.id]);
+
     account = 'another-account';
-    final hidden = await groups.watchGroups().first;
-    expect(hidden.getOrElse((_) => throw StateError('Groups unavailable')), isEmpty);
+    final hiddenGroups = await loadVisibleGroups();
+    expect(hiddenGroups, isEmpty);
 
     final result = await groups.getGroupById(group.id);
     final foundGroup = result.getOrElse((_) {

@@ -175,7 +175,7 @@ class _GroupShareViewState extends State<_GroupShareView> {
                   ),
                 ),
               ],
-              if (group.isShared || group.sharingPending || invitation != null)
+              if (state.showRevokeButton)
                 TextButton(
                   onPressed: state.isBusy ? null : cubit.revokeInvitations,
                   child: Text(LocaleKeys.inviteRevokeAll.tr(context: context)),

@@ -45,40 +45,54 @@ final class SharedGroupsRemoteSource {
 
   Future<Either<GroupSharingFailure, DatabaseRow>> _row(String function, DatabaseRow parameters) async {
     final result = await _database.call(function: function, parameters: parameters);
-    return result.match((failure) => Left(_failure(failure)), (value) {
-      if (value is! Map<String, dynamic>) {
-        return const Left(GroupSharingFailure.invalidData);
-      }
 
-      final status = value['status'];
-      if (status == null) return Right(value);
-      if (status == 'ok') return Right(value);
-      if (status == 'already_member') return Right(value);
+    return result.match(
+      (failure) {
+        final sharingFailure = _failure(failure);
+        return Left(sharingFailure);
+      },
+      (value) {
+        if (value is! Map<String, dynamic>) {
+          return const Left(GroupSharingFailure.invalidData);
+        }
 
-      return Left(switch (status) {
-        'invalid_link' => GroupSharingFailure.invalidLink,
-        'expired' => GroupSharingFailure.expired,
-        'revoked' => GroupSharingFailure.revoked,
-        'occupied' => GroupSharingFailure.occupied,
-        'conflict' => GroupSharingFailure.conflict,
-        'history' => GroupSharingFailure.conflict,
-        'permission' => GroupSharingFailure.permission,
-        _ => GroupSharingFailure.invalidData,
-      });
-    });
+        final status = value['status'];
+        if (status == null) return Right(value);
+        if (status == 'ok') return Right(value);
+        if (status == 'already_member') return Right(value);
+
+        return Left(switch (status) {
+          'invalid_link' => GroupSharingFailure.invalidLink,
+          'expired' => GroupSharingFailure.expired,
+          'revoked' => GroupSharingFailure.revoked,
+          'occupied' => GroupSharingFailure.occupied,
+          'conflict' => GroupSharingFailure.conflict,
+          'history' => GroupSharingFailure.conflict,
+          'permission' => GroupSharingFailure.permission,
+          _ => GroupSharingFailure.invalidData,
+        });
+      },
+    );
   }
 
   Future<Either<GroupSharingFailure, List<DatabaseRow>>> _rows(String function, DatabaseRow parameters) async {
     final result = await _database.call(function: function, parameters: parameters);
-    return result.match((failure) => Left(_failure(failure)), (value) {
-      if (value is! List) return const Left(GroupSharingFailure.invalidData);
-      final rows = <DatabaseRow>[];
-      for (final row in value) {
-        if (row is! Map<String, dynamic>) return const Left(GroupSharingFailure.invalidData);
-        rows.add(row);
-      }
-      return Right(rows);
-    });
+
+    return result.match(
+      (failure) {
+        final sharingFailure = _failure(failure);
+        return Left(sharingFailure);
+      },
+      (value) {
+        if (value is! List) return const Left(GroupSharingFailure.invalidData);
+        final rows = <DatabaseRow>[];
+        for (final row in value) {
+          if (row is! Map<String, dynamic>) return const Left(GroupSharingFailure.invalidData);
+          rows.add(row);
+        }
+        return Right(rows);
+      },
+    );
   }
 
   GroupSharingFailure _failure(DatabaseFailure failure) => switch (failure.kind) {

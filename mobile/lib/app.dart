@@ -44,13 +44,19 @@ class _AppState extends State<App> {
 
   void _receiveInvitation(Uri uri) {
     if (!mounted) return;
+
     final links = DependencyProvider.getOrNull<GroupInviteLink>();
-    if (links?.parse(uri.toString()) == null) return;
-    final current = _router.routeInformationProvider.value.uri;
     final incomingLink = uri.toString();
-    if (current.queryParameters['link'] == incomingLink || current.queryParameters['invite-link'] == incomingLink) {
-      return;
-    }
+    final token = links?.parse(incomingLink);
+    if (token == null) return;
+
+    final current = _router.routeInformationProvider.value.uri;
+    final parameters = current.queryParameters;
+    final joinLink = parameters['link'];
+    final authLink = parameters['invite-link'];
+
+    if (joinLink == incomingLink) return;
+    if (authLink == incomingLink) return;
     if (_pendingInvitation == uri) return;
     _pendingInvitation = uri;
     _openPendingInvitation();

@@ -12,4 +12,13 @@ final class GroupShareState {
   final GroupSharingFailure? failure;
 
   bool get isBusy => status == GroupShareStatus.loading || status == GroupShareStatus.working;
+
+  bool get showRevokeButton {
+    final currentGroup = group;
+    if (currentGroup == null) return false;
+    if (currentGroup.isShared) return true;
+    if (currentGroup.sharingPending) return true;
+
+    return invitation != null;
+  }
 }

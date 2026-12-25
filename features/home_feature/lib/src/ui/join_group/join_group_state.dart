@@ -18,13 +18,27 @@ abstract class JoinGroupState with _$JoinGroupState {
     int? groupId,
   }) = _JoinGroupState;
 
-  bool get isBusy => status == JoinGroupStatus.loading || status == JoinGroupStatus.joining;
+  bool get isBusy {
+    return status == JoinGroupStatus.loading || status == JoinGroupStatus.joining;
+  }
 
-  bool get canSubmit => link.trim().isNotEmpty && preview == null && !isBusy;
+  bool get canSubmit {
+    if (isBusy) return false;
+    if (preview != null) return false;
+
+    return link.trim().isNotEmpty;
+  }
 
   bool get canConfirm {
     final invitation = preview;
-    if (invitation == null || isBusy || status == JoinGroupStatus.joined) return false;
-    return !invitation.needsName || name.trim().isNotEmpty;
+    if (invitation == null) return false;
+    if (isBusy) return false;
+    if (status == JoinGroupStatus.joined) return false;
+
+    if (invitation.needsName) {
+      return name.trim().isNotEmpty;
+    }
+
+    return true;
   }
 }

@@ -33,13 +33,22 @@ final class GroupInsightsInteractorImpl implements GroupInsightsInteractor {
     if (group.isShared) {
       final expenses = expensesResult.getOrElse((_) => const []);
       final categories = <int, ExpenseCategory>{};
+
       for (final expense in expenses) {
         final category = expense.sharedCategory;
-        if (category != null) categories[category.id] = category;
+        if (category != null) {
+          categories[category.id] = category;
+        }
       }
-      return Right(
-        GroupInsightsData(currencyCode: group.currencyCode, expenses: expenses, categories: categories.values.toList()),
+
+      final categoryList = categories.values.toList();
+      final insightsData = GroupInsightsData(
+        currencyCode: group.currencyCode,
+        expenses: expenses,
+        categories: categoryList,
       );
+
+      return Right(insightsData);
     }
 
     final categoriesResult = await _categories.load();
