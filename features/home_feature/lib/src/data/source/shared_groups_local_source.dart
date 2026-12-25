@@ -30,7 +30,9 @@ final class SharedGroupsLocalSource {
       final operations = <GroupExpenseRecord>[];
       if (!group.isShared) {
         final expenseBox = database.box<GroupExpenseRecord>();
-        final query = expenseBox.query(GroupExpenseRecord_.groupStableId.equals(group.stableId)).build();
+        final groupStableId = group.stableId;
+        final condition = GroupExpenseRecord_.groupStableId.equals(groupStableId);
+        final query = expenseBox.query(condition).build();
         try {
           operations.addAll(query.find());
         } finally {

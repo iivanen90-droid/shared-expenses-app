@@ -48,7 +48,13 @@ final class GroupShareCubit extends SafeCubitWrapper<GroupShareState> {
     final result = await _sharing.revokeInvitations(group);
     result.match(
       (failure) {
-        emit(GroupShareState(status: GroupShareStatus.failed, group: group, invitation: invitation, failure: failure));
+        final failedState = GroupShareState(
+          status: GroupShareStatus.failed,
+          group: group,
+          invitation: invitation,
+          failure: failure,
+        );
+        emit(failedState);
       },
       (_) {
         emit(GroupShareState(status: GroupShareStatus.revoked, group: group));

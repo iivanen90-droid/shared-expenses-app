@@ -119,6 +119,7 @@ class GroupBalancesTab extends StatelessWidget {
 
     final theme = Theme.of(context);
     final labels = groupParticipantLabels(group.participants);
+    final canChooseParticipant = !savingParticipant && !group.isShared;
     final participantActionKey = currentParticipant == null
         ? LocaleKeys.groupBalancesChooseSelf
         : LocaleKeys.groupBalancesChangeSelf;
@@ -139,7 +140,7 @@ class GroupBalancesTab extends StatelessWidget {
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton(
-              onPressed: savingParticipant || group.isShared ? null : () => _chooseParticipant(context, labels),
+              onPressed: canChooseParticipant ? () => _chooseParticipant(context, labels) : null,
               child: Text(participantActionKey.tr(context: context)),
             ),
           ),

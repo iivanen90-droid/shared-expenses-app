@@ -129,6 +129,11 @@ void main() {
     account = 'another-account';
     final hidden = await groups.watchGroups().first;
     expect(hidden.getOrElse((_) => throw StateError('Groups unavailable')), isEmpty);
-    expect((await groups.getGroupById(group.id)).getOrElse((_) => throw StateError('Group lookup failed')), isNull);
+
+    final result = await groups.getGroupById(group.id);
+    final foundGroup = result.getOrElse((_) {
+      throw StateError('Group lookup failed');
+    });
+    expect(foundGroup, isNull);
   }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
 }

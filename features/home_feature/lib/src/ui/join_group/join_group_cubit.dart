@@ -23,7 +23,12 @@ final class JoinGroupCubit extends SafeCubitWrapper<JoinGroupState> {
     if (!state.canSubmit) return;
     final token = _sharing.tokenFromLink(state.link);
     if (token == null) {
-      emit(state.copyWith(status: JoinGroupStatus.failed, failure: GroupSharingFailure.invalidLink, preview: null));
+      final failedState = state.copyWith(
+        status: JoinGroupStatus.failed,
+        failure: GroupSharingFailure.invalidLink,
+        preview: null,
+      );
+      emit(failedState);
       return;
     }
     if (!_sharing.isSignedIn) {

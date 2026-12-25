@@ -39,17 +39,42 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
   @override
   bool get isSignedIn => currentUserId != null;
 
+  String? _accountForGroup(HomeGroup group) {
+    final account = currentUserId;
+    if (account == null) return null;
+    if (group.sharedAccountId != account) return null;
+
+    return account;
+  }
+
   Future<Map<int, ExpenseCategory>> _categoryCatalog() async {
     final result = await _categories.load();
-    final categories = result.getOrElse((_) => throw StateError('Categories unavailable'));
-    return {for (final category in categories) category.id: category};
+    final categories = result.getOrElse((_) {
+      throw StateError('Categories unavailable');
+    });
+
+    final categoriesById = <int, ExpenseCategory>{};
+    for (final category in categories) {
+      categoriesById[category.id] = category;
+    }
+
+    return categoriesById;
   }
 
   Future<HomeGroup> _cache(DatabaseRow row, String account) async {
-    if (currentUserId != account) throw StateError('Account changed');
+    bool isCurrentAccount() => currentUserId == account;
+
+    if (!isCurrentAccount()) {
+      throw StateError('Account changed');
+    }
+
     final record = _mapper.fromGroup(row, account);
-    final stored = await _local.cache(record, isCurrentAccount: () => currentUserId == account);
-    if (currentUserId != account) throw StateError('Account changed');
+    final stored = await _local.cache(record, isCurrentAccount: isCurrentAccount);
+
+    if (!isCurrentAccount()) {
+      throw StateError('Account changed');
+    }
+
     return _groupsMapper.toDomain(stored);
   }
 
@@ -116,14 +141,22 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         operations: operations,
         targetKey: targetKey,
       );
-      return await result.match((failure) async => Left(failure), (row) async {
-        await _cache(row['group'] as DatabaseRow, account);
-        final invitation = GroupInvitation(
-          link: _links.build(row['token'] as String),
-          expiresAt: DateTime.parse(row['expires_at'] as String),
-        );
-        return Right(invitation);
-      });
+      return await result.match(
+        (failure) async {
+          return Left(failure);
+        },
+        (row) async {
+          final groupData = row['group'] as DatabaseRow;
+          await _cache(groupData, account);
+
+          final token = row['token'] as String;
+          final expiration = row['expires_at'] as String;
+          final link = _links.build(token);
+          final expiresAt = DateTime.parse(expiration);
+          final invitation = GroupInvitation(link: link, expiresAt: expiresAt);
+          return Right(invitation);
+        },
+      );
     } on PublicationPermissionFailure {
       return const Left(GroupSharingFailure.permission);
     } on Object {
@@ -164,18 +197,27 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     if (account == null) return const Left(GroupSharingFailure.signedOut);
     try {
       final result = await _remote.join(token, name);
-      return await result.match((failure) async => Left(failure), (row) async {
-        final group = await _cache(row['group'] as DatabaseRow, account);
-        return Right(group);
-      });
+      return await result.match(
+        (failure) async {
+          return Left(failure);
+        },
+        (row) async {
+          final groupData = row['group'] as DatabaseRow;
+          final group = await _cache(groupData, account);
+          return Right(group);
+        },
+      );
     } on Object {
       return const Left(GroupSharingFailure.storage);
     }
   }
 
   Future<Either<ExpensesStorageFailure, List<GroupExpense>>> loadExpenses(HomeGroup group) async {
-    final account = currentUserId;
-    if (account == null || group.sharedAccountId != account) return const Left(ExpensesStorageFailure());
+    final account = _accountForGroup(group);
+    if (account == null) {
+      return const Left(ExpensesStorageFailure());
+    }
+
     try {
       final result = await _remote.operations(group.stableId);
       if (currentUserId != account) return const Left(ExpensesStorageFailure());
@@ -195,8 +237,11 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
   }
 
   Future<Either<ExpensesStorageFailure, Unit>> addExpense(HomeGroup group, NewGroupExpense expense) async {
-    final account = currentUserId;
-    if (account == null || group.sharedAccountId != account) return const Left(ExpensesStorageFailure());
+    final account = _accountForGroup(group);
+    if (account == null) {
+      return const Left(ExpensesStorageFailure());
+    }
+
     try {
       final categories = await _categoryCatalog();
       final expenseRecord = _expensesMapper.toRecord(group, expense);
@@ -229,8 +274,8 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
   }
 
   Future<Either<GroupEditFailure, HomeGroup>> saveEdit(HomeGroup original, PreparedGroupEdit edit) async {
-    final account = currentUserId;
-    if (account == null || original.sharedAccountId != account || !original.sharedAdmin) {
+    final account = _accountForGroup(original);
+    if (account == null || !original.sharedAdmin) {
       return const Left(GroupEditFailure.unavailable);
     }
     try {

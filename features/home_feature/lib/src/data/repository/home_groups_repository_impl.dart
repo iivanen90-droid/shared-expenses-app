@@ -27,8 +27,14 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
 
   List<HomeGroup> _visibleGroups(List<HomeGroupRecord> groups) {
     final account = _sharing?.currentUserId;
-    final visible = groups.where((group) => group.sharedAccountId.isEmpty || group.sharedAccountId == account);
-    return List<HomeGroup>.unmodifiable(visible.map(_mapper.toDomain));
+
+    final visible = groups.where((group) {
+      if (group.sharedAccountId.isEmpty) return true;
+      return group.sharedAccountId == account;
+    });
+
+    final mappedGroups = visible.map(_mapper.toDomain);
+    return List<HomeGroup>.unmodifiable(mappedGroups);
   }
 
   @override
