@@ -251,8 +251,7 @@ void main() {
       await openJoin();
       expect(find.text('invite text'), findsNothing);
       expect(find.text('Invalid invitation link'), findsNothing);
-      expect(await tester.binding.handlePopRoute(), isTrue);
-      await tester.pumpAndSettle();
+      await _goBack(tester);
       expect(tester.element(home), same(homeElement));
       expect(linkField, findsNothing);
     });
@@ -431,16 +430,14 @@ void main() {
         await tapText('У тебе немає боргу');
         expect(find.text('Alex → Sam').hitTestable(), findsOneWidget);
         expect(find.text('50,01 UAH').hitTestable(), findsOneWidget);
-        expect(await tester.binding.handlePopRoute(), isTrue);
-        await tester.pumpAndSettle();
+        await _goBack(tester);
 
         await tapText('Змінити свого учасника');
         await tester.tap(find.widgetWithText(SimpleDialogOption, 'Sam'));
         await tester.pumpAndSettle();
         expect(find.text('Тобі винні 50,01 UAH').hitTestable(), findsOneWidget);
         expect(find.text('Я').hitTestable(), findsOneWidget);
-        expect(await tester.binding.handlePopRoute(), isTrue);
-        await tester.pumpAndSettle();
+        await _goBack(tester);
         await tapText('Balance trip');
         await tapText('Баланси');
         expect(find.text('Тобі винні 50,01 UAH').hitTestable(), findsOneWidget);
@@ -624,10 +621,8 @@ void main() {
         expect(find.text(sharing.link), findsOneWidget);
         expect(find.text('Копіювати посилання'), findsOneWidget);
 
-        expect(await tester.binding.handlePopRoute(), isTrue);
-        await tester.pumpAndSettle();
-        expect(await tester.binding.handlePopRoute(), isTrue);
-        await tester.pumpAndSettle();
+        await _goBack(tester);
+        await _goBack(tester);
         await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('home_new_tricount'));
         await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('add_tricount_join'));
         await tester.enterText(find.byType(TextField), sharing.link);
@@ -1040,8 +1035,7 @@ void main() {
       expect(find.text('Вхід'), findsOneWidget);
       expect(find.bySemanticsIdentifier('auth_google'), findsNothing);
       expect(find.text('Вхід зараз недоступний. Ви можете користуватися локальними групами.'), findsOneWidget);
-      expect(await tester.binding.handlePopRoute(), isTrue);
-      await tester.pumpAndSettle();
+      await _goBack(tester);
       await tester.tap(find.bySemanticsIdentifier('tab_home').hitTestable());
       await tester.pumpAndSettle();
       expect(tester.element(find.bySemanticsIdentifier('home_title')), same(homeElement));
@@ -1174,8 +1168,7 @@ void main() {
       await _openAccount(tester);
       await tester.tap(find.bySemanticsIdentifier('auth_google'));
       await tester.pump();
-      expect(await tester.binding.handlePopRoute(), isTrue);
-      await tester.pumpAndSettle();
+      await _goBack(tester);
       expect(auth.signOuts, 1);
       await tester.tap(find.bySemanticsIdentifier('profile_account'));
       await tester.pumpAndSettle();
@@ -1260,6 +1253,13 @@ Future<void> _disposeBootstrapApp(WidgetTester tester) async {
     // Bootstrap creates its services in runAsync; dispose them in that zone too.
     await tester.runAsync(DependencyProvider.reset);
   }
+}
+
+Future<void> _goBack(WidgetTester tester) async {
+  final didPop = await tester.binding.handlePopRoute();
+
+  expect(didPop, isTrue);
+  await tester.pumpAndSettle();
 }
 
 Future<void> _tapVisibleAndSettle(WidgetTester tester, Finder target) async {
