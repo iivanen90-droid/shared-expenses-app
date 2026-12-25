@@ -11,16 +11,25 @@ final class SharedGroupMapper {
   const SharedGroupMapper();
 
   DatabaseRow groupPayload(HomeGroupRecord group) {
-    final keys = group.participantKeys.isEmpty
-        ? List.generate(group.participants.length, (index) => index)
-        : group.participantKeys;
+    final names = group.participants;
+    var keys = group.participantKeys;
+
+    if (keys.isEmpty) {
+      keys = List.generate(names.length, (index) => index);
+    }
+
     final participants = <DatabaseRow>[];
     var nextKey = group.nextParticipantKey;
-    for (var index = 0; index < keys.length; index++) {
-      final key = keys[index];
-      if (key >= nextKey) nextKey = key + 1;
-      participants.add({'key': key, 'name': group.participants[index]});
+
+    for (final (index, key) in keys.indexed) {
+      final name = names[index];
+      participants.add({'key': key, 'name': name});
+
+      if (key >= nextKey) {
+        nextKey = key + 1;
+      }
     }
+
     return {
       'name': group.name,
       'emoji': group.emoji,
@@ -61,8 +70,10 @@ final class SharedGroupMapper {
 
   DatabaseRow operationPayload(HomeGroup group, GroupExpenseRecord record, ExpenseCategory? category, String account) {
     final recipient = record.transferRecipientIndex;
-    final splitKeys = record.splitParticipantIndices.map(group.participantKeyAt).toList();
-    final day = record.day.toUtc().toIso8601String().substring(0, 10);
+    final splitKeys = [for (final index in record.splitParticipantIndices) group.participantKeyAt(index)];
+
+    final utcDay = record.day.toUtc();
+    final day = utcDay.toIso8601String().substring(0, 10);
     String? categoryKey;
     if (recipient == null && category != null) {
       categoryKey = category.isBuiltIn
@@ -95,7 +106,8 @@ final class SharedGroupMapper {
     final payerIndex = participantIndex(row['payer_key'] as int);
     final recipientKey = row['recipient_key'] as int?;
     final recipientIndex = recipientKey == null ? null : participantIndex(recipientKey);
-    final splits = (row['split_keys'] as List).cast<int>().map(participantIndex).toList();
+    final splitKeys = (row['split_keys'] as List).cast<int>();
+    final splits = [for (final key in splitKeys) participantIndex(key)];
     final date = DateTime.parse(row['day'] as String);
     final categoryData = row['category'] as Map<String, dynamic>?;
     ExpenseCategory? category;

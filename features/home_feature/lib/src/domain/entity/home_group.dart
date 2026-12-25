@@ -39,6 +39,12 @@ final class HomeGroup {
   final int? sharedParticipantKey;
   final String sharedAccountId;
 
+  bool get canEdit {
+    if (sharingPending) return false;
+    if (!isShared) return true;
+    return sharedAdmin;
+  }
+
   // Legacy groups stored identity by position. Keep those keys valid after the first edit.
   int participantKeyAt(int index) {
     if (participantKeys.isEmpty) return index;

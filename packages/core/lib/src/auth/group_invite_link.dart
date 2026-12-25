@@ -22,11 +22,13 @@ final class GroupInviteLink {
 
   String? parse(String value) {
     final uri = Uri.tryParse(value.trim());
-    if (uri == null || uri.userInfo.isNotEmpty || uri.hasPort) return null;
+    if (uri == null) return null;
+    if (uri.userInfo.isNotEmpty || uri.hasPort) return null;
 
     try {
-      final isAppLink =
-          uri.scheme == 'sharedexpenses-${configuration.environment.name}' && uri.host == 'join' && uri.path.isEmpty;
+      final appScheme = 'sharedexpenses-${configuration.environment.name}';
+      final isJoinEndpoint = uri.host == 'join' && uri.path.isEmpty;
+      final isAppLink = uri.scheme == appScheme && isJoinEndpoint;
       final base = Uri.tryParse(configuration.url);
       final environments = uri.queryParametersAll['env'];
       final isWebLink =

@@ -123,9 +123,7 @@ class _GroupDetailsContentState extends State<GroupDetailsContent> with SingleTi
             for (final action in _GroupAction.values)
               PopupMenuItem(
                 value: action,
-                enabled:
-                    action != _GroupAction.edit ||
-                    (!widget.group.sharingPending && (!widget.group.isShared || widget.group.sharedAdmin)),
+                enabled: action != _GroupAction.edit || widget.group.canEdit,
                 child: ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(action.icon),

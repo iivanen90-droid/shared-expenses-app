@@ -35,7 +35,23 @@ class _GroupShareView extends StatefulWidget {
 }
 
 class _GroupShareViewState extends State<_GroupShareView> {
-  int _targetKey = -1;
+  static const _newParticipant = -1;
+  int _targetKey = _newParticipant;
+
+  void _selectTarget(int? key) {
+    setState(() {
+      _targetKey = key ?? _newParticipant;
+    });
+  }
+
+  String _expirationText(GroupInvitation invitation) {
+    final locale = context.locale.toString();
+    final formatter = DateFormat.yMMMd(locale).add_jm();
+    final localTime = invitation.expiresAt.toLocal();
+    final expiration = formatter.format(localTime);
+
+    return LocaleKeys.inviteExpires.tr(context: context, args: [expiration]);
+  }
 
   Future<void> _copy(GroupInvitation invitation) async {
     try {
@@ -67,7 +83,10 @@ class _GroupShareViewState extends State<_GroupShareView> {
   }
 
   List<DropdownMenuItem<int>> _targets(HomeGroup group, BuildContext context) => [
-    DropdownMenuItem<int>(value: -1, child: Text(LocaleKeys.inviteNewParticipant.tr(context: context))),
+    DropdownMenuItem<int>(
+      value: _newParticipant,
+      child: Text(LocaleKeys.inviteNewParticipant.tr(context: context)),
+    ),
     for (final (index, name) in group.participants.indexed)
       if (group.participantKeyAt(index) != group.adminParticipantKey)
         DropdownMenuItem<int>(value: group.participantKeyAt(index), child: Text('$name (${index + 1})')),
@@ -110,7 +129,9 @@ class _GroupShareViewState extends State<_GroupShareView> {
           final invitation = state.invitation;
           final failure = state.failure;
           final targets = _targets(group, context);
-          final selected = targets.any((item) => item.value == _targetKey) ? _targetKey : -1;
+          final targetExists = targets.any((item) => item.value == _targetKey);
+          final selected = targetExists ? _targetKey : _newParticipant;
+          final targetKey = selected < 0 ? null : selected;
 
           return ListView(
             padding: const EdgeInsets.all(20),
@@ -125,11 +146,11 @@ class _GroupShareViewState extends State<_GroupShareView> {
                 isExpanded: true,
                 decoration: InputDecoration(labelText: LocaleKeys.inviteParticipant.tr(context: context)),
                 items: targets,
-                onChanged: state.isBusy ? null : (key) => setState(() => _targetKey = key ?? -1),
+                onChanged: state.isBusy ? null : _selectTarget,
               ),
               const SizedBox(height: 16),
               FilledButton(
-                onPressed: state.isBusy ? null : () => cubit.createInvitation(selected < 0 ? null : selected),
+                onPressed: state.isBusy ? null : () => cubit.createInvitation(targetKey),
                 child: Text(LocaleKeys.inviteCreate.tr(context: context)),
               ),
               if (state.isBusy) const Center(child: CircularProgressIndicator()),
@@ -141,12 +162,7 @@ class _GroupShareViewState extends State<_GroupShareView> {
               if (invitation != null) ...[
                 const SizedBox(height: 16),
                 SelectableText(invitation.link.toString()),
-                Text(
-                  LocaleKeys.inviteExpires.tr(
-                    context: context,
-                    args: [DateFormat.yMMMd(context.locale.toString()).add_jm().format(invitation.expiresAt.toLocal())],
-                  ),
-                ),
+                Text(_expirationText(invitation)),
                 OutlinedButton(
                   onPressed: state.isBusy ? null : () => _copy(invitation),
                   child: Text(LocaleKeys.inviteCopy.tr(context: context)),

@@ -26,6 +26,8 @@ class _AuthView extends StatelessWidget {
   final String? inviteLink;
   final int? shareGroupId;
 
+  bool get hasReturnDestination => inviteLink != null || shareGroupId != null;
+
   void _continue(BuildContext context) {
     final invitation = inviteLink;
     if (invitation != null) {
@@ -60,7 +62,7 @@ class _AuthView extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(LocaleKeys.authTitle.tr(context: context)),
-      leading: inviteLink != null || shareGroupId != null ? CloseButton(onPressed: () => _continue(context)) : null,
+      leading: hasReturnDestination ? CloseButton(onPressed: () => _continue(context)) : null,
     ),
     body: SafeArea(
       child: Center(
@@ -113,7 +115,7 @@ class _AuthView extends StatelessWidget {
                     if (state.session == AuthenticationStatus.signedIn && !state.isBusy)
                       FilledButton(
                         onPressed: () {
-                          if (inviteLink != null || shareGroupId != null) {
+                          if (hasReturnDestination) {
                             _continue(context);
                           } else {
                             context.goTo(const ProfileRoute());
