@@ -5,6 +5,7 @@ import 'package:home_feature/src/data/model/home_group_record.dart';
 import 'package:home_feature/src/data/model/group_expense_record.dart';
 import 'package:home_feature/src/domain/entity/expense_category.dart';
 import 'package:home_feature/src/domain/entity/group_expense.dart';
+import 'package:home_feature/src/domain/entity/group_invitation.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 
 final class SharedGroupMapper {
@@ -66,6 +67,34 @@ final class SharedGroupMapper {
       sharedAdmin: row['is_admin'] as bool,
       sharedParticipantKey: row['member_key'] as int?,
     );
+  }
+
+  GroupInvitationPreview fromInvitationPreview(DatabaseRow row) {
+    final alreadyMember = row['status'] == 'already_member';
+
+    return GroupInvitationPreview(
+      name: row['name'] as String,
+      emoji: row['emoji'] as String,
+      participantName: row['participant_name'] as String?,
+      alreadyMember: alreadyMember,
+    );
+  }
+
+  List<DatabaseRow> operationsPayload({
+    required HomeGroup group,
+    required List<GroupExpenseRecord> operations,
+    required Map<int, ExpenseCategory> categories,
+    required String account,
+  }) {
+    final rows = <DatabaseRow>[];
+
+    for (final operation in operations) {
+      final category = categories[operation.categoryId];
+      final row = operationPayload(group: group, record: operation, category: category, account: account);
+      rows.add(row);
+    }
+
+    return rows;
   }
 
   DatabaseRow operationPayload({

@@ -13,17 +13,16 @@ final class GroupSharingInteractor {
 
   String? tokenFromLink(String link) => _links.parse(link);
 
-  Future<Either<GroupSharingFailure, GroupInvitation>> createInvitation(HomeGroup group, int? targetKey) {
+  SharingResult<GroupInvitation> createInvitation(HomeGroup group, int? targetKey) {
     if (targetKey != null && group.participantIndexOf(targetKey) < 0) {
       return Future.value(const Left(GroupSharingFailure.invalidData));
     }
     return _repository.createInvitation(group, targetKey);
   }
 
-  Future<Either<GroupSharingFailure, Unit>> revokeInvitations(HomeGroup group) => _repository.revokeInvitations(group);
+  SharingResult<Unit> revokeInvitations(HomeGroup group) => _repository.revokeInvitations(group);
 
-  Future<Either<GroupSharingFailure, GroupInvitationPreview>> preview(String token) => _repository.preview(token);
+  SharingResult<GroupInvitationPreview> preview(String token) => _repository.preview(token);
 
-  Future<Either<GroupSharingFailure, HomeGroup>> join(String token, String name) =>
-      _repository.join(token, name.trim());
+  SharingResult<HomeGroup> join(String token, String name) => _repository.join(token, name.trim());
 }

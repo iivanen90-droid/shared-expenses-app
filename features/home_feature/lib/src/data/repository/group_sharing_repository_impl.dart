@@ -108,7 +108,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
   }
 
   @override
-  Future<Either<GroupSharingFailure, GroupInvitation>> createInvitation(HomeGroup group, int? targetKey) async {
+  SharingResult<GroupInvitation> createInvitation(HomeGroup group, int? targetKey) async {
     final account = currentUserId;
     if (account == null) return const Left(GroupSharingFailure.signedOut);
     if (!_links.configuration.isValid) return const Left(GroupSharingFailure.invalidData);
@@ -123,17 +123,13 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
       final snapshot = _groupsMapper.toDomain(publication.group);
       final payload = _mapper.groupPayload(publication.group);
 
-      final operations = <DatabaseRow>[];
-      for (final operation in publication.operations) {
-        final category = categories[operation.categoryId];
-        final operationData = _mapper.operationPayload(
-          group: snapshot,
-          record: operation,
-          category: category,
-          account: account,
-        );
-        operations.add(operationData);
-      }
+      final operations = _mapper.operationsPayload(
+        group: snapshot,
+        operations: publication.operations,
+        categories: categories,
+        account: account,
+      );
+
       if (currentUserId != account) return const Left(GroupSharingFailure.signedOut);
       final result = await _remote.createInvitation(
         groupId: snapshot.stableId,
@@ -149,11 +145,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
           final groupData = row['group'] as DatabaseRow;
           await _cache(groupData, account);
 
-          final token = row['token'] as String;
-          final expiration = row['expires_at'] as String;
-          final link = _links.build(token);
-          final expiresAt = DateTime.parse(expiration);
-          final invitation = GroupInvitation(link: link, expiresAt: expiresAt);
+          final invitation = _buildInvitation(row);
           return Right(invitation);
         },
       );
@@ -164,35 +156,44 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     }
   }
 
+  GroupInvitation _buildInvitation(DatabaseRow row) {
+    final token = row['token'] as String;
+    final expiration = row['expires_at'] as String;
+
+    final link = _links.build(token);
+    final expiresAt = DateTime.parse(expiration);
+
+    return GroupInvitation(link: link, expiresAt: expiresAt);
+  }
+
   @override
-  Future<Either<GroupSharingFailure, Unit>> revokeInvitations(HomeGroup group) async {
+  SharingResult<Unit> revokeInvitations(HomeGroup group) async {
     if (!isSignedIn) return const Left(GroupSharingFailure.signedOut);
     final result = await _remote.revoke(group.stableId);
     return result.map((_) => unit);
   }
 
   @override
-  Future<Either<GroupSharingFailure, GroupInvitationPreview>> preview(String token) async {
+  SharingResult<GroupInvitationPreview> preview(String token) async {
     final account = currentUserId;
-    if (account == null) return const Left(GroupSharingFailure.signedOut);
+    if (account == null) {
+      return const Left(GroupSharingFailure.signedOut);
+    }
+
     try {
       final result = await _remote.preview(token);
-      if (currentUserId != account) return const Left(GroupSharingFailure.signedOut);
-      return result.map(
-        (row) => GroupInvitationPreview(
-          name: row['name'] as String,
-          emoji: row['emoji'] as String,
-          participantName: row['participant_name'] as String?,
-          alreadyMember: row['status'] == 'already_member',
-        ),
-      );
+      if (currentUserId != account) {
+        return const Left(GroupSharingFailure.signedOut);
+      }
+
+      return result.map(_mapper.fromInvitationPreview);
     } on Object {
       return const Left(GroupSharingFailure.invalidData);
     }
   }
 
   @override
-  Future<Either<GroupSharingFailure, HomeGroup>> join(String token, String name) async {
+  SharingResult<HomeGroup> join(String token, String name) async {
     final account = currentUserId;
     if (account == null) return const Left(GroupSharingFailure.signedOut);
     try {

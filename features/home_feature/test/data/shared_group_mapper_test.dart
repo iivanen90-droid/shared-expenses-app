@@ -60,4 +60,18 @@ void main() {
     expect(converted.amountInMinorUnits, 101);
     expect(converted.sharedCategory?.id, 99);
   });
+
+  test('invitation preview distinguishes a named participant from an existing member', () {
+    const details = {'name': 'Trip', 'emoji': 'T'};
+    final targeted = mapper.fromInvitationPreview({...details, 'status': 'ok', 'participant_name': 'Sam'});
+
+    expect(targeted.name, 'Trip');
+    expect(targeted.emoji, 'T');
+    expect(targeted.participantName, 'Sam');
+    expect(targeted.alreadyMember, isFalse);
+
+    final member = mapper.fromInvitationPreview({...details, 'status': 'already_member'});
+    expect(member.alreadyMember, isTrue);
+    expect(member.participantName, isNull);
+  });
 }
