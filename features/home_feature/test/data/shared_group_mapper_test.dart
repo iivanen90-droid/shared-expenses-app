@@ -17,7 +17,7 @@ void main() {
   );
 
   test('shared operations encode stable participant keys and decode after reordering', () {
-    final expense = GroupExpenseRecord(
+    final expenseRecord = GroupExpenseRecord(
       stableId: 'expense',
       groupStableId: 'trip',
       categoryEmoji: 'Cup',
@@ -31,10 +31,15 @@ void main() {
       splitParticipantIndices: [1],
     );
     const category = ExpenseCategory(id: 12, name: 'Coffee', emoji: 'Cup', isBuiltIn: false);
-    final payload = mapper.operationPayload(group, expense, category, 'account');
-    expect(payload['payer_key'], 40);
-    expect(payload['split_keys'], [7]);
-    expect(payload['category_key'], '["account",12,"Coffee","Cup"]');
+    final operationData = mapper.operationPayload(
+      group: group,
+      record: expenseRecord,
+      category: category,
+      account: 'account',
+    );
+    expect(operationData['payer_key'], 40);
+    expect(operationData['split_keys'], [7]);
+    expect(operationData['category_key'], '["account",12,"Coffee","Cup"]');
 
     const reordered = HomeGroup(
       id: 1,
@@ -46,7 +51,7 @@ void main() {
       participantKeys: [7, 40],
     );
     final converted = mapper.fromOperation(reordered, {
-      ...payload,
+      ...operationData,
       'category': {'id': 99, 'name': 'Coffee', 'emoji': 'Cup', 'is_built_in': false},
     });
     expect(converted.payer, 'Alex');

@@ -89,14 +89,25 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     if (!_links.configuration.isValid) return const Left(GroupSharingFailure.invalidData);
     if (group.isShared && !group.sharedAdmin) return const Left(GroupSharingFailure.permission);
     try {
-      final categories = group.isShared ? <int, ExpenseCategory>{} : await _categoryCatalog();
+      Map<int, ExpenseCategory> categories = const {};
+      if (!group.isShared) {
+        categories = await _categoryCatalog();
+      }
+
       final publication = await _local.beginPublication(group.id, account);
       final snapshot = _groupsMapper.toDomain(publication.group);
       final payload = _mapper.groupPayload(publication.group);
+
       final operations = <DatabaseRow>[];
       for (final operation in publication.operations) {
         final category = categories[operation.categoryId];
-        operations.add(_mapper.operationPayload(snapshot, operation, category, account));
+        final operationData = _mapper.operationPayload(
+          group: snapshot,
+          record: operation,
+          category: category,
+          account: account,
+        );
+        operations.add(operationData);
       }
       if (currentUserId != account) return const Left(GroupSharingFailure.signedOut);
       final result = await _remote.createInvitation(
@@ -188,12 +199,29 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     if (account == null || group.sharedAccountId != account) return const Left(ExpensesStorageFailure());
     try {
       final categories = await _categoryCatalog();
-      final record = _expensesMapper.toRecord(group, expense);
-      final category = categories[record.categoryId];
-      final payload = _mapper.operationPayload(group, record, category, account);
-      if (account != currentUserId) return const Left(ExpensesStorageFailure());
-      final result = await _remote.addOperation(group.stableId, payload);
-      if (account != currentUserId || result.isLeft()) return const Left(ExpensesStorageFailure());
+      final expenseRecord = _expensesMapper.toRecord(group, expense);
+      final category = categories[expenseRecord.categoryId];
+      final operationData = _mapper.operationPayload(
+        group: group,
+        record: expenseRecord,
+        category: category,
+        account: account,
+      );
+
+      if (account != currentUserId) {
+        return const Left(ExpensesStorageFailure());
+      }
+
+      final result = await _remote.addOperation(group.stableId, operationData);
+
+      if (account != currentUserId) {
+        return const Left(ExpensesStorageFailure());
+      }
+
+      if (result.isLeft()) {
+        return const Left(ExpensesStorageFailure());
+      }
+
       return const Right(unit);
     } on Object {
       return const Left(ExpensesStorageFailure());

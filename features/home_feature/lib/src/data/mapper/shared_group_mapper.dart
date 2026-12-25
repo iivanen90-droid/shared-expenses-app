@@ -68,32 +68,56 @@ final class SharedGroupMapper {
     );
   }
 
-  DatabaseRow operationPayload(HomeGroup group, GroupExpenseRecord record, ExpenseCategory? category, String account) {
-    final recipient = record.transferRecipientIndex;
-    final splitKeys = [for (final index in record.splitParticipantIndices) group.participantKeyAt(index)];
+  DatabaseRow operationPayload({
+    required HomeGroup group,
+    required GroupExpenseRecord record,
+    required ExpenseCategory? category,
+    required String account,
+  }) {
+    final splitKeys = <int>[];
+    for (final index in record.splitParticipantIndices) {
+      final participantKey = group.participantKeyAt(index);
+      splitKeys.add(participantKey);
+    }
 
     final utcDay = record.day.toUtc();
     final day = utcDay.toIso8601String().substring(0, 10);
+
+    final recipient = record.transferRecipientIndex;
+    final expenseCategory = recipient == null ? category : null;
     String? categoryKey;
-    if (recipient == null && category != null) {
-      categoryKey = category.isBuiltIn
-          ? 'builtin:${category.name}'
-          : jsonEncode([account, category.id, category.name, category.emoji]);
+    if (expenseCategory != null) {
+      categoryKey = _categoryKey(expenseCategory, account);
     }
+
+    final payerKey = group.participantKeyAt(record.payerIndex);
+    int? recipientKey;
+    if (recipient != null) {
+      recipientKey = group.participantKeyAt(recipient);
+    }
+
     return {
       'id': record.stableId,
       'title': record.title,
       'category_emoji': record.categoryEmoji,
       'category_key': categoryKey,
-      'category_name': categoryKey == null ? null : category?.name,
-      'category_builtin': categoryKey == null ? null : category?.isBuiltIn,
-      'payer_key': group.participantKeyAt(record.payerIndex),
-      'recipient_key': recipient == null ? null : group.participantKeyAt(recipient),
+      'category_name': expenseCategory?.name,
+      'category_builtin': expenseCategory?.isBuiltIn,
+      'payer_key': payerKey,
+      'recipient_key': recipientKey,
       'split_keys': splitKeys,
       'day': day,
       'amount': record.amountInMinorUnits,
       'currency_code': record.currencyCode,
     };
+  }
+
+  String _categoryKey(ExpenseCategory category, String account) {
+    if (category.isBuiltIn) {
+      return 'builtin:${category.name}';
+    }
+
+    return jsonEncode([account, category.id, category.name, category.emoji]);
   }
 
   GroupExpense fromOperation(HomeGroup group, DatabaseRow row) {
@@ -103,11 +127,24 @@ final class SharedGroupMapper {
       return index;
     }
 
-    final payerIndex = participantIndex(row['payer_key'] as int);
+    final payerKey = row['payer_key'] as int;
+    final payerIndex = participantIndex(payerKey);
+
     final recipientKey = row['recipient_key'] as int?;
-    final recipientIndex = recipientKey == null ? null : participantIndex(recipientKey);
+    int? recipientIndex;
+    String? recipientName;
+    if (recipientKey != null) {
+      recipientIndex = participantIndex(recipientKey);
+      recipientName = group.participants[recipientIndex];
+    }
+
     final splitKeys = (row['split_keys'] as List).cast<int>();
-    final splits = [for (final key in splitKeys) participantIndex(key)];
+    final splits = <int>[];
+    for (final key in splitKeys) {
+      final index = participantIndex(key);
+      splits.add(index);
+    }
+
     final date = DateTime.parse(row['day'] as String);
     final categoryData = row['category'] as Map<String, dynamic>?;
     ExpenseCategory? category;
@@ -132,7 +169,7 @@ final class SharedGroupMapper {
       amountInMinorUnits: row['amount'] as int,
       currencyCode: row['currency_code'] as String,
       transferRecipientIndex: recipientIndex,
-      transferRecipientName: recipientIndex == null ? null : group.participants[recipientIndex],
+      transferRecipientName: recipientName,
     );
   }
 }
