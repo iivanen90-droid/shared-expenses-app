@@ -6,7 +6,7 @@ typedef SharingResult<T> = Future<Either<GroupSharingFailure, T>>;
 
 abstract interface class GroupSharingRepository {
   bool get isSignedIn;
-  SharingResult<GroupInvitation> createInvitation(HomeGroup group, int? targetKey);
+  SharingResult<CreatedGroupInvitation> createInvitation(HomeGroup group, int? targetKey);
   SharingResult<Unit> revokeInvitations(HomeGroup group);
   SharingResult<GroupInvitationPreview> preview(String token);
   SharingResult<HomeGroup> join(String token, String name);

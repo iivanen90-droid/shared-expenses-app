@@ -13,7 +13,7 @@ final class GroupSharingInteractor {
 
   String? tokenFromLink(String link) => _links.parse(link);
 
-  SharingResult<GroupInvitation> createInvitation(HomeGroup group, int? targetKey) {
+  SharingResult<CreatedGroupInvitation> createInvitation(HomeGroup group, int? targetKey) {
     if (targetKey != null && group.participantIndexOf(targetKey) < 0) {
       return Future.value(const Left(GroupSharingFailure.invalidData));
     }

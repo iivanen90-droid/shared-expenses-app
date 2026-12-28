@@ -37,8 +37,7 @@ class _Sharing implements GroupSharingRepository {
   }
 
   @override
-  Future<Either<GroupSharingFailure, GroupInvitation>> createInvitation(HomeGroup group, int? targetKey) =>
-      throw UnimplementedError();
+  SharingResult<CreatedGroupInvitation> createInvitation(HomeGroup group, int? targetKey) => throw UnimplementedError();
 
   @override
   Future<Either<GroupSharingFailure, Unit>> revokeInvitations(HomeGroup group) => throw UnimplementedError();

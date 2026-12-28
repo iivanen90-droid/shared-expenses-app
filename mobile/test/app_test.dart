@@ -616,7 +616,9 @@ void main() {
         await _tapVisibleAndSettle(tester, find.text('Owner trip'));
         await _tapVisibleAndSettle(tester, find.byTooltip('Дії з групою'));
         await _tapVisibleAndSettle(tester, find.text('Поділитися'));
+        final readsBeforeInvitation = groups.groupReads;
         await _tapVisibleAndSettle(tester, find.text('Створити запрошення'));
+        expect(groups.groupReads, readsBeforeInvitation);
         expect(sharing.created, 1);
         expect(find.text(sharing.link), findsOneWidget);
         expect(find.text('Копіювати посилання'), findsOneWidget);
@@ -1360,9 +1362,10 @@ class _SharingRepository implements GroupSharingRepository {
   bool isSignedIn = true;
 
   @override
-  Future<Either<GroupSharingFailure, GroupInvitation>> createInvitation(HomeGroup group, int? targetKey) async {
+  SharingResult<CreatedGroupInvitation> createInvitation(HomeGroup group, int? targetKey) async {
     created++;
-    return Right(GroupInvitation(link: Uri.parse(link), expiresAt: DateTime(2027, 1, 1)));
+    final invitation = GroupInvitation(link: Uri.parse(link), expiresAt: DateTime(2027, 1, 1));
+    return Right(CreatedGroupInvitation(group: group, invitation: invitation));
   }
 
   @override
@@ -1444,6 +1447,7 @@ class _ExpensesRepository implements GroupExpensesRepository {
 }
 
 class _GroupsRepository implements HomeGroupsRepository {
+  int groupReads = 0;
   final groups = <HomeGroup>[];
   final _updates = StreamController<Either<GroupsStorageFailure, List<HomeGroup>>>.broadcast();
   bool failNextSave = false;
@@ -1478,6 +1482,7 @@ class _GroupsRepository implements HomeGroupsRepository {
 
   @override
   Future<Either<GroupsStorageFailure, HomeGroup?>> getGroupById(int id) async {
+    groupReads++;
     for (final group in groups) {
       if (group.id == id) return Right(group);
     }

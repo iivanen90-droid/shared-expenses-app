@@ -96,19 +96,25 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
 
   Future<HomeGroup?> refreshGroup(HomeGroupRecord record) async {
     final account = currentUserId;
-    if (account == null || record.sharedAccountId != account) return null;
+    if (account == null) return null;
+    if (record.sharedAccountId != account) return null;
+
     final result = await _remote.group(record.stableId);
-    if (result.isLeft()) {
-      if (record.isShared) return null;
-      // The initial publication might have failed before creating the server group.
-      return _groupsMapper.toDomain(record);
-    }
-    final row = result.getOrElse((_) => throw StateError('Shared group unavailable'));
-    return _cache(row, account);
+    return result.match<Future<HomeGroup?>>(
+      (_) async {
+        if (record.isShared) return null;
+
+        // Initial publication may have failed before creating the server group.
+        return _groupsMapper.toDomain(record);
+      },
+      (row) {
+        return _cache(row, account);
+      },
+    );
   }
 
   @override
-  SharingResult<GroupInvitation> createInvitation(HomeGroup group, int? targetKey) async {
+  SharingResult<CreatedGroupInvitation> createInvitation(HomeGroup group, int? targetKey) async {
     final account = currentUserId;
     if (account == null) return const Left(GroupSharingFailure.signedOut);
     if (!_links.configuration.isValid) return const Left(GroupSharingFailure.invalidData);
@@ -143,10 +149,11 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         },
         (row) async {
           final groupData = row['group'] as DatabaseRow;
-          await _cache(groupData, account);
-
+          final updatedGroup = await _cache(groupData, account);
           final invitation = _buildInvitation(row);
-          return Right(invitation);
+
+          final created = CreatedGroupInvitation(group: updatedGroup, invitation: invitation);
+          return Right(created);
         },
       );
     } on PublicationPermissionFailure {
@@ -285,12 +292,17 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
       final result = await _remote.edit(original.stableId, original.sharedRevision, payload);
       return await result.match(
         (failure) async {
-          if (failure == GroupSharingFailure.conflict) return const Left(GroupEditFailure.conflict);
-          if (failure == GroupSharingFailure.occupied) return const Left(GroupEditFailure.participantHasHistory);
+          if (failure == GroupSharingFailure.conflict) {
+            return const Left(GroupEditFailure.conflict);
+          }
+          if (failure == GroupSharingFailure.occupied) {
+            return const Left(GroupEditFailure.participantHasHistory);
+          }
           return const Left(GroupEditFailure.unavailable);
         },
         (row) async {
-          final group = await _cache(row['group'] as DatabaseRow, account);
+          final groupData = row['group'] as DatabaseRow;
+          final group = await _cache(groupData, account);
           return Right(group);
         },
       );

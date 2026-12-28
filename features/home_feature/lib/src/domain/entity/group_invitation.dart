@@ -1,3 +1,5 @@
+import 'package:home_feature/src/domain/entity/home_group.dart';
+
 enum GroupSharingFailure {
   signedOut,
   permission,
@@ -16,6 +18,13 @@ final class GroupInvitation {
 
   final Uri link;
   final DateTime expiresAt;
+}
+
+final class CreatedGroupInvitation {
+  const CreatedGroupInvitation({required this.group, required this.invitation});
+
+  final HomeGroup group;
+  final GroupInvitation invitation;
 }
 
 final class GroupInvitationPreview {

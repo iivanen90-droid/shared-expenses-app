@@ -14,30 +14,40 @@ final class GroupShareCubit extends SafeCubitWrapper<GroupShareState> {
 
   Future<void> initialize(int groupId) async {
     emit(const GroupShareState());
+
     final result = await _groups.getGroupById(groupId);
     final group = result.getOrElse((_) => null);
     if (group == null) {
-      emit(const GroupShareState(status: GroupShareStatus.failed, failure: GroupSharingFailure.storage));
+      const failedState = GroupShareState(status: GroupShareStatus.failed, failure: GroupSharingFailure.storage);
+      emit(failedState);
       return;
     }
+
     emit(GroupShareState(status: GroupShareStatus.ready, group: group));
   }
 
   Future<void> createInvitation(int? targetKey) async {
     final group = state.group;
-    if (group == null || state.isBusy) return;
+    if (group == null) return;
+    if (state.isBusy) return;
+
     emit(GroupShareState(status: GroupShareStatus.working, group: group));
+
     final result = await _sharing.createInvitation(group, targetKey);
-    await result.match(
-      (failure) async {
-        emit(GroupShareState(status: GroupShareStatus.failed, group: group, failure: failure));
+    final nextState = result.match(
+      (failure) {
+        return GroupShareState(status: GroupShareStatus.failed, group: group, failure: failure);
       },
-      (invitation) async {
-        final refreshed = await _groups.getGroupById(group.id);
-        final updated = refreshed.getOrElse((_) => null) ?? group;
-        emit(GroupShareState(status: GroupShareStatus.ready, group: updated, invitation: invitation));
+      (createdInvitation) {
+        return GroupShareState(
+          status: GroupShareStatus.ready,
+          group: createdInvitation.group,
+          invitation: createdInvitation.invitation,
+        );
       },
     );
+
+    emit(nextState);
   }
 
   Future<void> revokeInvitations() async {

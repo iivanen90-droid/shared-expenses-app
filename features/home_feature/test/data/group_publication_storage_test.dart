@@ -99,7 +99,7 @@ void main() {
     expect((await expenses.add(group, expense)).isRight(), isTrue);
 
     final failed = await sharing.createInvitation(group, 1);
-    expect(failed, const Left<GroupSharingFailure, GroupInvitation>(GroupSharingFailure.connection));
+    expect(failed, const Left<GroupSharingFailure, CreatedGroupInvitation>(GroupSharingFailure.connection));
     final storedPending = await source.getGroupById(group.id);
     expect(storedPending?.sharedAccountId, account);
     expect(storedPending?.isShared, isFalse);
@@ -107,7 +107,11 @@ void main() {
     final firstOperations = publishedOperations;
 
     final retried = await sharing.createInvitation(group, 1);
-    expect(retried.isRight(), isTrue);
+    final published = retried.getOrElse((_) => throw StateError('Publication failed'));
+    expect(published.group.id, group.id);
+    expect(published.group.isShared, isTrue);
+    expect(published.group.sharedRevision, 1);
+    expect(published.invitation.expiresAt, DateTime.utc(2027));
     expect(publishedOperations, firstOperations);
 
     final operation = publishedOperations?.single;
