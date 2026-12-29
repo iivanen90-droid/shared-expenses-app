@@ -251,9 +251,16 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     }
 
     try {
-      final categories = await _categoryCatalog();
       final expenseRecord = _expensesMapper.toRecord(group, expense);
-      final category = categories[expenseRecord.categoryId];
+      final categoryId = expenseRecord.categoryId;
+      final isTransfer = expenseRecord.transferRecipientIndex != null;
+
+      ExpenseCategory? category;
+      if (!isTransfer && categoryId != null) {
+        final categories = await _categoryCatalog();
+        category = categories[categoryId];
+      }
+
       final operationData = _mapper.operationPayload(
         group: group,
         record: expenseRecord,
@@ -296,6 +303,9 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
             return const Left(GroupEditFailure.conflict);
           }
           if (failure == GroupSharingFailure.occupied) {
+            return const Left(GroupEditFailure.participantOccupied);
+          }
+          if (failure == GroupSharingFailure.participantHasHistory) {
             return const Left(GroupEditFailure.participantHasHistory);
           }
           return const Left(GroupEditFailure.unavailable);

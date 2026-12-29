@@ -67,7 +67,7 @@ final class SharedGroupsRemoteSource {
           'revoked' => GroupSharingFailure.revoked,
           'occupied' => GroupSharingFailure.occupied,
           'conflict' => GroupSharingFailure.conflict,
-          'history' => GroupSharingFailure.conflict,
+          'history' => GroupSharingFailure.participantHasHistory,
           'permission' => GroupSharingFailure.permission,
           _ => GroupSharingFailure.invalidData,
         });

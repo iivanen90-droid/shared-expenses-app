@@ -7,6 +7,7 @@ enum GroupSharingFailure {
   expired,
   revoked,
   occupied,
+  participantHasHistory,
   connection,
   conflict,
   invalidData,

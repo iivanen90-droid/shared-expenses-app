@@ -14,14 +14,112 @@ import 'package:home_feature/src/data/source/group_expenses_source.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
 import 'package:home_feature/src/data/source/shared_groups_local_source.dart';
 import 'package:home_feature/src/data/source/shared_groups_remote_source.dart';
+import 'package:home_feature/src/domain/entity/group_edit.dart';
 import 'package:home_feature/src/domain/entity/group_invitation.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/domain/entity/new_group_expense.dart';
+import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _Database extends Mock implements RemoteDatabase {}
 
+class _Categories extends Mock implements ExpenseCategoriesRepository {}
+
+GroupSharingRepositoryImpl _sharing(
+  RemoteDatabase database,
+  BoxHomeGroupsSource source,
+  ExpenseCategoriesRepository categories,
+) {
+  return GroupSharingRepositoryImpl(
+    local: SharedGroupsLocalSource(groups: source),
+    remote: SharedGroupsRemoteSource(database: database),
+    categories: categories,
+    groupsMapper: const HomeGroupMapper(),
+    expensesMapper: const GroupExpenseMapper(),
+    mapper: const SharedGroupMapper(),
+    links: const GroupInviteLink(
+      AuthConfiguration(
+        url: 'https://project.supabase.co',
+        publishableKey: 'sb_publishable_test',
+        environment: EnvironmentType.dev,
+      ),
+    ),
+  );
+}
+
 void main() {
+  const sharedGroup = HomeGroup(
+    id: 1,
+    stableId: 'trip',
+    name: 'Trip',
+    emoji: 'T',
+    currencyCode: 'UAH',
+    participants: ['Alex', 'Sam'],
+    isShared: true,
+    sharedAdmin: true,
+    sharedAccountId: 'owner',
+  );
+
+  group('shared group requests', () {
+    late _Database database;
+    late _Categories categories;
+    late GroupSharingRepositoryImpl sharing;
+
+    setUp(() {
+      database = _Database();
+      when(() => database.currentUserId).thenReturn('owner');
+      categories = _Categories();
+      final source = BoxHomeGroupsSource();
+      addTearDown(source.close);
+      sharing = _sharing(database, source, categories);
+    });
+
+    const failures = {
+      'history': GroupEditFailure.participantHasHistory,
+      'occupied': GroupEditFailure.participantOccupied,
+      'conflict': GroupEditFailure.conflict,
+    };
+    for (final entry in failures.entries) {
+      test('group edit preserves the server reason: ${entry.key}', () async {
+        when(
+          () => database.call(
+            function: 'edit_shared_group',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async => Right({'status': entry.key}));
+        const edit = PreparedGroupEdit(updatedGroup: sharedGroup, updatedIndices: {});
+
+        final result = await sharing.saveEdit(sharedGroup, edit);
+
+        expect(result, Left<GroupEditFailure, HomeGroup>(entry.value));
+      });
+    }
+
+    test('uncategorized expenses and transfers skip the category catalog', () async {
+      when(
+        () => database.call(
+          function: 'add_shared_operation',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((_) async => const Right({'status': 'ok'}));
+
+      for (final recipient in <int?>[null, 1]) {
+        final expense = NewGroupExpense(
+          title: 'Payment',
+          categoryEmoji: '',
+          amountInMinorUnits: 101,
+          payerIndex: 0,
+          date: DateTime(2026, 12, 10),
+          splitIndices: recipient == null ? [1] : [],
+          transferRecipientIndex: recipient,
+        );
+        final result = await sharing.addExpense(sharedGroup, expense);
+        expect(result.isRight(), isTrue);
+      }
+      verifyNever(categories.load);
+    });
+  });
+
   test('publication preserves history and identity on retry and hides the shared group on account change', () async {
     final directory = await Directory.systemTemp.createTemp('tricount-sharing-test-');
     final source = BoxHomeGroupsSource(storeOpener: () => Store(getObjectBoxModel(), directory: directory.path));
@@ -65,21 +163,7 @@ void main() {
 
     const groupMapper = HomeGroupMapper();
     const expenseMapper = GroupExpenseMapper();
-    final sharing = GroupSharingRepositoryImpl(
-      local: SharedGroupsLocalSource(groups: source),
-      remote: SharedGroupsRemoteSource(database: database),
-      categories: BoxExpenseCategoriesRepository(groupsSource: source),
-      groupsMapper: groupMapper,
-      expensesMapper: expenseMapper,
-      mapper: const SharedGroupMapper(),
-      links: const GroupInviteLink(
-        AuthConfiguration(
-          url: 'https://project.supabase.co',
-          publishableKey: 'sb_publishable_test',
-          environment: EnvironmentType.dev,
-        ),
-      ),
-    );
+    final sharing = _sharing(database, source, BoxExpenseCategoriesRepository(groupsSource: source));
     final groups = HomeGroupsRepositoryImpl(source: source, mapper: groupMapper, sharing: sharing, session: session);
     final expenses = GroupExpensesRepositoryImpl(
       source: BoxGroupExpensesSource(openDatabase: source.openDatabase),

@@ -7,6 +7,7 @@ String sharingFailureMessage(GroupSharingFailure failure) => switch (failure) {
   GroupSharingFailure.invalidLink => LocaleKeys.inviteInvalid,
   GroupSharingFailure.expired => LocaleKeys.inviteExpired,
   GroupSharingFailure.revoked => LocaleKeys.inviteRevokedError,
+  GroupSharingFailure.participantHasHistory => LocaleKeys.editGroupHasHistory,
   GroupSharingFailure.occupied => LocaleKeys.inviteOccupied,
   GroupSharingFailure.connection => LocaleKeys.inviteConnectionFailed,
   GroupSharingFailure.conflict => LocaleKeys.inviteConflict,
