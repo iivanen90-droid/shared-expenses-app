@@ -64,6 +64,7 @@ class _JoinGroupView extends StatelessWidget {
             builder: (context, state) {
               final cubit = context.read<JoinGroupCubit>();
               final preview = state.preview;
+              final participantName = preview?.participantName;
               final failure = state.failure;
               return SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
@@ -116,13 +117,8 @@ class _JoinGroupView extends StatelessWidget {
                     if (preview != null) ...[
                       const SizedBox(height: 16),
                       Text('${preview.emoji} ${preview.name}', style: context.texts.heading),
-                      if (preview.participantName != null && !preview.alreadyMember)
-                        Text(
-                          LocaleKeys.inviteConfirmParticipant.tr(
-                            context: context,
-                            args: [preview.participantName ?? ''],
-                          ),
-                        ),
+                      if (participantName != null && !preview.alreadyMember)
+                        Text(LocaleKeys.inviteConfirmParticipant.tr(context: context, args: [participantName])),
                       if (preview.needsName)
                         TextFormField(
                           initialValue: state.name,

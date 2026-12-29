@@ -32,8 +32,6 @@ abstract class AddExpenseState with _$AddExpenseState {
 
   String get categoryEmoji => category?.emoji ?? uncategorizedExpenseEmoji;
 
-  ExpenseDraft get draft => draftForOperation(null);
-
   ExpenseDraft draftForOperation(String? operationId) => ExpenseDraft(
     operationId: operationId,
     title: title,

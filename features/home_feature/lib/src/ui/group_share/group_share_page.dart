@@ -82,15 +82,24 @@ class _GroupShareViewState extends State<_GroupShareView> {
     }
   }
 
-  List<DropdownMenuItem<int>> _targets(HomeGroup group, BuildContext context) => [
-    DropdownMenuItem<int>(
-      value: _newParticipant,
-      child: Text(LocaleKeys.inviteNewParticipant.tr(context: context)),
-    ),
-    for (final (index, name) in group.participants.indexed)
-      if (group.participantKeyAt(index) != group.adminParticipantKey)
-        DropdownMenuItem<int>(value: group.participantKeyAt(index), child: Text('$name (${index + 1})')),
-  ];
+  List<DropdownMenuItem<int>> _targets(HomeGroup group, BuildContext context) {
+    final items = <DropdownMenuItem<int>>[
+      DropdownMenuItem<int>(
+        value: _newParticipant,
+        child: Text(LocaleKeys.inviteNewParticipant.tr(context: context)),
+      ),
+    ];
+
+    for (final (index, name) in group.participants.indexed) {
+      final participantKey = group.participantKeyAt(index);
+      if (participantKey == group.adminParticipantKey) continue;
+
+      final label = '$name (${index + 1})';
+      items.add(DropdownMenuItem<int>(value: participantKey, child: Text(label)));
+    }
+
+    return items;
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
