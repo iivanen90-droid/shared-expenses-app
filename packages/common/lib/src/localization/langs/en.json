@@ -133,6 +133,8 @@
   "expenseSplitRequired": "Select at least one participant.",
   "expenseSubmit": "Add",
   "expenseSaving": "Saving…",
+  "operationConflict": "This operation was already saved with different details. Check the group’s operations before adding it again.",
+  "viewGroupOperations": "View operations",
   "expenseSaveFailed": "Could not save the expense. Try again.",
   "expenseLoadFailed": "Could not load expenses.",
   "groupMissing": "Group not found",

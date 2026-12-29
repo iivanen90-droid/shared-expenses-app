@@ -278,11 +278,12 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         return const Left(ExpensesStorageFailure());
       }
 
-      if (result.isLeft()) {
+      return result.match<Either<ExpensesStorageFailure, Unit>>((failure) {
+        if (failure == GroupSharingFailure.conflict) {
+          return const Left(ExpensesStorageFailure.operationConflict());
+        }
         return const Left(ExpensesStorageFailure());
-      }
-
-      return const Right(unit);
+      }, (_) => const Right(unit));
     } on Object {
       return const Left(ExpensesStorageFailure());
     }

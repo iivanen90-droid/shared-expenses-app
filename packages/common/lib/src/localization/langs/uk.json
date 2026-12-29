@@ -133,6 +133,8 @@
   "expenseSplitRequired": "Виберіть хоча б одного учасника.",
   "expenseSubmit": "Додати",
   "expenseSaving": "Зберігаємо…",
+  "operationConflict": "Цю операцію вже збережено з іншими даними. Перевірте список операцій, перш ніж додавати її знову.",
+  "viewGroupOperations": "Переглянути операції",
   "expenseSaveFailed": "Не вдалося зберегти витрату. Спробуйте ще раз.",
   "expenseLoadFailed": "Не вдалося завантажити витрати.",
   "groupMissing": "Групу не знайдено",

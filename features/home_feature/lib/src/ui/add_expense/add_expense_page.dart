@@ -47,6 +47,7 @@ class AddExpensePage extends StatelessWidget {
             body: SafeArea(
               child: switch (state.status) {
                 AddExpenseStatus.loading || AddExpenseStatus.saved => const Center(child: CircularProgressIndicator()),
+                AddExpenseStatus.operationConflict => const _OperationConflict(),
                 AddExpenseStatus.groupUnavailable => Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -67,6 +68,30 @@ class AddExpensePage extends StatelessWidget {
       },
     ),
   );
+}
+
+class _OperationConflict extends StatelessWidget {
+  const _OperationConflict();
+
+  @override
+  Widget build(BuildContext context) {
+    final message = LocaleKeys.operationConflict.tr(context: context);
+    final action = LocaleKeys.viewGroupOperations.tr(context: context);
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(message, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            FilledButton(onPressed: () => Navigator.of(context).pop(false), child: Text(action)),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _ExpenseForm extends StatefulWidget {

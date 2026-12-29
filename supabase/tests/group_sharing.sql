@@ -146,9 +146,19 @@ begin
   perform public.add_shared_operation(test_group_id, transfer);
   perform public.add_shared_operation(test_group_id, transfer);
 
+  begin
+    perform public.add_shared_operation(test_group_id, transfer || '{"amount": 50}'::jsonb);
+    raise exception 'Changed retry accepted';
+  exception when unique_violation then
+    if sqlerrm <> 'Operation conflict' then raise; end if;
+  end;
+
   operations := public.load_shared_operations(test_group_id);
   if jsonb_array_length(operations) is distinct from 2 then
     raise exception 'Operation retry duplicated';
+  end if;
+  if not operations @> jsonb_build_array(transfer) then
+    raise exception 'Retry changed the original transfer';
   end if;
 end $$;
 

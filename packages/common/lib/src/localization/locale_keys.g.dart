@@ -137,6 +137,8 @@ abstract class LocaleKeys {
   static const expenseSplitRequired = 'expenseSplitRequired';
   static const expenseSubmit = 'expenseSubmit';
   static const expenseSaving = 'expenseSaving';
+  static const operationConflict = 'operationConflict';
+  static const viewGroupOperations = 'viewGroupOperations';
   static const expenseSaveFailed = 'expenseSaveFailed';
   static const expenseLoadFailed = 'expenseLoadFailed';
   static const groupMissing = 'groupMissing';

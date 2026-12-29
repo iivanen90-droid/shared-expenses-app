@@ -601,6 +601,55 @@ void main() {
     );
   });
 
+  testWidgets('a changed retry opens the original shared operation without saving twice', (tester) async {
+    const group = HomeGroup(
+      id: 41,
+      stableId: 'shared-trip',
+      name: 'Trip',
+      emoji: 'T',
+      currencyCode: 'UAH',
+      participants: ['Alex', 'Sam'],
+      isShared: true,
+      sharedAccountId: 'owner',
+    );
+    final groups = _GroupsRepository()..groups.add(group);
+    final expenses = _LostResponseExpenses();
+
+    await _withApp(
+      tester,
+      translations,
+      () async {
+        await tester.pumpAndSettle();
+        await _tapVisibleAndSettle(tester, find.text('Trip'));
+        await _tapVisibleAndSettle(tester, find.text('Додати витрату'));
+        final amount = find.bySemanticsIdentifier('expense_amount');
+        final submit = find.bySemanticsIdentifier('expense_submit');
+        await tester.enterText(find.bySemanticsIdentifier('expense_title'), 'Coffee');
+        await tester.enterText(amount, '100');
+        await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('expense_payer'));
+        await _tapVisibleAndSettle(tester, find.text('Alex').last);
+        await _tapVisibleAndSettle(tester, submit);
+        expect(find.text('Не вдалося зберегти витрату. Спробуйте ще раз.'), findsOneWidget);
+
+        await tester.ensureVisible(amount);
+        await tester.enterText(amount, '150');
+        await _tapVisibleAndSettle(tester, submit);
+        expect(expenses.saved?.operationId, isNotNull);
+        expect(expenses.retry?.operationId, expenses.saved?.operationId);
+        expect(expenses.retry?.amountInMinorUnits, 15000);
+        expect(find.textContaining('Цю операцію вже збережено'), findsOneWidget);
+        expect(submit, findsNothing);
+
+        await _tapVisibleAndSettle(tester, find.text('Переглянути операції'));
+        expect(find.text('Coffee'), findsOneWidget);
+        expect(find.text('100,00 UAH'), findsOneWidget);
+        expect(expenses.attempts, 2);
+      },
+      repository: groups,
+      expensesRepository: expenses,
+    );
+  });
+
   testWidgets('Share creates a link and Join previews before adding a group', (tester) async {
     final groups = _GroupsRepository();
     groups.groups.add(
@@ -1401,6 +1450,22 @@ class _InsightsCategoriesRepository implements ExpenseCategoriesRepository {
   @override
   Future<Either<ExpenseCategoriesFailure, CategoryRemovalResult>> remove(int id, {required bool confirmUsed}) =>
       throw UnimplementedError();
+}
+
+class _LostResponseExpenses extends _ExpensesRepository {
+  NewGroupExpense? retry;
+
+  @override
+  Future<Either<ExpensesStorageFailure, Unit>> add(HomeGroup group, NewGroupExpense expense) async {
+    attempts++;
+    if (saved == null) {
+      // The server committed the operation before the response was lost.
+      saved = expense;
+      return const Left(ExpensesStorageFailure());
+    }
+    retry = expense;
+    return const Left(ExpensesStorageFailure.operationConflict());
+  }
 }
 
 class _ExpensesRepository implements GroupExpensesRepository {

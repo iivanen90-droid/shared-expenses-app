@@ -91,7 +91,11 @@ final class AddExpenseCubit extends SafeCubitWrapper<AddExpenseState> {
   Future<void> submit(int fractionDigits) async {
     final group = state.group;
     if (group == null || state.status != AddExpenseStatus.editing) return;
-    if (group.isShared) _operationId ??= const Uuid().v4();
+
+    if (group.isShared && _operationId == null) {
+      _operationId = const Uuid().v4();
+    }
+
     final draft = state.draftForOperation(_operationId);
     final prepared = switch (state.mode) {
       AddExpenseMode.expense => _expenses.prepare(group, draft, fractionDigits),
@@ -111,12 +115,13 @@ final class AddExpenseCubit extends SafeCubitWrapper<AddExpenseState> {
         emit(state.copyWith(status: AddExpenseStatus.saving, errors: const {}, saveFailed: false));
         final result = await _expenses.add(group, expense);
 
-        if (result.isRight()) {
-          emit(state.copyWith(status: AddExpenseStatus.saved));
-          return;
-        }
-
-        emit(state.copyWith(status: AddExpenseStatus.editing, saveFailed: true));
+        final nextState = result.match((failure) {
+          if (failure.operationConflict) {
+            return state.copyWith(status: AddExpenseStatus.operationConflict);
+          }
+          return state.copyWith(status: AddExpenseStatus.editing, saveFailed: true);
+        }, (_) => state.copyWith(status: AddExpenseStatus.saved));
+        emit(nextState);
       },
     );
   }

@@ -6,7 +6,7 @@ import 'package:home_feature/src/domain/interactor/group_expenses_interactor.dar
 
 part 'add_expense_state.freezed.dart';
 
-enum AddExpenseStatus { loading, groupUnavailable, editing, saving, saved }
+enum AddExpenseStatus { loading, groupUnavailable, editing, saving, saved, operationConflict }
 
 enum AddExpenseMode { expense, transfer }
 

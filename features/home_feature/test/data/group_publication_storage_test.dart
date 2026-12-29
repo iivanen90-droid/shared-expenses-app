@@ -95,6 +95,29 @@ void main() {
       });
     }
 
+    for (final kind in [DatabaseFailureKind.conflict, DatabaseFailureKind.connection]) {
+      test('adding a shared expense distinguishes ${kind.name}', () async {
+        when(
+          () => database.call(
+            function: 'add_shared_operation',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async => Left(DatabaseFailure(kind)));
+        final expense = NewGroupExpense(
+          title: 'Coffee',
+          categoryEmoji: 'Cup',
+          amountInMinorUnits: 100,
+          payerIndex: 0,
+          date: DateTime(2026, 12, 10),
+          splitIndices: [1],
+        );
+
+        final result = await sharing.addExpense(sharedGroup, expense);
+        final failure = result.swap().getOrElse((_) => fail('Expected a storage failure'));
+        expect(failure.operationConflict, kind == DatabaseFailureKind.conflict);
+      });
+    }
+
     test('uncategorized expenses and transfers skip the category catalog', () async {
       when(
         () => database.call(
