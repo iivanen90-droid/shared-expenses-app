@@ -42,12 +42,18 @@ declare
   invitation jsonb;
 begin
   invitation := public.create_group_invitation(test_group_id, details, jsonb_build_array(operation), 7);
-  if invitation->>'status' <> 'ok' then raise exception 'Publication failed'; end if;
+  if invitation->>'status' is distinct from 'ok' then
+    raise exception 'Publication failed';
+  end if;
   insert into invite_fixtures values ('target', invitation->>'token');
   invitation := public.create_group_invitation(test_group_id, details, jsonb_build_array(operation), null);
-  if invitation->>'status' <> 'ok' then raise exception 'Retry publication failed'; end if;
+  if invitation->>'status' is distinct from 'ok' then
+    raise exception 'Retry publication failed';
+  end if;
   insert into invite_fixtures values ('generic', invitation->>'token');
-  if jsonb_array_length(public.load_shared_operations(test_group_id)) <> 1 then raise exception 'Publication duplicated expense'; end if;
+  if jsonb_array_length(public.load_shared_operations(test_group_id)) is distinct from 1 then
+    raise exception 'Publication duplicated expense';
+  end if;
 end $$;
 
 -- Knowing a group UUID cannot reveal metadata or operations.
@@ -64,13 +70,21 @@ begin
   end;
   select f.token into token from invite_fixtures f where f.name = 'target';
   result := public.preview_group_invitation(token);
-  if result->>'participant_name' <> 'Alex' then raise exception 'Target preview failed'; end if;
+  if result->>'participant_name' is distinct from 'Alex' then
+    raise exception 'Target preview failed';
+  end if;
   if exists (select 1 from public.expense_groups where id = test_group_id) then raise exception 'Preview granted access'; end if;
   result := public.join_shared_group(token, 'Unrelated name');
-  if (result->'group'->>'member_key')::integer <> 7 then raise exception 'Participant identity lost'; end if;
+  if (result->'group'->>'member_key')::integer is distinct from 7 then
+    raise exception 'Participant identity lost';
+  end if;
   result := public.join_shared_group(token, 'Unrelated name');
-  if jsonb_array_length(result->'group'->'participants') <> 2 then raise exception 'Join duplicated participant'; end if;
-  if (public.load_shared_operations(test_group_id)->0->>'amount')::integer <> 101 then raise exception 'History not visible'; end if;
+  if jsonb_array_length(result->'group'->'participants') is distinct from 2 then
+    raise exception 'Join duplicated participant';
+  end if;
+  if (public.load_shared_operations(test_group_id)->0->>'amount')::integer is distinct from 101 then
+    raise exception 'History not visible';
+  end if;
 
   -- A denied action must not skip either of the other permission checks.
   begin
@@ -78,7 +92,7 @@ begin
     set currency_code = 'USD'
     where id = test_group_id;
 
-    if (select currency_code from public.expense_groups where id = test_group_id) <> 'UAH' then
+    if (select currency_code from public.expense_groups where id = test_group_id) is distinct from 'UAH' then
       raise exception 'Shared currency could be changed directly';
     end if;
   exception when insufficient_privilege then null;
@@ -117,17 +131,23 @@ declare
   }';
 begin
   select f.token into token from invite_fixtures f where f.name = 'target';
-  if public.join_shared_group(token, 'Alex')->>'status' <> 'occupied' then raise exception 'Target link reused'; end if;
+  if public.join_shared_group(token, 'Alex')->>'status' is distinct from 'occupied' then
+    raise exception 'Target link reused';
+  end if;
   select f.token into token from invite_fixtures f where f.name = 'generic';
   result := public.join_shared_group(token, 'Alex');
-  if (result->'group'->>'member_key')::integer <> 8 then raise exception 'Name matched existing participant'; end if;
-  if jsonb_array_length(public.list_shared_groups()) <> 1 then raise exception 'Joined group missing'; end if;
+  if (result->'group'->>'member_key')::integer is distinct from 8 then
+    raise exception 'Name matched existing participant';
+  end if;
+  if jsonb_array_length(public.list_shared_groups()) is distinct from 1 then
+    raise exception 'Joined group missing';
+  end if;
 
   perform public.add_shared_operation(test_group_id, transfer);
   perform public.add_shared_operation(test_group_id, transfer);
 
   operations := public.load_shared_operations(test_group_id);
-  if jsonb_array_length(operations) <> 2 then
+  if jsonb_array_length(operations) is distinct from 2 then
     raise exception 'Operation retry duplicated';
   end if;
 end $$;
@@ -151,12 +171,16 @@ declare
   }';
 begin
   result := public.edit_shared_group(test_group_id, 1, '{}'::jsonb);
-  if result->>'status' <> 'conflict' then raise exception 'Stale group edit accepted'; end if;
+  if result->>'status' is distinct from 'conflict' then
+    raise exception 'Stale group edit accepted';
+  end if;
   result := public.edit_shared_group(test_group_id, 2, updated_details);
-  if result->>'status' <> 'ok' then raise exception 'Stable-key edit failed: %', result->>'status'; end if;
+  if result->>'status' is distinct from 'ok' then
+    raise exception 'Stable-key edit failed: %', result->>'status';
+  end if;
   -- The old tables must not allow the shared snapshot to be bypassed.
   update public.expense_groups set currency_code = 'USD' where id = test_group_id;
-  if (select currency_code from public.expense_groups where id = test_group_id) <> 'UAH' then
+  if (select currency_code from public.expense_groups where id = test_group_id) is distinct from 'UAH' then
     raise exception 'Shared currency could be changed directly';
   end if;
   insert into invite_fixtures values ('expired', public.create_group_invitation(test_group_id, '{}'::jsonb, '[]'::jsonb, null)->>'token');
@@ -217,7 +241,7 @@ begin
     candidate := expense || jsonb_build_object('id', gen_random_uuid(), 'amount', valid_amount);
     perform public.add_shared_operation(test_group_id, candidate);
   end loop;
-  if jsonb_array_length(public.load_shared_operations(test_group_id)) <> 4 then
+  if jsonb_array_length(public.load_shared_operations(test_group_id)) is distinct from 4 then
     raise exception 'Expected two existing operations and two valid boundary amounts';
   end if;
 end $$;
@@ -231,9 +255,13 @@ do $$
 declare token text;
 begin
   select f.token into token from invite_fixtures f where f.name = 'generic';
-  if public.preview_group_invitation(token)->>'status' <> 'revoked' then raise exception 'Revoked link accepted'; end if;
+  if public.preview_group_invitation(token)->>'status' is distinct from 'revoked' then
+    raise exception 'Revoked link accepted';
+  end if;
   select f.token into token from invite_fixtures f where f.name = 'expired';
-  if public.preview_group_invitation(token)->>'status' <> 'expired' then raise exception 'Expired link accepted'; end if;
+  if public.preview_group_invitation(token)->>'status' is distinct from 'expired' then
+    raise exception 'Expired link accepted';
+  end if;
 end $$;
 
 reset role;

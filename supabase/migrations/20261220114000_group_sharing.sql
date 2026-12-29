@@ -371,12 +371,17 @@ begin
   if not found then return jsonb_build_object('status', 'invalid_link'); end if;
   perform pg_advisory_xact_lock(hashtextextended(invitation.group_id::text, 0));
   select * into invitation from public.group_invitations where token_hash = sha256(convert_to(p_token, 'UTF8'));
-  -- Membership is durable even if the link subsequently expires or is revoked.
-  if exists (select 1 from public.group_memberships where group_id = invitation.group_id and user_id = account) then
-    return jsonb_build_object('status', 'ok', 'group', group_sharing_private.group_json(invitation.group_id, account));
-  end if;
   status := group_sharing_private.invitation_status(invitation, account);
-  if status <> 'ok' then return jsonb_build_object('status', status); end if;
+  -- Membership is durable even if the link subsequently expires or is revoked.
+  if status = 'already_member' then
+    return jsonb_build_object(
+      'status', 'ok',
+      'group', group_sharing_private.group_json(invitation.group_id, account)
+    );
+  end if;
+  if status <> 'ok' then
+    return jsonb_build_object('status', status);
+  end if;
   member_key := invitation.target_key;
   if member_key is null then
     if length(btrim(coalesce(p_name, ''))) = 0 or length(p_name) > 200 then
