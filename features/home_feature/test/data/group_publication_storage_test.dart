@@ -25,6 +25,17 @@ class _Database extends Mock implements RemoteDatabase {}
 
 class _Categories extends Mock implements ExpenseCategoriesRepository {}
 
+NewGroupExpense _coffeeExpense(int amount) {
+  return NewGroupExpense(
+    title: 'Coffee',
+    categoryEmoji: 'Cup',
+    amountInMinorUnits: amount,
+    payerIndex: 0,
+    date: DateTime(2026, 12, 10),
+    splitIndices: [1],
+  );
+}
+
 GroupSharingRepositoryImpl _sharing(
   RemoteDatabase database,
   BoxHomeGroupsSource source,
@@ -103,18 +114,13 @@ void main() {
             parameters: any(named: 'parameters'),
           ),
         ).thenAnswer((_) async => Left(DatabaseFailure(kind)));
-        final expense = NewGroupExpense(
-          title: 'Coffee',
-          categoryEmoji: 'Cup',
-          amountInMinorUnits: 100,
-          payerIndex: 0,
-          date: DateTime(2026, 12, 10),
-          splitIndices: [1],
-        );
+        final expense = _coffeeExpense(100);
 
         final result = await sharing.addExpense(sharedGroup, expense);
-        final failure = result.swap().getOrElse((_) => fail('Expected a storage failure'));
-        expect(failure.operationConflict, kind == DatabaseFailureKind.conflict);
+        final failure = result.swap().toNullable();
+        final expectsConflict = kind == DatabaseFailureKind.conflict;
+
+        expect(failure?.operationConflict, expectsConflict);
       });
     }
 
@@ -195,14 +201,7 @@ void main() {
     );
     final created = await groups.create((name: 'Trip', emoji: 'T', currencyCode: 'UAH', participants: ['Alex', 'Sam']));
     final group = created.getOrElse((_) => throw StateError('Group not created'));
-    final expense = NewGroupExpense(
-      title: 'Coffee',
-      categoryEmoji: 'Cup',
-      amountInMinorUnits: 101,
-      payerIndex: 0,
-      date: DateTime(2026, 12, 10),
-      splitIndices: [1],
-    );
+    final expense = _coffeeExpense(101);
     expect((await expenses.add(group, expense)).isRight(), isTrue);
 
     final failed = await sharing.createInvitation(group, 1);

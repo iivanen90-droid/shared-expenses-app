@@ -298,11 +298,7 @@ void main() {
       tester,
       translations,
       () async {
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Long trip'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Додати витрату'));
-        await tester.pumpAndSettle();
+        await _openExpenseForm(tester, 'Long trip');
 
         final title = find.bySemanticsIdentifier('expense_title');
         final amount = find.bySemanticsIdentifier('expense_amount');
@@ -347,9 +343,7 @@ void main() {
       tester,
       translations,
       () async {
-        await tester.pumpAndSettle();
-        await _tapVisibleAndSettle(tester, find.text('City trip'));
-        await _tapVisibleAndSettle(tester, find.text('Додати витрату'));
+        await _openExpenseForm(tester, 'City trip');
         final submit = find.bySemanticsIdentifier('expense_submit');
         await _tapVisibleAndSettle(tester, submit);
         expect(find.text('Введіть назву.'), findsOneWidget);
@@ -619,9 +613,7 @@ void main() {
       tester,
       translations,
       () async {
-        await tester.pumpAndSettle();
-        await _tapVisibleAndSettle(tester, find.text('Trip'));
-        await _tapVisibleAndSettle(tester, find.text('Додати витрату'));
+        await _openExpenseForm(tester, 'Trip');
         final amount = find.bySemanticsIdentifier('expense_amount');
         final submit = find.bySemanticsIdentifier('expense_submit');
         await tester.enterText(find.bySemanticsIdentifier('expense_title'), 'Coffee');
@@ -634,13 +626,16 @@ void main() {
         await tester.ensureVisible(amount);
         await tester.enterText(amount, '150');
         await _tapVisibleAndSettle(tester, submit);
+
         expect(expenses.saved?.operationId, isNotNull);
         expect(expenses.retry?.operationId, expenses.saved?.operationId);
         expect(expenses.retry?.amountInMinorUnits, 15000);
+
         expect(find.textContaining('Цю операцію вже збережено'), findsOneWidget);
         expect(submit, findsNothing);
 
         await _tapVisibleAndSettle(tester, find.text('Переглянути операції'));
+
         expect(find.text('Coffee'), findsOneWidget);
         expect(find.text('100,00 UAH'), findsOneWidget);
         expect(expenses.attempts, 2);
@@ -1330,11 +1325,15 @@ Future<void> _confirmJoining(WidgetTester tester, _SharingRepository sharing) as
   expect(find.text('Shared trip'), findsOneWidget);
 }
 
-Future<void> _openTransferForm(WidgetTester tester, String groupName) async {
+Future<void> _openExpenseForm(WidgetTester tester, String groupName) async {
   await tester.pumpAndSettle();
-  for (final label in [groupName, 'Додати витрату', 'Переказ']) {
-    await _tapVisibleAndSettle(tester, find.text(label));
-  }
+  await _tapVisibleAndSettle(tester, find.text(groupName));
+  await _tapVisibleAndSettle(tester, find.text('Додати витрату'));
+}
+
+Future<void> _openTransferForm(WidgetTester tester, String groupName) async {
+  await _openExpenseForm(tester, groupName);
+  await _tapVisibleAndSettle(tester, find.text('Переказ'));
 }
 
 Future<void> _withApp(
