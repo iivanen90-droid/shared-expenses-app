@@ -70,6 +70,7 @@ final class HomeGroupsInteractorImpl implements HomeGroupsInteractor {
         sharedRevision: original.sharedRevision,
         sharedAdmin: original.sharedAdmin,
         sharedParticipantKey: original.sharedParticipantKey,
+        ownerId: original.ownerId,
         sharedAccountId: original.sharedAccountId,
       );
 

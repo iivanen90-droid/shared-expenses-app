@@ -82,7 +82,7 @@ void main() {
       currencyCode: 'UAH',
       splitParticipantIndices: [0],
     );
-    final writeExpenses = BoxGroupExpensesSource(openDatabase: writer.openDatabase);
+    final writeExpenses = BoxGroupExpensesSource(groups: writer);
     await writeExpenses.insert(savedGroup, expense('linked', coffee.id));
     await writeExpenses.insert(savedGroup, expense('same-emoji', tea.id));
     await writeExpenses.insert(savedGroup, expense('legacy', null));
@@ -91,7 +91,7 @@ void main() {
       CategoryRemovalResult.confirmationRequired,
     );
     expect(
-      (await writeExpenses.load(group.stableId)).singleWhere((item) => item.stableId == 'linked').categoryId,
+      (await writeExpenses.load(savedGroup)).singleWhere((item) => item.stableId == 'linked').categoryId,
       coffee.id,
     );
     await writer.close();
@@ -99,9 +99,9 @@ void main() {
     final reopened = BoxExpenseCategoriesRepository(groupsSource: reader);
     expect(_success(await reopened.load()).map((category) => category.id), reordered);
     expect(_success(await reopened.remove(coffee.id, confirmUsed: true)), CategoryRemovalResult.removed);
-    final readExpenses = BoxGroupExpensesSource(openDatabase: reader.openDatabase);
+    final readExpenses = BoxGroupExpensesSource(groups: reader);
     await readExpenses.insert(savedGroup, expense('stale-selection', coffee.id));
-    final stored = {for (final item in await readExpenses.load(group.stableId)) item.stableId: item};
+    final stored = {for (final item in await readExpenses.load(savedGroup)) item.stableId: item};
     expect(stored['linked']!.categoryId, isNull);
     expect(stored['linked']!.categoryEmoji, uncategorizedExpenseEmoji);
     expect(stored['linked']!.amountInMinorUnits, 4199);

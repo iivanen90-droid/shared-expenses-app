@@ -64,6 +64,10 @@ final class SharedGroupsLocalSource {
               existing.sharedRevision > remoteGroup.sharedRevision) {
             return existing;
           }
+          final pending = existing.pendingChangeId;
+          if (existing.sharedAccountId.isEmpty && pending != null && pending.isNotEmpty) {
+            throw StateError('Local changes pending');
+          }
           remoteGroup.id = existing.id;
         }
         remoteGroup.id = box.put(remoteGroup);

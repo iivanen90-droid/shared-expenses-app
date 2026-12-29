@@ -19,6 +19,7 @@ final class HomeGroup {
     this.sharedRevision = 0,
     this.sharedAdmin = false,
     this.sharedParticipantKey,
+    this.ownerId = '',
     this.sharedAccountId = '',
   });
 
@@ -37,7 +38,13 @@ final class HomeGroup {
   final int sharedRevision;
   final bool sharedAdmin;
   final int? sharedParticipantKey;
+  final String ownerId;
   final String sharedAccountId;
+
+  bool belongsTo(String? account) {
+    if (sharedAccountId.isNotEmpty) return sharedAccountId == account;
+    return ownerId == (account ?? '');
+  }
 
   bool get canEdit {
     if (sharingPending) return false;

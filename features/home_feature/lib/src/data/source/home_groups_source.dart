@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 
 abstract interface class HomeGroupsSource {
   Stream<List<HomeGroupRecord>> watchGroups();
+  Future<void> claimGuestGroups(String account, {required bool Function() isCurrent});
   Future<HomeGroupRecord> insert(HomeGroupRecord group);
   Future<HomeGroupRecord?> getGroupById(int id);
   Future<void> updateRemoteState(HomeGroupRecord group);
@@ -21,32 +22,39 @@ abstract interface class HomeGroupsSource {
 }
 
 final class BoxHomeGroupsSource implements HomeGroupsSource {
-  BoxHomeGroupsSource({FutureOr<Store> Function()? storeOpener})
+  BoxHomeGroupsSource({FutureOr<Store> Function()? storeOpener, this._currentAccount})
     : _openDatabase = (() => ObjectBoxDatabase.open(storeOpener ?? openStore));
 
   final Future<ObjectBoxDatabase> Function() _openDatabase;
+  final String? Function()? _currentAccount;
   Future<ObjectBoxDatabase>? _opening;
+
+  String? get currentAccount => _currentAccount?.call();
 
   Future<ObjectBoxDatabase> _open() async {
     ObjectBoxDatabase? opened;
     try {
       final database = await _openDatabase();
       opened = database;
-      // Add stable identities to existing records without uploading or claiming them.
+      // Existing personal groups can contain edits and operations not covered by the old create RPC.
       final box = database.box<HomeGroupRecord>();
-      final missingIdentity = box
-          .query(HomeGroupRecord_.stableId.equals('').or(HomeGroupRecord_.stableId.isNull()))
-          .build();
+      final missingId = HomeGroupRecord_.stableId.equals('').or(HomeGroupRecord_.stableId.isNull());
+      final needsMigration = missingId.or(HomeGroupRecord_.pendingChangeId.isNull());
+      final legacyGroups = box.query(needsMigration).build();
       try {
         database.write(() {
-          for (final group in missingIdentity.find()) {
-            group.stableId = const Uuid().v4();
+          for (final group in legacyGroups.find()) {
+            if (group.stableId.isEmpty) group.stableId = const Uuid().v4();
+            group.pendingChangeId = '';
+            if (group.sharedAccountId.isEmpty && group.ownerId.isNotEmpty) {
+              group.markPending();
+            }
             if (group.remoteState.isEmpty) group.remoteState = 'localOnly';
             box.put(group, mode: PutMode.update);
           }
         });
       } finally {
-        missingIdentity.close();
+        legacyGroups.close();
       }
       return database;
     } on Object {
@@ -63,19 +71,62 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
     final box = (await openDatabase()).box<HomeGroupRecord>();
     Query<HomeGroupRecord>? activeQuery;
     try {
-      await for (final query
-          in box.query().order(HomeGroupRecord_.id, flags: Order.descending).watch(triggerImmediately: true)) {
+      final ordered = box.query().order(HomeGroupRecord_.id, flags: Order.descending);
+      final changes = ordered.watch(triggerImmediately: true);
+      yield* changes.map((query) {
         activeQuery = query;
-        yield query.find();
-      }
+        return query.find();
+      });
     } finally {
       activeQuery?.close();
     }
   }
 
   @override
+  Future<void> claimGuestGroups(String account, {required bool Function() isCurrent}) async {
+    if (account.isEmpty) return;
+    final database = await openDatabase();
+    database.write(() {
+      if (!isCurrent() || account != currentAccount) return;
+      final box = database.box<HomeGroupRecord>();
+      final owner = HomeGroupRecord_.ownerId;
+      final guests = box.query(owner.equals('').or(owner.isNull())).build();
+      try {
+        for (final group in guests.find()) {
+          if (group.isShared || group.sharedAccountId.isNotEmpty) continue;
+          group.ownerId = account;
+          group.markPending();
+          box.put(group, mode: PutMode.update);
+        }
+      } finally {
+        guests.close();
+      }
+    });
+  }
+
+  // Each entry represents the latest group, its participants and all local operations.
+  // A publication in progress is frozen and handled by the invitation flow instead.
+  Future<List<HomeGroupRecord>> pendingGroups(String account) async {
+    if (account.isEmpty) return const [];
+    final database = await openDatabase();
+    if (account != currentAccount) return const [];
+    final owned = HomeGroupRecord_.ownerId.equals(account);
+    final personal = HomeGroupRecord_.sharedAccountId.equals('');
+    final pending = HomeGroupRecord_.pendingChangeId.notEquals('');
+    final query = database.box<HomeGroupRecord>().query(owned.and(personal).and(pending)).build();
+    try {
+      return query.find();
+    } finally {
+      query.close();
+    }
+  }
+
+  @override
   Future<HomeGroupRecord> insert(HomeGroupRecord group) async {
     final box = (await openDatabase()).box<HomeGroupRecord>();
+    if (!group.belongsTo(currentAccount)) throw StateError('Group unavailable');
+    group.pendingChangeId = '';
+    group.markPending();
     group.id = box.put(group, mode: PutMode.insert);
     return group;
   }
@@ -91,6 +142,12 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
       final stored = box.get(group.id);
       if (stored == null) return;
 
+      if (!stored.belongsTo(currentAccount)) return;
+      if (stored.ownerId != group.ownerId) return;
+      if (stored.sharedAccountId.isNotEmpty) return;
+      // An older response must never acknowledge a newer edit or expense.
+      if (stored.pendingChangeId != group.pendingChangeId) return;
+      if (group.remoteState == 'uploaded') stored.pendingChangeId = '';
       stored.remoteState = group.remoteState;
       box.put(stored, mode: PutMode.update);
     });
@@ -112,6 +169,8 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
         return const Left(GroupEditFailure.unavailable);
       }
 
+      if (!stored.belongsTo(currentAccount)) return const Left(GroupEditFailure.unavailable);
+
       if (!_matchesOriginal(stored, expected)) {
         return const Left(GroupEditFailure.conflict);
       }
@@ -129,6 +188,7 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
       stored.nextParticipantKey = updated.nextParticipantKey;
       stored.adminParticipantKey = updated.adminParticipantKey;
 
+      stored.markPending();
       groups.put(stored, mode: PutMode.update);
 
       return Right(stored);
@@ -136,6 +196,7 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
   }
 
   bool _matchesOriginal(HomeGroupRecord group, HomeGroupRecord original) {
+    if (group.ownerId != original.ownerId) return false;
     if (group.stableId != original.stableId) return false;
     if (group.name != original.name) return false;
     if (group.emoji != original.emoji) return false;

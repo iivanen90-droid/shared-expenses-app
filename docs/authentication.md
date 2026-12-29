@@ -9,8 +9,8 @@ first successful sign-in and restores the existing account on later sign-ins.
 The sign-in page returns to Home after confirmed authentication. Profile owns normal sign-out.
 A storage error with an active SDK session keeps an Account action for cleanup in Profile.
 Profile displays the signed-in user's name and email through the read-only account source.
-Existing local groups remain device-wide. New groups uploaded while signed in use the
-ownership rules in [database setup](supabase-database.md).
+Home assigns unowned guest groups to the first signed-in account that opens the list.
+See [database setup](supabase-database.md) for visibility and upload rules.
 
 Apple authentication is deferred by the project owner. Email/password authentication
 and full server group synchronization remain outside the authentication scope.

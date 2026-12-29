@@ -1,4 +1,5 @@
 import 'package:objectbox/objectbox.dart';
+import 'package:uuid/uuid.dart';
 
 @Entity()
 class HomeGroupRecord {
@@ -15,6 +16,7 @@ class HomeGroupRecord {
     this.nextParticipantKey = 0,
     this.adminParticipantKey,
     this.sharedAccountId = '',
+    this.pendingChangeId,
     this.isShared = false,
     this.sharedRevision = 0,
     this.sharedAdmin = false,
@@ -36,8 +38,21 @@ class HomeGroupRecord {
   int nextParticipantKey;
   int? adminParticipantKey;
   String sharedAccountId;
+  // One outbox entry per group. Null marks a pre-sync record, empty means acknowledged.
+  String? pendingChangeId;
   bool isShared;
   int sharedRevision;
   bool sharedAdmin;
   int? sharedParticipantKey;
+
+  bool belongsTo(String? account) {
+    if (sharedAccountId.isNotEmpty) return sharedAccountId == account;
+    return ownerId == (account ?? '');
+  }
+
+  void markPending() {
+    if (ownerId.isEmpty || sharedAccountId.isNotEmpty) return;
+    pendingChangeId = const Uuid().v4();
+    remoteState = 'pending';
+  }
 }

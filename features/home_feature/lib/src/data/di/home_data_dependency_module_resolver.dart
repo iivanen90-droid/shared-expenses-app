@@ -24,10 +24,10 @@ abstract interface class HomeDataDependencyModuleResolver {
       final preferences = DependencyProvider.get<PreferencesStorage>();
       return LocalGroupParticipantRepository(preferences: preferences);
     });
-    DependencyProvider.registerLazySingleton<BoxHomeGroupsSource>(
-      BoxHomeGroupsSource.new,
-      dispose: (source) => source.close(),
-    );
+    DependencyProvider.registerLazySingleton<BoxHomeGroupsSource>(() {
+      final database = DependencyProvider.get<RemoteDatabase>();
+      return BoxHomeGroupsSource(currentAccount: () => database.currentUserId);
+    }, dispose: (source) => source.close());
     DependencyProvider.registerLazySingleton<HomeGroupsSource>(DependencyProvider.get<BoxHomeGroupsSource>);
 
     DependencyProvider.registerLazySingleton<ExpenseCategoriesRepository>(() {
@@ -36,7 +36,7 @@ abstract interface class HomeDataDependencyModuleResolver {
     });
     DependencyProvider.registerLazySingleton<GroupExpensesSource>(() {
       final groupsSource = DependencyProvider.get<BoxHomeGroupsSource>();
-      return BoxGroupExpensesSource(openDatabase: groupsSource.openDatabase);
+      return BoxGroupExpensesSource(groups: groupsSource);
     });
     DependencyProvider.registerLazySingleton<GroupExpenseMapper>(GroupExpenseMapper.new);
     DependencyProvider.registerLazySingleton<GroupExpensesRepository>(

@@ -43,7 +43,7 @@ void main() {
         HomeGroupRecord(stableId: 'other', name: 'Other', emoji: '🏠', currencyCode: 'UAH', participants: ['Alex']),
       ),
     );
-    final writeSource = BoxGroupExpensesSource(openDatabase: writer.openDatabase);
+    final writeSource = BoxGroupExpensesSource(groups: writer);
     final repository = GroupExpensesRepositoryImpl(source: writeSource, mapper: const GroupExpenseMapper());
     final categories = BoxExpenseCategoriesRepository(groupsSource: writer);
     final category = (await categories.load()).getOrElse((_) => throw StateError('Category load failed')).first;
@@ -63,7 +63,7 @@ void main() {
     expect(expenseToSave.categoryId, category.id);
     final result = await repository.add(group, expenseToSave);
     expect(result.isRight(), isTrue);
-    final stableId = (await writeSource.load(group.stableId)).single.stableId;
+    final stableId = (await writeSource.load(group)).single.stableId;
     expect(stableId, isNotEmpty);
 
     final transfer = GroupExpensesInteractorImpl(repository: repository)
@@ -73,7 +73,7 @@ void main() {
     expect(transferResult.isRight(), isTrue);
     await writer.close();
 
-    final readSource = BoxGroupExpensesSource(openDatabase: reader.openDatabase);
+    final readSource = BoxGroupExpensesSource(groups: reader);
     final reopened = GroupExpensesRepositoryImpl(source: readSource, mapper: const GroupExpenseMapper());
     final expenses = (await reopened.load(group)).getOrElse((_) => throw StateError('Read failed'));
     expect(expenses, hasLength(2));
@@ -93,7 +93,7 @@ void main() {
     expect(expense.currencyCode, 'UAH');
     expect(expense.payerIndex, 1);
     expect(expense.splitParticipantIndices, [0, 2]);
-    final records = await readSource.load(group.stableId);
+    final records = await readSource.load(group);
     final stored = records.singleWhere((item) => item.stableId == stableId);
     expect(stored.categoryId, category.id);
     expect(stored.payerName, 'Alex');

@@ -62,6 +62,7 @@ final class SharedGroupMapper {
       ownerId: row['owner_id'] as String,
       remoteState: GroupRemoteState.uploaded.name,
       sharedAccountId: account,
+      pendingChangeId: '',
       isShared: true,
       sharedRevision: row['revision'] as int,
       sharedAdmin: row['is_admin'] as bool,

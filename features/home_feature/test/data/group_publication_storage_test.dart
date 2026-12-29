@@ -5,21 +5,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:home_feature/objectbox.g.dart';
 import 'package:home_feature/src/data/mapper/group_expense_mapper.dart';
 import 'package:home_feature/src/data/mapper/home_group_mapper.dart';
-import 'package:home_feature/src/data/mapper/shared_group_mapper.dart';
 import 'package:home_feature/src/data/repository/box_expense_categories_repository.dart';
 import 'package:home_feature/src/data/repository/group_expenses_repository_impl.dart';
 import 'package:home_feature/src/data/repository/group_sharing_repository_impl.dart';
 import 'package:home_feature/src/data/repository/home_groups_repository_impl.dart';
 import 'package:home_feature/src/data/source/group_expenses_source.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
-import 'package:home_feature/src/data/source/shared_groups_local_source.dart';
-import 'package:home_feature/src/data/source/shared_groups_remote_source.dart';
 import 'package:home_feature/src/domain/entity/group_edit.dart';
 import 'package:home_feature/src/domain/entity/group_invitation.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/domain/entity/new_group_expense.dart';
 import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
 import 'package:mocktail/mocktail.dart';
+
+import 'sharing_fixture.dart';
 
 class _Database extends Mock implements RemoteDatabase {}
 
@@ -33,28 +32,6 @@ NewGroupExpense _coffeeExpense(int amount) {
     payerIndex: 0,
     date: DateTime(2026, 12, 10),
     splitIndices: [1],
-  );
-}
-
-GroupSharingRepositoryImpl _sharing(
-  RemoteDatabase database,
-  BoxHomeGroupsSource source,
-  ExpenseCategoriesRepository categories,
-) {
-  return GroupSharingRepositoryImpl(
-    local: SharedGroupsLocalSource(groups: source),
-    remote: SharedGroupsRemoteSource(database: database),
-    categories: categories,
-    groupsMapper: const HomeGroupMapper(),
-    expensesMapper: const GroupExpenseMapper(),
-    mapper: const SharedGroupMapper(),
-    links: const GroupInviteLink(
-      AuthConfiguration(
-        url: 'https://project.supabase.co',
-        publishableKey: 'sb_publishable_test',
-        environment: EnvironmentType.dev,
-      ),
-    ),
   );
 }
 
@@ -82,7 +59,7 @@ void main() {
       categories = _Categories();
       final source = BoxHomeGroupsSource();
       addTearDown(source.close);
-      sharing = _sharing(database, source, categories);
+      sharing = sharingFixture(database, source, categories);
     });
 
     const failures = {
@@ -151,7 +128,11 @@ void main() {
 
   test('publication preserves history and identity on retry and hides the shared group on account change', () async {
     final directory = await Directory.systemTemp.createTemp('tricount-sharing-test-');
-    final source = BoxHomeGroupsSource(storeOpener: () => Store(getObjectBoxModel(), directory: directory.path));
+    String? account = 'owner';
+    final source = BoxHomeGroupsSource(
+      currentAccount: () => account,
+      storeOpener: () => Store(getObjectBoxModel(), directory: directory.path),
+    );
     final session = AuthSessionStore();
     addTearDown(() async {
       await session.close();
@@ -161,7 +142,6 @@ void main() {
     });
 
     final database = _Database();
-    String? account = 'owner';
     when(() => database.currentUserId).thenAnswer((_) => account);
     when(() => database.call(function: 'list_shared_groups', parameters: {})).thenAnswer((_) async => const Right([]));
 
@@ -192,10 +172,10 @@ void main() {
 
     const groupMapper = HomeGroupMapper();
     const expenseMapper = GroupExpenseMapper();
-    final sharing = _sharing(database, source, BoxExpenseCategoriesRepository(groupsSource: source));
+    final sharing = sharingFixture(database, source, BoxExpenseCategoriesRepository(groupsSource: source));
     final groups = HomeGroupsRepositoryImpl(source: source, mapper: groupMapper, sharing: sharing, session: session);
     final expenses = GroupExpensesRepositoryImpl(
-      source: BoxGroupExpensesSource(openDatabase: source.openDatabase),
+      source: BoxGroupExpensesSource(groups: source),
       mapper: expenseMapper,
       sharing: sharing,
     );

@@ -17,14 +17,7 @@ final class GroupExpensesRepositoryImpl implements GroupExpensesRepository {
   @override
   Future<Either<ExpensesStorageFailure, List<GroupExpense>>> load(HomeGroup group) async {
     final sharing = _sharing;
-    final accountId = group.sharedAccountId;
-
-    if (accountId.isNotEmpty) {
-      final currentUserId = sharing?.currentUserId;
-      if (currentUserId != accountId) {
-        return const Left(ExpensesStorageFailure());
-      }
-    }
+    if (!group.belongsTo(sharing?.currentUserId)) return const Left(ExpensesStorageFailure());
 
     if (group.isShared) {
       if (sharing == null) return const Left(ExpensesStorageFailure());
@@ -32,7 +25,8 @@ final class GroupExpensesRepositoryImpl implements GroupExpensesRepository {
     }
     if (group.stableId.isEmpty) return const Right([]);
     try {
-      final records = await _source.load(group.stableId);
+      final records = await _source.load(group);
+      if (!group.belongsTo(sharing?.currentUserId)) return const Left(ExpensesStorageFailure());
       final expenses = records.map((record) => _mapper.toDomain(group, record));
       return Right(List<GroupExpense>.unmodifiable(expenses));
     } on Object {
@@ -42,6 +36,7 @@ final class GroupExpensesRepositoryImpl implements GroupExpensesRepository {
 
   @override
   Future<Either<ExpensesStorageFailure, Unit>> add(HomeGroup group, NewGroupExpense expense) async {
+    if (!group.belongsTo(_sharing?.currentUserId)) return const Left(ExpensesStorageFailure());
     if (group.sharingPending) return const Left(ExpensesStorageFailure());
     if (group.isShared) {
       final sharing = _sharing;

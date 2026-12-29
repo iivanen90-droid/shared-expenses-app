@@ -20,7 +20,7 @@ that is not a durable cache and does not survive process restart.
 | Live row updates | `stream()` combines an initial query with Realtime | Not enabled here |
 | Durable local database/cache | Not supplied by the database API | ObjectBox retained |
 | Writes with no connection | No durable SDK database queue | Save locally; mark remote write unconfirmed |
-| Queue restored after app restart | Not supplied by the database API | Not implemented |
+| Queue restored after app restart | Not supplied by the database API | Personal group changes persist in ObjectBox |
 | Automatic local/remote reconciliation | Not supplied by the database API | Separate future stage |
 
 Official references:
@@ -51,8 +51,9 @@ The Home repository saves a group to ObjectBox **before** any remote request.
 A UUID is generated once and stored as `stableId`; the server's group `id` is
 exactly this UUID. The integer ObjectBox ID remains a device-local routing key.
 Existing records receive UUIDs on opening without changing their numeric IDs,
-participants or ownership. Old and anonymous groups remain local-only and are
-never silently uploaded when somebody signs in.
+participants or ownership. Opening Home while signed in binds unowned personal
+groups and their existing operations to that account locally. This does not call
+the initial creation RPC for those groups.
 
 For a newly created group, capture the signed-in owner's ID before local saving.
 Send the group and ordered participant names in one `create_expense_group` RPC.
@@ -66,12 +67,22 @@ Home shows local-only, uploaded, or unconfirmed status. A remote error preserves
 the local group and gives a localized notice. The persisted `pending` state also
 displays as unconfirmed after a crash. An uploaded badge means the initial group
 and participant transaction was acknowledged, not ongoing synchronization.
-No startup upload, background queue, reconnect retry, account migration, remote
-downloads, invitations, or conflict resolution is implemented in this stage.
 
-Local groups remain device-wide as before: signing out does not delete them or
-hide their names from another person using the same device. Server records are
-owner-only. Local account isolation is a separate product/security decision.
+## Local queue (Trello #45, part 1)
+
+Home filters groups by the active account, preferring the local membership
+account for shared groups. Guests see only unowned groups. Changing accounts
+hides previous groups without deleting their records. The category catalog is
+device-wide. Category removal fails if it would rewrite another account's expenses
+or change a frozen publication.
+
+ObjectBox stores one pending change ID per personal group. A group or participant
+edit, an expense, a transfer or unlinking a category replaces the ID in the same
+transaction as the change. The group and its operations hold the current data.
+A reply can clear only the version it acknowledges. Older owned groups are queued
+once on upgrade because the original creation RPC did not upload later changes.
+Guest groups stay off the queue until claimed. Pending Share publications use the
+existing retry flow below.
 
 ## Initial server migration
 
@@ -124,8 +135,7 @@ Refresh. Members can record expenses and transfers online, while only the owner 
 edit shared group metadata and manage invitations. Balances and Insights use shared
 operations and stable participant keys. Category labels are captured on the server;
 the local category catalog is not a shared configuration. Full offline writes for
-shared groups, durable outboxes, background reconciliation and real-time refresh
-are a later stage.
+shared groups, background reconciliation and real-time refresh are a later stage.
 
 The owner may create a general link that appends a new participant, or target an
 unclaimed existing participant key. The recipient previews the group and explicitly
@@ -144,9 +154,8 @@ module as described above to verify both migrations and sharing rules.
 
 ## Next synchronization stage
 
-Agree on local account isolation/anonymous adoption first. Add an ObjectBox outbox
-transactionally with local changes, scoped to owner and project, with durable
-operation IDs, explicit retry/backoff and surfaced permanent failures. Reuse the
+Add delivery of queued changes with project scoping, retry/backoff and
+surfaced permanent failures. Reuse the
 stable UUIDs for idempotent delivery. Add server versions/tombstones, an explicit
 conflict policy, remote download checkpoints and permission-revocation handling.
 Verify offline create/restart/reconnect, lost acknowledgements, concurrent edits,

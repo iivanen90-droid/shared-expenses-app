@@ -25,14 +25,15 @@ void main() {
     repository = HomeGroupsRepositoryImpl(source: local, mapper: const HomeGroupMapper(), remote: remote);
   });
 
-  test('anonymous creation stays local and is never claimed on later sign-in', () async {
+  test('sign-in claims guest groups locally without calling the create RPC', () async {
     when(() => database.currentUserId).thenReturn(null);
     final saved = (await repository.create(draft)).getOrElse((_) => throw StateError('save'));
     expect(saved.remoteState, GroupRemoteState.localOnly);
     expect(saved.stableId, matches(RegExp(r'^[0-9a-f-]{36}$')));
     when(() => database.currentUserId).thenReturn('owner-a');
     await repository.watchGroups().first;
-    expect(local.records.single.ownerId, isEmpty);
+    expect(local.records.single.ownerId, 'owner-a');
+    expect(local.records.single.stableId, saved.stableId);
     verifyNever(
       () => database.call(
         function: any(named: 'function'),
@@ -131,6 +132,15 @@ void main() {
 
 class _Local implements HomeGroupsSource {
   final records = <HomeGroupRecord>[];
+
+  @override
+  Future<void> claimGuestGroups(String account, {required bool Function() isCurrent}) async {
+    if (!isCurrent()) return;
+    for (final record in records) {
+      if (record.ownerId.isEmpty) record.ownerId = account;
+    }
+  }
+
   bool failInsert = false;
   bool failUpdate = false;
   void Function()? afterInsert;

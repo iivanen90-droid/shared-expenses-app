@@ -8,7 +8,9 @@ import 'package:home_feature/src/data/mapper/group_expense_mapper.dart';
 import 'package:home_feature/src/data/mapper/home_group_mapper.dart';
 import 'package:home_feature/src/data/model/group_expense_record.dart';
 import 'package:home_feature/src/data/model/home_group_record.dart';
+import 'package:home_feature/src/data/repository/box_expense_categories_repository.dart';
 import 'package:home_feature/src/data/repository/group_expenses_repository_impl.dart';
+import 'package:home_feature/src/data/repository/group_sharing_repository_impl.dart';
 import 'package:home_feature/src/data/repository/home_groups_repository_impl.dart';
 import 'package:home_feature/src/data/repository/local_group_participant_repository.dart';
 import 'package:home_feature/src/data/source/group_expenses_source.dart';
@@ -16,10 +18,15 @@ import 'package:home_feature/src/data/source/home_groups_source.dart';
 import 'package:home_feature/src/domain/interactor/home_groups_interactor.dart';
 import 'package:mocktail/mocktail.dart';
 
+import 'sharing_fixture.dart';
+
+class _Database extends Mock implements RemoteDatabase {}
+
 class _Preferences extends Mock implements PreferencesStorage {}
 
 void main() {
   late BoxHomeGroupsSource groups;
+  late GroupSharingRepositoryImpl sharing;
   late BoxGroupExpensesSource operations;
   late HomeGroupsInteractor interactor;
   late HomeGroup original;
@@ -32,9 +39,15 @@ void main() {
 
   setUp(() async {
     final directory = await Directory.systemTemp.createTemp('tricount-edit-group-');
-    groups = BoxHomeGroupsSource(storeOpener: () => Store(getObjectBoxModel(), directory: directory.path));
-    operations = BoxGroupExpensesSource(openDatabase: groups.openDatabase);
-    final repository = HomeGroupsRepositoryImpl(source: groups, mapper: const HomeGroupMapper());
+    groups = BoxHomeGroupsSource(
+      currentAccount: () => 'owner-test',
+      storeOpener: () => Store(getObjectBoxModel(), directory: directory.path),
+    );
+    operations = BoxGroupExpensesSource(groups: groups);
+    final database = _Database();
+    when(() => database.currentUserId).thenReturn('owner-test');
+    sharing = sharingFixture(database, groups, BoxExpenseCategoriesRepository(groupsSource: groups));
+    final repository = HomeGroupsRepositoryImpl(source: groups, mapper: const HomeGroupMapper(), sharing: sharing);
     interactor = HomeGroupsInteractorImpl(repository: repository);
     addTearDown(() async {
       await groups.close();
@@ -58,7 +71,10 @@ void main() {
 
   test('removal preserves the identity of payers, split participants and transfer recipients', () async {
     await operations.insert(original, _operation(id: 'expense', payer: 2, split: [3]));
+    final beforeTransfer = (await groups.pendingGroups('owner-test')).single;
     await operations.insert(original, _operation(id: 'transfer', payer: 3, recipient: 2));
+    final beforeEdit = (await groups.pendingGroups('owner-test')).single;
+    expect(beforeEdit.pendingChangeId, isNot(beforeTransfer.pendingChangeId));
 
     final preferences = _Preferences();
     when(() => preferences.readInt(key: 'group-balances.participant.stable.edit-trip')).thenAnswer((_) async => 2);
@@ -69,15 +85,16 @@ void main() {
     final updated = result.getOrElse((failure) => throw StateError('Edit failed: $failure'));
     expect(updated.name, 'Updated trip');
     expect(updated.currencyCode, 'UAH');
-    expect(updated.remoteState, GroupRemoteState.uploaded);
+    expect(updated.remoteState, GroupRemoteState.pending);
     final storedGroup = await groups.getGroupById(original.id);
     expect(storedGroup?.ownerId, 'owner-test');
+    expect(storedGroup?.pendingChangeId, isNot(beforeEdit.pendingChangeId));
     expect(updated.participants, ['Owner', 'Alex', 'Sam', 'New']);
     expect(await currentParticipant.readCurrentParticipant(updated), 1);
     expect(updated.participantIndexOf(1), -1);
     expect(updated.adminParticipantKey, 0);
 
-    final records = await operations.load(original.stableId);
+    final records = await operations.load(original);
     final expense = records.singleWhere((record) => record.stableId == 'expense');
     expect(expense.payerIndex, 1);
     expect(expense.splitParticipantIndices, [2]);
@@ -116,7 +133,11 @@ void main() {
 
     final storedGroup = await groups.getGroupById(original.id);
     final updated = const HomeGroupMapper().toDomain(storedGroup!);
-    final repository = GroupExpensesRepositoryImpl(source: operations, mapper: const GroupExpenseMapper());
+    final repository = GroupExpensesRepositoryImpl(
+      source: operations,
+      mapper: const GroupExpenseMapper(),
+      sharing: sharing,
+    );
     final loaded = await repository.load(updated);
     final expenses = loaded.getOrElse((failure) => throw StateError('Load failed: $failure'));
 
@@ -174,7 +195,7 @@ void main() {
       expect(unchanged?.name, 'Trip');
       expect(unchanged?.participants, original.participants);
 
-      final records = await operations.load(original.stableId);
+      final records = await operations.load(original);
       final stored = records.single;
 
       expect(stored.payerIndex, operation.payerIndex);

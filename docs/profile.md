@@ -42,11 +42,9 @@ state. Only successful completion navigates with typed `go(AuthRoute)` instead o
 pushing it. This removes the tab shell and its nested stacks, so Back cannot
 reopen the previous authenticated Profile or group route.
 
-ObjectBox groups are not deleted or reassigned. In the current app they are
-device-local and remain visible when Home is opened again, including after an
-account switch. This does not implement local account isolation. PR #29 separately
-limits remote groups to their owner and does not upload existing anonymous groups.
-Do not describe logout as deleting local data or providing account-isolated storage.
+Sign-out hides account-owned and shared groups without deleting them. The next
+guest session starts with unowned groups only. Opening Home while signed in assigns
+those guest groups to the active account once. See [local sync](supabase-database.md).
 
 ## Verification
 
