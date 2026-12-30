@@ -155,6 +155,7 @@ void main() {
         final visible = await groups.watchGroups().first;
         expect(visible.toNullable(), isEmpty);
         final lookup = await groups.getGroupById(owned.id);
+        expect(lookup.isRight(), isTrue);
         expect(lookup.toNullable(), isNull);
 
         final read = await expenses.load(owned);
@@ -206,8 +207,9 @@ void main() {
       final removed = await categories.remove(category.id, confirmUsed: true);
       expect(removed.isRight(), isTrue);
       final afterRemoval = await expenses.load(group);
-      final updated = afterRemoval.toNullable()?.single;
-      expect(updated?.categoryId, isNull);
+      final records = afterRemoval.getOrElse((_) => throw StateError('Read failed'));
+      final updated = records.single;
+      expect(updated.categoryId, isNull);
       final pending = await singlePendingGroup('a');
       expect(pending.stableId, group.stableId);
     });
