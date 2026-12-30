@@ -1,4 +1,5 @@
 import 'package:objectbox/objectbox.dart';
+import 'package:home_feature/src/domain/entity/group_access.dart';
 import 'package:uuid/uuid.dart';
 
 @Entity()
@@ -46,8 +47,7 @@ class HomeGroupRecord {
   int? sharedParticipantKey;
 
   bool belongsTo(String? account) {
-    if (sharedAccountId.isNotEmpty) return sharedAccountId == account;
-    return ownerId == (account ?? '');
+    return canAccessGroup(ownerId: ownerId, sharedAccountId: sharedAccountId, account: account);
   }
 
   void markPending() {

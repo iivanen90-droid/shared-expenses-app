@@ -1,3 +1,5 @@
+import 'package:home_feature/src/domain/entity/group_access.dart';
+
 typedef NewGroup = ({String name, String emoji, String currencyCode, List<String> participants});
 
 enum GroupRemoteState { localOnly, pending, uploaded, notConfirmed }
@@ -42,8 +44,7 @@ final class HomeGroup {
   final String sharedAccountId;
 
   bool belongsTo(String? account) {
-    if (sharedAccountId.isNotEmpty) return sharedAccountId == account;
-    return ownerId == (account ?? '');
+    return canAccessGroup(ownerId: ownerId, sharedAccountId: sharedAccountId, account: account);
   }
 
   bool get canEdit {
