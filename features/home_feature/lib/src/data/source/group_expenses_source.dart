@@ -73,7 +73,12 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
 
   void _checkIdentity(Box<GroupExpenseRecord> expenses, GroupExpenseRecord expense) {
     final stored = expenses.get(expense.id);
-    if (stored == null || stored.stableId != expense.stableId) throw StateError('Expense changed');
+    if (stored == null) {
+      throw StateError('Expense changed');
+    }
+    if (stored.stableId != expense.stableId) {
+      throw StateError('Expense changed');
+    }
     if (stored.groupStableId != expense.groupStableId) throw StateError('Expense moved');
   }
 

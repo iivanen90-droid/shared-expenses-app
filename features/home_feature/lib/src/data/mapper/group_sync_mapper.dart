@@ -31,13 +31,16 @@ final class GroupSyncMapper {
     final revision = row['revision'] as int;
     final id = row['id'] as String;
     final details = row['group'] as DatabaseRow;
-    final group = _shared.fromGroup({
+    final groupData = <String, dynamic>{
       ...details,
       'id': id,
       'owner_id': account,
+      // Personal groups use syncRevision below and have no shared revision.
       'revision': 0,
       'is_admin': false,
-    }, account);
+    };
+
+    final group = _shared.fromGroup(groupData, account);
     group.sharedAccountId = '';
     group.isShared = false;
     group.syncRevision = revision;
@@ -46,7 +49,8 @@ final class GroupSyncMapper {
     final rows = row['operations'] as List;
     final operations = <GroupExpenseRecord>[];
     for (final item in rows) {
-      final operation = _operation(domain, item as DatabaseRow, categoryIds);
+      final operationData = item as DatabaseRow;
+      final operation = _operation(domain, operationData, categoryIds);
       operations.add(operation);
     }
     return (group: group, operations: operations);

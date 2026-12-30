@@ -91,7 +91,8 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     final request = _local.beginRequest();
     final result = await _remote.groups();
     final rows = result.toNullable();
-    if (rows == null || account != currentUserId) return;
+    if (rows == null) return;
+    if (account != currentUserId) return;
     if (rows.every((row) => row['id'] is String)) {
       final activeIds = rows.map((row) => row['id'] as String).toSet();
       try {
