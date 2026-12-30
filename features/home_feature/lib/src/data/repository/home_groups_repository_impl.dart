@@ -69,7 +69,7 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
     final account = _account;
     try {
       if (account != null) {
-        await _source.claimGuestGroups(account, isCurrent: () => _account == account);
+        await _source.claimGuestGroups(account);
         if (_account != account) return;
         unawaited(_sharing?.refreshGroups());
       }

@@ -10,7 +10,7 @@ import 'package:uuid/uuid.dart';
 
 abstract interface class HomeGroupsSource {
   Stream<List<HomeGroupRecord>> watchGroups();
-  Future<void> claimGuestGroups(String account, {required bool Function() isCurrent});
+  Future<void> claimGuestGroups(String account);
   Future<HomeGroupRecord> insert(HomeGroupRecord group);
   Future<HomeGroupRecord?> getGroupById(int id);
   Future<void> updateRemoteState(HomeGroupRecord group);
@@ -83,11 +83,11 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
   }
 
   @override
-  Future<void> claimGuestGroups(String account, {required bool Function() isCurrent}) async {
+  Future<void> claimGuestGroups(String account) async {
     if (account.isEmpty) return;
     final database = await openDatabase();
     database.write(() {
-      if (!isCurrent() || account != currentAccount) return;
+      if (account != currentAccount) return;
       final box = database.box<HomeGroupRecord>();
       final owner = HomeGroupRecord_.ownerId;
       final guests = box.query(owner.equals('').or(owner.isNull())).build();

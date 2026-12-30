@@ -110,13 +110,22 @@ void main() {
       expect(cubit.state.groups, isEmpty);
     });
 
+    test('an account change before the transaction leaves the guest group unclaimed', () async {
+      final guest = await create();
+      account = 'stale';
+      final pendingClaim = source.claimGuestGroups('stale');
+      account = 'a';
+      await pendingClaim;
+      expect((await source.getGroupById(guest.id))?.ownerId, isEmpty);
+    });
+
     test('a guest group and its history are claimed once and stay private after sign-out', () async {
       final guest = await create();
       expect((await expenses.add(guest, expense)).isRight(), isTrue);
       expect(await source.pendingGroups('a'), isEmpty);
       final updates = groups.watchGroups().map((event) => event.getOrElse((_) => throw StateError('Watch failed')));
       final claimed = updates.firstWhere((list) => list.isNotEmpty && list.first.ownerId == 'a');
-      await source.claimGuestGroups('stale', isCurrent: () => false);
+      await Future<void>.delayed(Duration.zero);
       account = 'a';
       session.update(AuthenticationStatus.signedIn);
       final owned = (await claimed).single;

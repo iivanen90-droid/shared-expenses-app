@@ -134,8 +134,7 @@ class _Local implements HomeGroupsSource {
   final records = <HomeGroupRecord>[];
 
   @override
-  Future<void> claimGuestGroups(String account, {required bool Function() isCurrent}) async {
-    if (!isCurrent()) return;
+  Future<void> claimGuestGroups(String account) async {
     for (final record in records) {
       if (record.ownerId.isEmpty) record.ownerId = account;
     }
