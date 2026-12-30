@@ -182,14 +182,16 @@ void main() {
     final created = await groups.create((name: 'Trip', emoji: 'T', currencyCode: 'UAH', participants: ['Alex', 'Sam']));
     final group = created.getOrElse((_) => throw StateError('Group not created'));
     final expense = _coffeeExpense(101);
-    expect((await expenses.add(group, expense)).isRight(), isTrue);
+    final added = await expenses.add(group, expense);
+    expect(added.isRight(), isTrue);
 
     final failed = await sharing.createInvitation(group, 1);
     expect(failed, const Left<GroupSharingFailure, CreatedGroupInvitation>(GroupSharingFailure.connection));
     final storedPending = await source.getGroupById(group.id);
     expect(storedPending?.sharedAccountId, account);
     expect(storedPending?.isShared, isFalse);
-    expect((await expenses.add(group, expense)).isLeft(), isTrue);
+    final blocked = await expenses.add(group, expense);
+    expect(blocked.isLeft(), isTrue);
     final firstOperations = publishedOperations;
 
     final retried = await sharing.createInvitation(group, 1);

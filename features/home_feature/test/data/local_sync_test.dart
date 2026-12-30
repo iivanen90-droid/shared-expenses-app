@@ -82,6 +82,11 @@ void main() {
       return saved.getOrElse((_) => throw StateError('Create failed'));
     }
 
+    Future<HomeGroupRecord> singlePendingGroup(String owner) async {
+      final pending = await source.pendingGroups(owner);
+      return pending.single;
+    }
+
     final expense = NewGroupExpense(
       title: 'Bus',
       categoryEmoji: 'B',
@@ -116,42 +121,60 @@ void main() {
       final pendingClaim = source.claimGuestGroups('stale');
       account = 'a';
       await pendingClaim;
-      expect((await source.getGroupById(guest.id))?.ownerId, isEmpty);
+      final stored = await source.getGroupById(guest.id);
+      expect(stored?.ownerId, isEmpty);
     });
 
     test('a guest group and its history are claimed once and stay private after sign-out', () async {
       final guest = await create();
-      expect((await expenses.add(guest, expense)).isRight(), isTrue);
-      expect(await source.pendingGroups('a'), isEmpty);
-      final updates = groups.watchGroups().map((event) => event.getOrElse((_) => throw StateError('Watch failed')));
+      final added = await expenses.add(guest, expense);
+      expect(added.isRight(), isTrue);
+      final pendingBeforeSignIn = await source.pendingGroups('a');
+      expect(pendingBeforeSignIn, isEmpty);
+
+      final events = groups.watchGroups();
+      final updates = events.map((event) => event.getOrElse((_) => throw StateError('Watch failed')));
       final claimed = updates.firstWhere((list) => list.isNotEmpty && list.first.ownerId == 'a');
       await Future<void>.delayed(Duration.zero);
       account = 'a';
       session.update(AuthenticationStatus.signedIn);
-      final owned = (await claimed).single;
+      final claimedGroups = await claimed;
+      final owned = claimedGroups.single;
       expect(owned.stableId, guest.stableId);
       final loaded = await expenses.load(owned);
-      expect(loaded.toNullable()?.single.stableId, 'bus');
-      final first = (await source.pendingGroups('a')).single;
+      final savedExpense = loaded.toNullable()?.single;
+      expect(savedExpense?.stableId, 'bus');
+
+      final first = await singlePendingGroup('a');
       await groups.watchGroups().first;
-      expect((await source.pendingGroups('a')).single.pendingChangeId, first.pendingChangeId);
+      final repeated = await singlePendingGroup('a');
+      expect(repeated.pendingChangeId, first.pendingChangeId);
 
       for (final other in ['b', null]) {
         account = other;
-        expect((await groups.watchGroups().first).toNullable(), isEmpty);
-        expect((await groups.getGroupById(owned.id)).toNullable(), isNull);
-        expect((await expenses.load(owned)).isLeft(), isTrue);
-        expect((await expenses.add(owned, expense)).isLeft(), isTrue);
+        final visible = await groups.watchGroups().first;
+        expect(visible.toNullable(), isEmpty);
+        final lookup = await groups.getGroupById(owned.id);
+        expect(lookup.toNullable(), isNull);
+
+        final read = await expenses.load(owned);
+        expect(read.isLeft(), isTrue);
+        final write = await expenses.add(owned, expense);
+        expect(write.isLeft(), isTrue);
       }
-      expect((await expenses.load(guest)).isLeft(), isTrue);
-      expect(await source.pendingGroups('b'), isEmpty);
+
+      final staleRead = await expenses.load(guest);
+      expect(staleRead.isLeft(), isTrue);
+      final otherQueue = await source.pendingGroups('b');
+      expect(otherQueue, isEmpty);
     });
 
     test('removing a category respects ownership and queues the changed group', () async {
       account = 'a';
       final group = await create();
       final categories = BoxExpenseCategoriesRepository(groupsSource: source);
-      final catalog = (await categories.load()).toNullable()!;
+      final result = await categories.load();
+      final catalog = result.toNullable()!;
       final category = catalog.first;
       final linked = NewGroupExpense(
         title: 'Travel',
@@ -162,48 +185,70 @@ void main() {
         amountInMinorUnits: 321,
         date: DateTime(2026, 1, 1),
       );
-      expect((await expenses.add(group, linked)).isRight(), isTrue);
-      final snapshot = (await source.pendingGroups('a')).single;
+      final added = await expenses.add(group, linked);
+      expect(added.isRight(), isTrue);
+
+      final snapshot = await singlePendingGroup('a');
       snapshot.remoteState = 'uploaded';
       await source.updateRemoteState(snapshot);
 
       account = 'b';
-      expect((await categories.remove(category.id, confirmUsed: true)).isLeft(), isTrue);
-      account = 'a';
-      expect((await expenses.load(group)).toNullable()?.single.categoryId, category.id);
-      expect(await source.pendingGroups('a'), isEmpty);
+      final denied = await categories.remove(category.id, confirmUsed: true);
+      expect(denied.isLeft(), isTrue);
 
-      expect((await categories.remove(category.id, confirmUsed: true)).isRight(), isTrue);
-      expect((await expenses.load(group)).toNullable()?.single.categoryId, isNull);
-      expect((await source.pendingGroups('a')).single.stableId, group.stableId);
+      account = 'a';
+      final beforeRemoval = await expenses.load(group);
+      final original = beforeRemoval.toNullable()?.single;
+      expect(original?.categoryId, category.id);
+      final unchangedQueue = await source.pendingGroups('a');
+      expect(unchangedQueue, isEmpty);
+
+      final removed = await categories.remove(category.id, confirmUsed: true);
+      expect(removed.isRight(), isTrue);
+      final afterRemoval = await expenses.load(group);
+      final updated = afterRemoval.toNullable()?.single;
+      expect(updated?.categoryId, isNull);
+      final pending = await singlePendingGroup('a');
+      expect(pending.stableId, group.stableId);
     });
 
     test('a late acknowledgement cannot erase a newer operation across restart', () async {
       account = 'a';
       final group = await create();
-      final initial = (await source.pendingGroups('a')).single;
+      final initial = await singlePendingGroup('a');
       expect(initial.pendingChangeId, isNotEmpty);
-      expect((await expenses.add(group, expense)).isRight(), isTrue);
-      final queued = (await source.pendingGroups('a')).single;
-      expect((await expenses.add(group, expense)).isLeft(), isTrue);
+
+      final added = await expenses.add(group, expense);
+      expect(added.isRight(), isTrue);
+      final queued = await singlePendingGroup('a');
+      final duplicate = await expenses.add(group, expense);
+      expect(duplicate.isLeft(), isTrue);
+
       initial.remoteState = 'uploaded';
       await source.updateRemoteState(initial);
-      final changed = (await source.pendingGroups('a')).single;
+      final changed = await singlePendingGroup('a');
       expect(changed.pendingChangeId, isNot(initial.pendingChangeId));
       expect(changed.pendingChangeId, queued.pendingChangeId);
       expect(changed.remoteState, 'pending');
+
       await source.close();
       open();
-      final retry = (await source.pendingGroups('a')).single;
+      final retry = await singlePendingGroup('a');
       expect(retry.pendingChangeId, changed.pendingChangeId);
-      expect((await expenses.load(group)).toNullable()?.single.stableId, 'bus');
+      final loaded = await expenses.load(group);
+      final stored = loaded.toNullable()?.single;
+      expect(stored?.stableId, 'bus');
+
       retry.remoteState = 'uploaded';
       await source.updateRemoteState(retry);
       await source.updateRemoteState(retry);
-      expect(await source.pendingGroups('a'), isEmpty);
+      final acknowledged = await source.pendingGroups('a');
+      expect(acknowledged, isEmpty);
+
       await source.close();
       open();
-      expect(await source.pendingGroups('a'), isEmpty);
+      final reopened = await source.pendingGroups('a');
+      expect(reopened, isEmpty);
     });
 
     test('a legacy owned group is queued once and retains its identity', () async {
@@ -217,15 +262,18 @@ void main() {
         remoteState: 'uploaded',
         participants: ['A', 'B'],
       );
-      store.box<HomeGroupRecord>().put(legacy);
+      final box = store.box<HomeGroupRecord>();
+      box.put(legacy);
       store.close();
       account = 'a';
-      final migrated = (await source.pendingGroups('a')).single;
+      final migrated = await singlePendingGroup('a');
       expect(migrated.stableId, 'legacy');
       expect(migrated.pendingChangeId, isNotEmpty);
+
       await source.close();
       open();
-      expect((await source.pendingGroups('a')).single.pendingChangeId, migrated.pendingChangeId);
+      final reopened = await singlePendingGroup('a');
+      expect(reopened.pendingChangeId, migrated.pendingChangeId);
     });
   }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
 }

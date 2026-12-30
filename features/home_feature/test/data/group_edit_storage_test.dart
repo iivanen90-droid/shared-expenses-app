@@ -71,9 +71,11 @@ void main() {
 
   test('removal preserves the identity of payers, split participants and transfer recipients', () async {
     await operations.insert(original, _operation(id: 'expense', payer: 2, split: [3]));
-    final beforeTransfer = (await groups.pendingGroups('owner-test')).single;
+    final afterExpense = await groups.pendingGroups('owner-test');
+    final beforeTransfer = afterExpense.single;
     await operations.insert(original, _operation(id: 'transfer', payer: 3, recipient: 2));
-    final beforeEdit = (await groups.pendingGroups('owner-test')).single;
+    final afterTransfer = await groups.pendingGroups('owner-test');
+    final beforeEdit = afterTransfer.single;
     expect(beforeEdit.pendingChangeId, isNot(beforeTransfer.pendingChangeId));
 
     final preferences = _Preferences();
@@ -90,7 +92,8 @@ void main() {
     expect(storedGroup?.ownerId, 'owner-test');
     expect(storedGroup?.pendingChangeId, isNot(beforeEdit.pendingChangeId));
     expect(updated.participants, ['Owner', 'Alex', 'Sam', 'New']);
-    expect(await currentParticipant.readCurrentParticipant(updated), 1);
+    final selectedIndex = await currentParticipant.readCurrentParticipant(updated);
+    expect(selectedIndex, 1);
     expect(updated.participantIndexOf(1), -1);
     expect(updated.adminParticipantKey, 0);
 
