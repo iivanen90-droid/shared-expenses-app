@@ -175,6 +175,75 @@ void main() {
       ).called(1);
     });
 
+    for (final single in [false, true]) {
+      final request = single ? 'group' : 'membership list';
+      test('a delayed $request cannot undo revocation, but a fresh membership restores access', () async {
+        final started = Completer<void>();
+        final response = Completer<void>();
+        final row = membership(1);
+        final memberships = <DatabaseRow>[];
+        when(() => database.call(function: 'list_shared_groups', parameters: {})).thenAnswer((_) async {
+          if (single || started.isCompleted) return Right(memberships);
+          started.complete();
+          await response.future;
+          return Right([row]);
+        });
+        when(
+          () => database.call(
+            function: 'get_shared_group',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async {
+          started.complete();
+          await response.future;
+          return Right(row);
+        });
+        when(
+          () => database.call(
+            function: 'load_shared_operations',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async => const Right([]));
+        when(
+          () => database.call(
+            function: 'add_shared_operation',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async => offline);
+        final expense = _coffeeExpense(101);
+        final added = await sharing.addExpense(sharedGroup, expense);
+        expect(added.isRight(), isTrue);
+        final original = await source.getGroupById(sharedGroup.id);
+        final queued = original!.queuedOperations;
+        expect(queued, isNotEmpty);
+
+        Future<HomeGroup?> delayedRefresh() async {
+          if (single) return sharing.refreshGroup(original);
+          await sharing.refreshGroups();
+          return null;
+        }
+
+        final stale = delayedRefresh();
+        await started.future;
+        await sharing.refreshGroups();
+        final revoked = await source.getGroupById(sharedGroup.id);
+        expect(revoked?.belongsTo(account), isFalse);
+
+        response.complete();
+        final result = await stale;
+        final hidden = await source.getGroupById(sharedGroup.id);
+        expect(hidden?.belongsTo(account), isFalse);
+        expect(result, isNull);
+        expect(hidden?.queuedOperations, queued);
+
+        memberships.add(row);
+        await sharing.refreshGroups();
+        final restored = await source.getGroupById(sharedGroup.id);
+        expect(restored?.belongsTo(account), isTrue);
+        expect(restored?.queuedOperations, queued);
+      });
+    }
+
     const failures = {
       'history': GroupEditFailure.participantHasHistory,
       'occupied': GroupEditFailure.participantOccupied,

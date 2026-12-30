@@ -63,7 +63,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     return categoriesById;
   }
 
-  Future<HomeGroup> _cache(DatabaseRow row, String account, {String? acknowledgedEdit}) async {
+  Future<HomeGroup> _cache(DatabaseRow row, String account, {required int request, String? acknowledgedEdit}) async {
     bool isCurrentAccount() => currentUserId == account;
 
     if (!isCurrentAccount()) {
@@ -71,7 +71,12 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     }
 
     final record = _mapper.fromGroup(row, account);
-    final stored = await _local.cache(record, isCurrentAccount: isCurrentAccount, acknowledgedEdit: acknowledgedEdit);
+    final stored = await _local.cache(
+      record,
+      isCurrentAccount: isCurrentAccount,
+      request: request,
+      acknowledgedEdit: acknowledgedEdit,
+    );
 
     if (!isCurrentAccount()) {
       throw StateError('Account changed');
@@ -83,13 +88,14 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
   Future<void> refreshGroups() async {
     final account = currentUserId;
     if (account == null) return;
+    final request = _local.beginRequest();
     final result = await _remote.groups();
     final rows = result.toNullable();
     if (rows == null || account != currentUserId) return;
     if (rows.every((row) => row['id'] is String)) {
       final activeIds = rows.map((row) => row['id'] as String).toSet();
       try {
-        await _local.hideRevoked(account, activeIds);
+        await _local.hideRevoked(account, activeIds, request);
       } on Object {
         return;
       }
@@ -97,8 +103,8 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     for (final row in rows) {
       if (account != currentUserId) return;
       try {
-        final group = await _cache(row, account);
-        final refreshed = await _flushShared(group);
+        final group = await _cache(row, account, request: request);
+        final refreshed = await _flushShared(group, request);
         if (refreshed == null) return;
         await loadExpenses(refreshed);
       } on Object {
@@ -113,8 +119,10 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     if (account == null) return null;
     if (record.sharedAccountId != account) return null;
 
+    final request = _local.beginRequest();
     final result = await _remote.group(record.stableId);
     if (currentUserId != account) return null;
+    if (_local.isStale(account, record.stableId, request)) return null;
     return result.match<Future<HomeGroup?>>(
       (failure) async {
         if (currentUserId != account) return null;
@@ -125,8 +133,14 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         return _groupsMapper.toDomain(record);
       },
       (row) async {
-        final group = await _cache(row, account);
-        return _flushShared(group);
+        try {
+          final group = await _cache(row, account, request: request);
+          final refreshed = await _flushShared(group, request);
+          if (_local.isStale(account, record.stableId, request)) return null;
+          return refreshed;
+        } on PublicationPermissionFailure {
+          return null;
+        }
       },
     );
   }
@@ -159,6 +173,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
       );
 
       if (currentUserId != account) return const Left(GroupSharingFailure.signedOut);
+      final request = _local.beginRequest();
       final result = await _remote.createInvitation(
         groupId: snapshot.stableId,
         group: payload,
@@ -174,7 +189,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         },
         (row) async {
           final groupData = row['group'] as DatabaseRow;
-          final updatedGroup = await _cache(groupData, account);
+          final updatedGroup = await _cache(groupData, account, request: request);
           final invitation = _buildInvitation(row);
 
           final created = CreatedGroupInvitation(group: updatedGroup, invitation: invitation);
@@ -229,6 +244,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     final account = currentUserId;
     if (account == null) return const Left(GroupSharingFailure.signedOut);
     try {
+      final request = _local.beginRequest();
       final result = await _remote.join(token, name);
       return await result.match(
         (failure) async {
@@ -236,7 +252,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         },
         (row) async {
           final groupData = row['group'] as DatabaseRow;
-          final group = await _cache(groupData, account);
+          final group = await _cache(groupData, account, request: request);
           return Right(group);
         },
       );
@@ -245,16 +261,17 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     }
   }
 
-  Future<HomeGroup?> _flushShared(HomeGroup group) async {
+  Future<HomeGroup?> _flushShared(HomeGroup group, int request) async {
     final account = _accountForGroup(group);
     if (account == null) return null;
 
     final stored = await _local.readShared(group);
     if (currentUserId != account) return null;
+    if (_local.isStale(account, group.stableId, request)) return null;
 
     final editId = stored.pendingChangeId;
     if (editId != null && editId.isNotEmpty) {
-      final updated = await _flushSharedEdit(stored, editId);
+      final updated = await _flushSharedEdit(stored, editId, request);
       if (currentUserId != account) return null;
       // Queued operations may reference participants created by the pending edit.
       if (updated == null) return group;
@@ -267,7 +284,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     return group;
   }
 
-  Future<HomeGroup?> _flushSharedEdit(HomeGroupRecord stored, String editId) async {
+  Future<HomeGroup?> _flushSharedEdit(HomeGroupRecord stored, String editId, int request) async {
     final account = stored.sharedAccountId;
     final payload = _mapper.groupPayload(stored);
     final result = await _remote.edit(stored.stableId, stored.sharedRevision, payload);
@@ -298,7 +315,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
       row = remote;
     }
 
-    final updated = await _cache(row, account, acknowledgedEdit: editId);
+    final updated = await _cache(row, account, request: request, acknowledgedEdit: editId);
     if (currentUserId != account) return null;
     if (updated.remoteState == GroupRemoteState.pending) return null;
     return updated;
@@ -417,6 +434,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
       final record = await _local.queueEdit(original, edit.updatedGroup);
       if (currentUserId != account) return const Left(GroupEditFailure.unavailable);
       final payload = _mapper.groupPayload(record);
+      final request = _local.beginRequest();
       final result = await _remote.edit(original.stableId, original.sharedRevision, payload);
       if (currentUserId != account) return const Left(GroupEditFailure.unavailable);
 
@@ -439,7 +457,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         },
         (row) async {
           final groupData = row['group'] as DatabaseRow;
-          final group = await _cache(groupData, account, acknowledgedEdit: record.pendingChangeId);
+          final group = await _cache(groupData, account, request: request, acknowledgedEdit: record.pendingChangeId);
           return Right(group);
         },
       );

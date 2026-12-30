@@ -15,9 +15,24 @@ final class PublicationPermissionFailure implements Exception {
 typedef GroupPublication = ({HomeGroupRecord group, List<GroupExpenseRecord> operations});
 
 final class SharedGroupsLocalSource {
-  const SharedGroupsLocalSource({required this._groups});
+  SharedGroupsLocalSource({required this._groups});
 
   final BoxHomeGroupsSource _groups;
+
+  // Only committed responses supersede an earlier request. A failed refresh
+  // must not invalidate a successful one that is still in flight.
+  int _sequence = 0;
+  final _lists = <String, int>{};
+  final _individual = <(String, String), int>{};
+
+  int beginRequest() => ++_sequence;
+
+  bool isStale(String account, String groupId, int request) {
+    final latestList = _lists[account] ?? 0;
+    if (request < latestList) return true;
+    final latestGroup = _individual[(account, groupId)] ?? 0;
+    return request < latestGroup;
+  }
 
   /// Freeze local writes before taking the publication snapshot. A timed-out
   /// publication can then be retried without losing a concurrent local edit.
@@ -74,11 +89,15 @@ final class SharedGroupsLocalSource {
   Future<HomeGroupRecord> cache(
     HomeGroupRecord remoteGroup, {
     required bool Function() isCurrentAccount,
+    required int request,
     String? acknowledgedEdit,
   }) async {
     final database = await _groups.openDatabase();
-    return database.write(() {
+    final account = remoteGroup.sharedAccountId;
+    final id = remoteGroup.stableId;
+    final stored = database.write(() {
       if (!isCurrentAccount()) throw const PublicationPermissionFailure();
+      if (isStale(account, id, request)) throw const PublicationPermissionFailure();
       final box = database.box<HomeGroupRecord>();
       final condition = HomeGroupRecord_.stableId.equals(remoteGroup.stableId);
       final queryBuilder = box.query(condition);
@@ -125,12 +144,16 @@ final class SharedGroupsLocalSource {
         query.close();
       }
     });
+    if (request != _lists[account]) _individual[(account, id)] = request;
+    return stored;
   }
 
-  Future<void> hideRevoked(String account, Set<String> activeIds) async {
+  Future<void> hideRevoked(String account, Set<String> activeIds, int request) async {
     final database = await _groups.openDatabase();
+    if (account != _groups.currentAccount) return;
+    final latestList = _lists[account] ?? 0;
+    if (request < latestList) return;
     database.write(() {
-      if (account != _groups.currentAccount) return;
       final box = database.box<HomeGroupRecord>();
       final condition = HomeGroupRecord_.sharedAccountId.equals(account);
       final builder = box.query(condition);
@@ -141,6 +164,7 @@ final class SharedGroupsLocalSource {
           if (!record.isShared) continue;
           if (record.deleted) continue;
           if (activeIds.contains(record.stableId)) continue;
+          if (isStale(account, record.stableId, request)) continue;
           record.deleted = true;
           record.sharedOperations = null;
           box.put(record, mode: PutMode.update);
@@ -149,6 +173,8 @@ final class SharedGroupsLocalSource {
         query.close();
       }
     });
+    _lists[account] = request;
+    _individual.removeWhere((key, sequence) => key.$1 == account && sequence <= request);
   }
 
   Future<HomeGroupRecord> readShared(HomeGroup group) async {
