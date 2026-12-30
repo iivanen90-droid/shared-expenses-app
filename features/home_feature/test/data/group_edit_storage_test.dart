@@ -46,8 +46,10 @@ void main() {
     operations = BoxGroupExpensesSource(groups: groups);
     final database = _Database();
     when(() => database.currentUserId).thenReturn('owner-test');
-    sharing = sharingFixture(database, groups, BoxExpenseCategoriesRepository(groupsSource: groups));
-    final repository = HomeGroupsRepositoryImpl(source: groups, mapper: const HomeGroupMapper(), sharing: sharing);
+    final categories = BoxExpenseCategoriesRepository(groupsSource: groups);
+    sharing = sharingFixture(database, groups, categories);
+    const mapper = HomeGroupMapper();
+    final repository = HomeGroupsRepositoryImpl(source: groups, mapper: mapper, sharing: sharing);
     interactor = HomeGroupsInteractorImpl(repository: repository);
     addTearDown(() async {
       await groups.close();
@@ -66,7 +68,7 @@ void main() {
         remoteState: GroupRemoteState.uploaded.name,
       ),
     );
-    original = const HomeGroupMapper().toDomain(record);
+    original = mapper.toDomain(record);
   });
 
   test('removal preserves the identity of payers, split participants and transfer recipients', () async {
@@ -89,8 +91,13 @@ void main() {
     expect(updated.currencyCode, 'UAH');
     expect(updated.remoteState, GroupRemoteState.pending);
     final storedGroup = await groups.getGroupById(original.id);
-    expect(storedGroup?.ownerId, 'owner-test');
-    expect(storedGroup?.pendingChangeId, isNot(beforeEdit.pendingChangeId));
+    expect(storedGroup, isNotNull);
+    final stored = storedGroup!;
+    expect(stored.ownerId, 'owner-test');
+    final changeId = stored.pendingChangeId;
+    expect(changeId, isNotNull);
+    expect(changeId, isNotEmpty);
+    expect(changeId, isNot(beforeEdit.pendingChangeId));
     expect(updated.participants, ['Owner', 'Alex', 'Sam', 'New']);
     final selectedIndex = await currentParticipant.readCurrentParticipant(updated);
     expect(selectedIndex, 1);

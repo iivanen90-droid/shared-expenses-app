@@ -13,19 +13,22 @@ GroupSharingRepositoryImpl sharingFixture(
   BoxHomeGroupsSource source,
   ExpenseCategoriesRepository categories,
 ) {
+  final local = SharedGroupsLocalSource(groups: source);
+  final remote = SharedGroupsRemoteSource(database: database);
+  const configuration = AuthConfiguration(
+    url: 'https://project.supabase.co',
+    publishableKey: 'sb_publishable_test',
+    environment: EnvironmentType.dev,
+  );
+  const links = GroupInviteLink(configuration);
+
   return GroupSharingRepositoryImpl(
-    local: SharedGroupsLocalSource(groups: source),
-    remote: SharedGroupsRemoteSource(database: database),
+    local: local,
+    remote: remote,
     categories: categories,
     groupsMapper: const HomeGroupMapper(),
     expensesMapper: const GroupExpenseMapper(),
     mapper: const SharedGroupMapper(),
-    links: const GroupInviteLink(
-      AuthConfiguration(
-        url: 'https://project.supabase.co',
-        publishableKey: 'sb_publishable_test',
-        environment: EnvironmentType.dev,
-      ),
-    ),
+    links: links,
   );
 }

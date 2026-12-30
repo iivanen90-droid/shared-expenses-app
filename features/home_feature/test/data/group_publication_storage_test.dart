@@ -172,13 +172,11 @@ void main() {
 
     const groupMapper = HomeGroupMapper();
     const expenseMapper = GroupExpenseMapper();
-    final sharing = sharingFixture(database, source, BoxExpenseCategoriesRepository(groupsSource: source));
+    final categories = BoxExpenseCategoriesRepository(groupsSource: source);
+    final sharing = sharingFixture(database, source, categories);
     final groups = HomeGroupsRepositoryImpl(source: source, mapper: groupMapper, sharing: sharing, session: session);
-    final expenses = GroupExpensesRepositoryImpl(
-      source: BoxGroupExpensesSource(groups: source),
-      mapper: expenseMapper,
-      sharing: sharing,
-    );
+    final expenseSource = BoxGroupExpensesSource(groups: source);
+    final expenses = GroupExpensesRepositoryImpl(source: expenseSource, mapper: expenseMapper, sharing: sharing);
     final created = await groups.create((name: 'Trip', emoji: 'T', currencyCode: 'UAH', participants: ['Alex', 'Sam']));
     final group = created.getOrElse((_) => throw StateError('Group not created'));
     final expense = _coffeeExpense(101);

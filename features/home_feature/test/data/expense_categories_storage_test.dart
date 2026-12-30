@@ -63,7 +63,8 @@ void main() {
       final result = await categories.reorder(order);
       expect(result.match((failure) => failure, (_) => null), ExpenseCategoriesFailure.orderChanged);
       final current = await categories.load();
-      final currentIds = _success(current).map((category) => category.id);
+      final currentCategories = _success(current);
+      final currentIds = currentCategories.map((category) => category.id);
       expect(currentIds, reordered);
     }
 
@@ -89,7 +90,8 @@ void main() {
     await writeExpenses.insert(savedGroup, expense('same-emoji', tea.id));
     await writeExpenses.insert(savedGroup, expense('legacy', null));
     final unconfirmed = await categories.remove(coffee.id, confirmUsed: false);
-    expect(_success(unconfirmed), CategoryRemovalResult.confirmationRequired);
+    final unconfirmedResult = _success(unconfirmed);
+    expect(unconfirmedResult, CategoryRemovalResult.confirmationRequired);
 
     final beforeRemoval = await writeExpenses.load(savedGroup);
     final linked = beforeRemoval.singleWhere((item) => item.stableId == 'linked');
@@ -98,11 +100,13 @@ void main() {
 
     final reopened = BoxExpenseCategoriesRepository(groupsSource: reader);
     final restored = await reopened.load();
-    final restoredIds = _success(restored).map((category) => category.id);
+    final restoredCategories = _success(restored);
+    final restoredIds = restoredCategories.map((category) => category.id);
     expect(restoredIds, reordered);
 
     final confirmed = await reopened.remove(coffee.id, confirmUsed: true);
-    expect(_success(confirmed), CategoryRemovalResult.removed);
+    final confirmedResult = _success(confirmed);
+    expect(confirmedResult, CategoryRemovalResult.removed);
     final readExpenses = BoxGroupExpensesSource(groups: reader);
     await readExpenses.insert(savedGroup, expense('stale-selection', coffee.id));
     final records = await readExpenses.load(savedGroup);
@@ -117,12 +121,15 @@ void main() {
     expect(stored['stale-selection']!.categoryEmoji, uncategorizedExpenseEmoji);
 
     final teaRemoval = await reopened.remove(tea.id, confirmUsed: true);
-    expect(_success(teaRemoval), CategoryRemovalResult.removed);
+    final teaResult = _success(teaRemoval);
+    expect(teaResult, CategoryRemovalResult.removed);
     for (final category in defaults) {
       final removal = await reopened.remove(category.id, confirmUsed: false);
-      expect(_success(removal), CategoryRemovalResult.removed);
+      final removalResult = _success(removal);
+      expect(removalResult, CategoryRemovalResult.removed);
     }
     final remaining = await reopened.load();
-    expect(_success(remaining), isEmpty);
+    final remainingCategories = _success(remaining);
+    expect(remainingCategories, isEmpty);
   }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
 }
