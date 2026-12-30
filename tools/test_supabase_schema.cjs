@@ -6,6 +6,13 @@ const { PGlite } = require(process.env.PGLITE_MODULE || '@electric-sql/pglite');
 
 async function main() {
   const db = new PGlite();
+
+  async function executeSqlFile(relativePath) {
+    const filePath = path.join(__dirname, '../supabase', relativePath);
+    const sql = fs.readFileSync(filePath, 'utf8');
+    await db.exec(sql);
+  }
+
   const a = '10000000-0000-4000-8000-000000000001';
   const b = '10000000-0000-4000-8000-000000000002';
   const id = '20000000-0000-4000-8000-000000000001';
@@ -33,7 +40,7 @@ async function main() {
       grant usage on schema auth to anon, authenticated;
       grant execute on function auth.uid() to anon, authenticated;
     `);
-    await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261118140000_expense_groups.sql'), 'utf8'));
+    await executeSqlFile('migrations/20261118140000_expense_groups.sql');
     await asUser(a);
     check((await create(id)).rows[0].id, id);
     check((await create(id)).rows[0].id, id);
@@ -74,11 +81,11 @@ async function main() {
     check((await db.query('select * from public.group_participants')).rows, []);
     console.log(`Passed ${assertions} PostgreSQL assertions (RLS, CRUD, replay, atomicity, cascade).`);
     await db.exec('reset role');
-    await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261220114000_group_sharing.sql'), 'utf8'));
-    await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261230071846_group_sync.sql'), 'utf8'));
-    await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/tests/group_sync.sql'), 'utf8'));
+    await executeSqlFile('migrations/20261220114000_group_sharing.sql');
+    await executeSqlFile('migrations/20261230071846_group_sync.sql');
+    await executeSqlFile('tests/group_sync.sql');
     console.log('Passed personal sync integration scenarios.');
-    await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/tests/group_sharing.sql'), 'utf8'));
+    await executeSqlFile('tests/group_sharing.sql');
     console.log('Passed group sharing integration scenarios (publication, permissions, linking, idempotence, edits, expiry and revocation).');
   } finally { await db.close(); }
 }
