@@ -97,7 +97,8 @@ final class SharedGroupsLocalSource {
     final id = remoteGroup.stableId;
     final stored = database.write(() {
       if (!isCurrentAccount()) throw const PublicationPermissionFailure();
-      if (isStale(account, id, request)) throw const PublicationPermissionFailure();
+      final staleRequest = isStale(account, id, request);
+      if (staleRequest) throw const PublicationPermissionFailure();
       final box = database.box<HomeGroupRecord>();
       final condition = HomeGroupRecord_.stableId.equals(remoteGroup.stableId);
       final queryBuilder = box.query(condition);
@@ -148,7 +149,10 @@ final class SharedGroupsLocalSource {
         query.close();
       }
     });
-    if (request != _lists[account]) _individual[(account, id)] = request;
+    final latestList = _lists[account];
+    if (request != latestList) {
+      _individual[(account, id)] = request;
+    }
     return stored;
   }
 
@@ -168,7 +172,8 @@ final class SharedGroupsLocalSource {
           if (!record.isShared) continue;
           if (record.deleted) continue;
           if (activeIds.contains(record.stableId)) continue;
-          if (isStale(account, record.stableId, request)) continue;
+          final staleRequest = isStale(account, record.stableId, request);
+          if (staleRequest) continue;
           record.deleted = true;
           record.sharedOperations = null;
           box.put(record, mode: PutMode.update);
@@ -189,7 +194,11 @@ final class SharedGroupsLocalSource {
   HomeGroupRecord _requireMembership(HomeGroup group, HomeGroupRecord? stored) {
     if (stored == null) throw StateError('Group unavailable');
     if (!stored.isShared) throw StateError('Group unavailable');
-    if (!stored.belongsTo(_groups.currentAccount)) throw StateError('Account changed');
+    final accountId = _groups.currentAccount;
+    final hasAccess = stored.belongsTo(accountId);
+    if (!hasAccess) {
+      throw StateError('Account changed');
+    }
     if (stored.sharedAccountId != group.sharedAccountId) throw StateError('Account changed');
     if (stored.stableId != group.stableId) throw StateError('Group changed');
     if (stored.sharedRevision != group.sharedRevision) throw StateError('Revision changed');
@@ -198,7 +207,8 @@ final class SharedGroupsLocalSource {
 
   List<DatabaseRow> operations(String? json) {
     if (json == null) return [];
-    final rows = jsonDecode(json) as List;
+    final decoded = jsonDecode(json);
+    final rows = decoded as List;
     return rows.cast<DatabaseRow>().toList();
   }
 
@@ -221,9 +231,13 @@ final class SharedGroupsLocalSource {
       // Shared operations are append-only. Preserve acknowledgements and refreshes
       // committed after this request started, including their offline representation.
       final cached = operations(record.sharedOperations);
-      final newer = cached.where((item) => !receivedIds.contains(item['id'])).toList();
+      final newer = cached.where((item) {
+        final id = item['id'];
+        return !receivedIds.contains(id);
+      }).toList();
       final merged = [...newer, ...rows];
-      record.sharedOperations = jsonEncode(merged);
+      final encodedOperations = jsonEncode(merged);
+      record.sharedOperations = encodedOperations;
 
       final pending = operations(record.queuedOperations);
       additional.addAll(pending);
@@ -238,7 +252,8 @@ final class SharedGroupsLocalSource {
       final duplicate = pending.any((item) => item['id'] == row['id']);
       if (duplicate) throw StateError('Duplicate operation');
       pending.add(row);
-      record.queuedOperations = jsonEncode(pending);
+      final encodedQueue = jsonEncode(pending);
+      record.queuedOperations = encodedQueue;
     });
   }
 
@@ -250,14 +265,16 @@ final class SharedGroupsLocalSource {
 
       final pending = operations(record.queuedOperations);
       pending.removeWhere((item) => item['id'] == row['id']);
-      record.queuedOperations = jsonEncode(pending);
+      final encodedQueue = jsonEncode(pending);
+      record.queuedOperations = encodedQueue;
       if (!accepted) return;
 
       final cached = operations(record.sharedOperations);
       final known = cached.any((item) => item['id'] == row['id']);
       if (known) return;
       cached.insert(0, row);
-      record.sharedOperations = jsonEncode(cached);
+      final encodedOperations = jsonEncode(cached);
+      record.sharedOperations = encodedOperations;
     });
   }
 
@@ -268,7 +285,11 @@ final class SharedGroupsLocalSource {
       final stored = box.get(previous.id);
       if (stored == null) return;
       if (stored.pendingChangeId != rejectedId) return;
-      if (!stored.belongsTo(_groups.currentAccount)) return;
+      final accountId = _groups.currentAccount;
+      final hasAccess = stored.belongsTo(accountId);
+      if (!hasAccess) {
+        return;
+      }
       previous.queuedOperations = stored.queuedOperations;
       previous.sharedOperations = stored.sharedOperations;
       box.put(previous, mode: PutMode.update);

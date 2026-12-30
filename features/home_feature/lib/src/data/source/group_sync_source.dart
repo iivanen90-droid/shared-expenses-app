@@ -136,7 +136,11 @@ final class GroupSyncSource {
       final stored = box.get(group.id);
       if (stored == null) throw StateError('Group changed');
       if (stored.stableId != group.stableId) throw StateError('Group changed');
-      if (!stored.belongsTo(_groups.currentAccount)) throw StateError('Account changed');
+      final accountId = _groups.currentAccount;
+      final hasAccess = stored.belongsTo(accountId);
+      if (!hasAccess) {
+        throw StateError('Account changed');
+      }
       if (stored.ownerId != group.ownerId) throw StateError('Expected personal group');
       if (stored.sharedAccountId.isNotEmpty) throw StateError('Expected personal group');
       final expenses = database.box<GroupExpenseRecord>();

@@ -122,7 +122,8 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     final request = _local.beginRequest();
     final result = await _remote.group(record.stableId);
     if (currentUserId != account) return null;
-    if (_local.isStale(account, record.stableId, request)) return null;
+    final staleRequest = _local.isStale(account, record.stableId, request);
+    if (staleRequest) return null;
     return result.match<Future<HomeGroup?>>(
       (failure) async {
         if (currentUserId != account) return null;
@@ -136,7 +137,8 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         try {
           final group = await _cache(row, account, request: request);
           final refreshed = await _flushShared(group, request);
-          if (_local.isStale(account, record.stableId, request)) return null;
+          final staleRequest = _local.isStale(account, record.stableId, request);
+          if (staleRequest) return null;
           return refreshed;
         } on PublicationPermissionFailure {
           return null;
@@ -267,7 +269,8 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
 
     final stored = await _local.readShared(group);
     if (currentUserId != account) return null;
-    if (_local.isStale(account, group.stableId, request)) return null;
+    final staleRequest = _local.isStale(account, group.stableId, request);
+    if (staleRequest) return null;
 
     final editId = stored.pendingChangeId;
     if (editId != null && editId.isNotEmpty) {
@@ -369,7 +372,8 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
       for (final expense in received) {
         expenses[expense.stableId] = expense;
       }
-      return Right(List.unmodifiable(expenses.values));
+      final resultExpenses = List<GroupExpense>.unmodifiable(expenses.values);
+      return Right(resultExpenses);
     } on Object {
       return const Left(ExpensesStorageFailure());
     }
@@ -441,7 +445,8 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
       return await result.match(
         (failure) async {
           if (failure == GroupSharingFailure.connection) {
-            return Right(_groupsMapper.toDomain(record));
+            final domainGroup = _groupsMapper.toDomain(record);
+            return Right(domainGroup);
           }
           await _local.restoreEdit(previous, record.pendingChangeId);
           if (failure == GroupSharingFailure.conflict) {
