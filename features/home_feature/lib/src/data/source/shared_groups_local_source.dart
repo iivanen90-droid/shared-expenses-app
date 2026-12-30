@@ -111,12 +111,15 @@ final class SharedGroupsLocalSource {
         final existing = candidates.isEmpty ? null : candidates.single;
         if (existing != null) {
           if (existing.deleted && !existing.isShared) throw StateError('Group deleted');
-          if (existing.ownerId.isEmpty || existing.ownerId != remoteGroup.ownerId) {
+          if (existing.ownerId.isEmpty) {
             throw StateError('Group identity conflict');
           }
-          if (existing.isShared &&
-              existing.sharedAccountId == remoteGroup.sharedAccountId &&
-              existing.sharedRevision > remoteGroup.sharedRevision) {
+          if (existing.ownerId != remoteGroup.ownerId) {
+            throw StateError('Group identity conflict');
+          }
+          final sameAccount = existing.sharedAccountId == remoteGroup.sharedAccountId;
+          final hasNewerRevision = existing.sharedRevision > remoteGroup.sharedRevision;
+          if (existing.isShared && sameAccount && hasNewerRevision) {
             return existing;
           }
           final pending = existing.pendingChangeId;
@@ -138,7 +141,8 @@ final class SharedGroupsLocalSource {
           }
           remoteGroup.id = existing.id;
         }
-        remoteGroup.id = box.put(remoteGroup);
+        final storedId = box.put(remoteGroup);
+        remoteGroup.id = storedId;
         return remoteGroup;
       } finally {
         query.close();

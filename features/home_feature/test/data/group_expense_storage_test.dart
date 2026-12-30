@@ -27,20 +27,24 @@ void main() {
     });
 
     const mapper = HomeGroupMapper();
-    final tripRecord = await writer.insert(
-      HomeGroupRecord(
-        stableId: 'trip',
-        name: 'Trip',
-        emoji: '🧳',
-        currencyCode: 'UAH',
-        participants: ['Alex', 'Alex', 'Sam'],
-      ),
+    final trip = HomeGroupRecord(
+      stableId: 'trip',
+      name: 'Trip',
+      emoji: '🧳',
+      currencyCode: 'UAH',
+      participants: ['Alex', 'Alex', 'Sam'],
     );
+    final tripRecord = await writer.insert(trip);
     final group = mapper.toDomain(tripRecord);
 
-    final otherRecord = await writer.insert(
-      HomeGroupRecord(stableId: 'other', name: 'Other', emoji: '🏠', currencyCode: 'UAH', participants: ['Alex']),
+    final other = HomeGroupRecord(
+      stableId: 'other',
+      name: 'Other',
+      emoji: '🏠',
+      currencyCode: 'UAH',
+      participants: ['Alex'],
     );
+    final otherRecord = await writer.insert(other);
     final otherGroup = mapper.toDomain(otherRecord);
 
     final writeSource = BoxGroupExpensesSource(groups: writer);

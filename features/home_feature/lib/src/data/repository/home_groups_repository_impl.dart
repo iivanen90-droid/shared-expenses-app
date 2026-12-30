@@ -44,7 +44,8 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
 
     return Stream.multi((controller) {
       StreamSubscription<Either<GroupsStorageFailure, List<HomeGroup>>> subscribe(String? watchedAccount) {
-        return _watchLocalGroups().listen(
+        final localGroups = _watchLocalGroups();
+        return localGroups.listen(
           controller.add,
           onDone: () {
             if (watchedAccount == _account) controller.close();
@@ -54,14 +55,16 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
 
       var account = _account;
       var local = subscribe(account);
-      final changes = session.watchChanges().listen((_) {
+      final sessionChanges = session.watchChanges();
+      final changes = sessionChanges.listen((_) {
         if (controller.isClosed) return;
         final nextAccount = _account;
         if (account == nextAccount) return;
         account = nextAccount;
         // Drop the previous account's list before awaiting any storage or network work.
         controller.add(const Right([]));
-        unawaited(local.cancel());
+        final cancellation = local.cancel();
+        unawaited(cancellation);
         local = subscribe(account);
       });
       controller.onCancel = () async {
@@ -77,7 +80,8 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
       if (account != null) {
         await _source.claimGuestGroups(account);
         if (_account != account) return;
-        unawaited(_sharing?.refreshGroups());
+        final refresh = _sharing?.refreshGroups();
+        unawaited(refresh);
       }
 
       final groups = _source.watchGroups();
@@ -93,8 +97,14 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
       });
       yield* visible.transform(
         StreamTransformer.fromHandlers(
-          handleData: (groups, sink) => sink.add(Right(groups)),
-          handleError: (error, stack, sink) => sink.add(const Left(GroupsStorageFailure())),
+          handleData: (groups, sink) {
+            final result = Right<GroupsStorageFailure, List<HomeGroup>>(groups);
+            sink.add(result);
+          },
+          handleError: (error, stack, sink) {
+            const result = Left<GroupsStorageFailure, List<HomeGroup>>(GroupsStorageFailure());
+            sink.add(result);
+          },
         ),
       );
     } on Object {
@@ -122,7 +132,9 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
     if (record.ownerId.isNotEmpty && remoteSource != null) {
       try {
         final result = await remoteSource.create(record);
-        record.remoteState = result.isRight() ? GroupRemoteState.uploaded.name : GroupRemoteState.notConfirmed.name;
+        final isUploaded = result.isRight();
+        final remoteState = isUploaded ? GroupRemoteState.uploaded : GroupRemoteState.notConfirmed;
+        record.remoteState = remoteState.name;
         await _source.updateRemoteState(record);
       } on Object {
         // A remote/metadata failure must never turn an existing local save into a
@@ -130,12 +142,17 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
         record.remoteState = GroupRemoteState.notConfirmed.name;
       }
     }
-    return Right(_mapper.toDomain(record));
+    final domainGroup = _mapper.toDomain(record);
+    return Right(domainGroup);
   }
 
   @override
   Future<Either<GroupEditFailure, HomeGroup>> saveEdit(HomeGroup original, PreparedGroupEdit edit) async {
-    if (!original.belongsTo(_account)) return const Left(GroupEditFailure.unavailable);
+    final accountId = _account;
+    final hasAccess = original.belongsTo(accountId);
+    if (!hasAccess) {
+      return const Left(GroupEditFailure.unavailable);
+    }
     if (original.sharingPending) return const Left(GroupEditFailure.unavailable);
     if (original.isShared) {
       final sharing = _sharing;
@@ -158,7 +175,11 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
     try {
       final record = await _source.getGroupById(id);
       if (record == null) return const Right(null);
-      if (!record.belongsTo(_account)) return const Right(null);
+      final accountId = _account;
+      final hasAccess = record.belongsTo(accountId);
+      if (!hasAccess) {
+        return const Right(null);
+      }
       if (record.sharedAccountId.isNotEmpty) {
         final sharing = _sharing;
         if (sharing == null) return const Right(null);
@@ -166,7 +187,8 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
         if (refreshed == null) return const Left(GroupsStorageFailure());
         return Right(refreshed);
       }
-      return Right(_mapper.toDomain(record));
+      final domainGroup = _mapper.toDomain(record);
+      return Right(domainGroup);
     } on Object {
       return const Left(GroupsStorageFailure());
     }

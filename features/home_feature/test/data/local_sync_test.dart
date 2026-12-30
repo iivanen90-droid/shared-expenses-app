@@ -85,7 +85,8 @@ void main() {
     });
 
     Future<HomeGroup> create() async {
-      final saved = await groups.create((name: 'Trip', emoji: 'T', currencyCode: 'UAH', participants: ['A', 'B']));
+      final draft = (name: 'Trip', emoji: 'T', currencyCode: 'UAH', participants: ['A', 'B']);
+      final saved = await groups.create(draft);
       return saved.getOrElse((_) => throw StateError('Create failed'));
     }
 
@@ -141,7 +142,11 @@ void main() {
 
       final events = groups.watchGroups();
       final updates = events.map((event) => event.getOrElse((_) => throw StateError('Watch failed')));
-      final claimed = updates.firstWhere((list) => list.isNotEmpty && list.first.ownerId == 'a');
+      final claimed = updates.firstWhere((list) {
+        if (list.isEmpty) return false;
+        final firstGroup = list.first;
+        return firstGroup.ownerId == 'a';
+      });
       await Future<void>.delayed(Duration.zero);
       account = 'a';
       session.update(AuthenticationStatus.signedIn);
@@ -149,18 +154,22 @@ void main() {
       final owned = claimedGroups.single;
       expect(owned.stableId, guest.stableId);
       final loaded = await expenses.load(owned);
-      final savedExpense = loaded.toNullable()?.single;
-      expect(savedExpense?.stableId, 'bus');
+      final savedExpenses = loaded.getOrElse((_) => throw StateError('Read failed'));
+      final savedExpense = savedExpenses.single;
+      expect(savedExpense.stableId, 'bus');
 
       final first = await singlePendingGroup('a');
-      await groups.watchGroups().first;
+      final repeatedWatch = groups.watchGroups();
+      await repeatedWatch.first;
       final repeated = await singlePendingGroup('a');
       expect(repeated.pendingChangeId, first.pendingChangeId);
 
       for (final other in ['b', null]) {
         account = other;
-        final visible = await groups.watchGroups().first;
-        expect(visible.toNullable(), isEmpty);
+        final groupEvents = groups.watchGroups();
+        final event = await groupEvents.first;
+        final visible = event.getOrElse((_) => throw StateError('Watch failed'));
+        expect(visible, isEmpty);
         final lookup = await groups.getGroupById(owned.id);
         expect(lookup.isRight(), isTrue);
         expect(lookup.toNullable(), isNull);
@@ -209,8 +218,9 @@ void main() {
 
       account = 'a';
       final beforeRemoval = await expenses.load(group);
-      final original = beforeRemoval.toNullable()?.single;
-      expect(original?.categoryId, categoryId);
+      final originalExpenses = beforeRemoval.getOrElse((_) => throw StateError('Read failed'));
+      final original = originalExpenses.single;
+      expect(original.categoryId, categoryId);
       final unchangedQueue = await source.pendingGroups('a');
       expect(unchangedQueue, isEmpty);
 
@@ -301,8 +311,9 @@ void main() {
       final retry = await singlePendingGroup('a');
       expect(retry.pendingChangeId, changed.pendingChangeId);
       final loaded = await expenses.load(group);
-      final stored = loaded.toNullable()?.single;
-      expect(stored?.stableId, 'bus');
+      final storedExpenses = loaded.getOrElse((_) => throw StateError('Read failed'));
+      final stored = storedExpenses.single;
+      expect(stored.stableId, 'bus');
 
       retry.remoteState = GroupRemoteState.uploaded.name;
       await source.updateRemoteState(retry);

@@ -199,11 +199,18 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
     if (affected.length != ids.length) throw const _CategoryInUseElsewhere();
     for (final group in affected) {
       // A duplicate ID must not hide a missing group.
-      if (!ids.remove(group.stableId)) throw const _CategoryInUseElsewhere();
+      final removed = ids.remove(group.stableId);
+      if (!removed) {
+        throw const _CategoryInUseElsewhere();
+      }
       // Keep the snapshot frozen until publication finishes.
       final publicationPending = group.sharedAccountId.isNotEmpty && !group.isShared;
       if (publicationPending) throw const _CategoryInUseElsewhere();
-      if (!group.belongsTo(_groupsSource.currentAccount)) throw const _CategoryInUseElsewhere();
+      final accountId = _groupsSource.currentAccount;
+      final hasAccess = group.belongsTo(accountId);
+      if (!hasAccess) {
+        throw const _CategoryInUseElsewhere();
+      }
     }
     return affected;
   }
