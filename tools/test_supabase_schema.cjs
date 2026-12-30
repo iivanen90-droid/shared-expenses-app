@@ -75,6 +75,9 @@ async function main() {
     console.log(`Passed ${assertions} PostgreSQL assertions (RLS, CRUD, replay, atomicity, cascade).`);
     await db.exec('reset role');
     await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261220114000_group_sharing.sql'), 'utf8'));
+    await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261230071846_group_sync.sql'), 'utf8'));
+    await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/tests/group_sync.sql'), 'utf8'));
+    console.log('Passed personal sync integration scenarios.');
     await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/tests/group_sharing.sql'), 'utf8'));
     console.log('Passed group sharing integration scenarios (publication, permissions, linking, idempotence, edits, expiry and revocation).');
   } finally { await db.close(); }
