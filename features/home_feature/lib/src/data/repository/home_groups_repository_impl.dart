@@ -52,8 +52,10 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
       var account = _account;
       var local = subscribe(account);
       final changes = session.watchChanges().listen((_) {
-        if (controller.isClosed || account == _account) return;
-        account = _account;
+        if (controller.isClosed) return;
+        final nextAccount = _account;
+        if (account == nextAccount) return;
+        account = nextAccount;
         // Drop the previous account's list before awaiting any storage or network work.
         controller.add(const Right([]));
         unawaited(local.cancel());
