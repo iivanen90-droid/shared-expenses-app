@@ -51,7 +51,8 @@ class HomeGroupRecord {
   }
 
   void markPending() {
-    if (ownerId.isEmpty || sharedAccountId.isNotEmpty) return;
+    if (ownerId.isEmpty) return;
+    if (sharedAccountId.isNotEmpty) return;
     pendingChangeId = const Uuid().v4();
     remoteState = 'pending';
   }

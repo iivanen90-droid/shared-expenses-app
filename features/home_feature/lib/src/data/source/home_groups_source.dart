@@ -50,9 +50,8 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
           for (final group in records) {
             if (group.stableId.isEmpty) group.stableId = const Uuid().v4();
             group.pendingChangeId = '';
-            if (group.sharedAccountId.isEmpty && group.ownerId.isNotEmpty) {
-              group.markPending();
-            }
+            final isOwnedPersonalGroup = group.sharedAccountId.isEmpty && group.ownerId.isNotEmpty;
+            if (isOwnedPersonalGroup) group.markPending();
             if (group.remoteState.isEmpty) group.remoteState = 'localOnly';
             box.put(group, mode: PutMode.update);
           }
@@ -102,7 +101,8 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
       try {
         final records = guests.find();
         for (final group in records) {
-          if (group.isShared || group.sharedAccountId.isNotEmpty) continue;
+          if (group.isShared) continue;
+          if (group.sharedAccountId.isNotEmpty) continue;
           group.ownerId = account;
           group.markPending();
           box.put(group, mode: PutMode.update);
