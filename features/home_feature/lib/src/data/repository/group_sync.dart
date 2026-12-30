@@ -34,10 +34,12 @@ final class GroupSync {
   }) {
     var changed = initial;
     for (final record in records) {
-      if (record.ownerId != account || record.sharedAccountId.isNotEmpty) continue;
+      if (record.ownerId != account) continue;
+      if (record.sharedAccountId.isNotEmpty) continue;
       final change = record.pendingChangeId;
       if (change == null || change.isEmpty) continue;
-      if (requested[record.id] == change) continue;
+      final previousChange = requested[record.id];
+      if (previousChange == change) continue;
       requested[record.id] = change;
       changed = true;
     }
@@ -49,7 +51,8 @@ final class GroupSync {
     _requested.add(account);
     final started = _running.add(account);
     if (started) {
-      unawaited(_drain(account));
+      final draining = _drain(account);
+      unawaited(draining);
     }
   }
 
@@ -144,7 +147,10 @@ final class GroupSync {
         final id = row['id'] as String;
         final revision = row['revision'] as int;
         final deleted = row['deleted'] as bool;
-        final snapshot = deleted ? null : _mapper.decode(row, account, categoryIds);
+        GroupSnapshot? snapshot;
+        if (!deleted) {
+          snapshot = _mapper.decode(row, account, categoryIds);
+        }
         final changeId = row['change_id'] as String?;
         await _local.apply(account: account, id: id, revision: revision, changeId: changeId, snapshot: snapshot);
       } on Object {

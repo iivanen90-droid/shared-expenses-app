@@ -127,7 +127,10 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
       return const Left(GroupsStorageFailure());
     }
     // The sync worker sends the full snapshot. The legacy create RPC cannot acknowledge operations.
-    if (_sync != null) return Right(_mapper.toDomain(record));
+    if (_sync != null) {
+      final domainGroup = _mapper.toDomain(record);
+      return Right(domainGroup);
+    }
     final remoteSource = _remote;
     if (record.ownerId.isNotEmpty && remoteSource != null) {
       try {
