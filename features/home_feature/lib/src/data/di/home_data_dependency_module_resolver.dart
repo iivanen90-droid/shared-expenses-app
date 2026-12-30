@@ -15,6 +15,7 @@ import 'package:home_feature/src/data/source/group_expenses_source.dart';
 import 'package:home_feature/src/domain/repository/group_expenses_repository.dart';
 import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
 import 'package:home_feature/src/data/mapper/home_group_mapper.dart';
+import 'package:home_feature/src/data/mapper/group_sync_mapper.dart';
 import 'package:home_feature/src/data/repository/home_groups_repository_impl.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
 import 'package:home_feature/src/data/source/home_groups_remote_source.dart';
@@ -80,7 +81,18 @@ abstract interface class HomeDataDependencyModuleResolver {
       final groups = DependencyProvider.get<BoxHomeGroupsSource>();
       final database = DependencyProvider.get<RemoteDatabase>();
       final categories = DependencyProvider.get<ExpenseCategoriesRepository>();
-      return GroupSync(GroupSyncSource(groups), database, categories);
+      final local = GroupSyncSource(groups: groups);
+      final sharedMapper = DependencyProvider.get<SharedGroupMapper>();
+      final groupsMapper = DependencyProvider.get<HomeGroupMapper>();
+      final mapper = GroupSyncMapper(groups: groupsMapper, shared: sharedMapper);
+
+      return GroupSync(
+        local: local,
+        database: database,
+        categories: categories,
+        mapper: mapper,
+        sharedMapper: sharedMapper,
+      );
     });
     DependencyProvider.registerLazySingleton<HomeGroupsRepository>(
       () => HomeGroupsRepositoryImpl(

@@ -6,9 +6,11 @@ import 'package:home_feature/src/data/source/home_groups_source.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 
 final class GroupSyncSource {
-  const GroupSyncSource(this.groups);
+  const GroupSyncSource({required this._groups});
 
-  final BoxHomeGroupsSource groups;
+  final BoxHomeGroupsSource _groups;
+
+  Future<List<HomeGroupRecord>> pendingGroups(String account) => _groups.pendingGroups(account);
 
   Query<GroupExpenseRecord> _operations(Box<GroupExpenseRecord> box, String id) {
     final condition = GroupExpenseRecord_.groupStableId.equals(id);
@@ -18,12 +20,13 @@ final class GroupSyncSource {
   }
 
   Future<GroupSnapshot?> snapshot(HomeGroupRecord pending) async {
-    final database = await groups.openDatabase();
+    final database = await _groups.openDatabase();
     return database.write(() {
-      if (groups.currentAccount != pending.ownerId) return null;
+      if (_groups.currentAccount != pending.ownerId) return null;
       final box = database.box<HomeGroupRecord>();
       final stored = box.get(pending.id);
-      if (stored == null || stored.sharedAccountId.isNotEmpty) return null;
+      if (stored == null) return null;
+      if (stored.sharedAccountId.isNotEmpty) return null;
       if (stored.pendingChangeId != pending.pendingChangeId) return null;
       if (stored.ownerId != pending.ownerId) return null;
       if (stored.inFlightChangeId != stored.pendingChangeId) {
@@ -43,13 +46,15 @@ final class GroupSyncSource {
   }
 
   Future<void> acknowledge(HomeGroupRecord sent, int revision) async {
-    final database = await groups.openDatabase();
+    final database = await _groups.openDatabase();
     database.write(() {
-      if (groups.currentAccount != sent.ownerId) return;
+      if (_groups.currentAccount != sent.ownerId) return;
       final box = database.box<HomeGroupRecord>();
       final stored = box.get(sent.id);
-      if (stored == null || stored.sharedAccountId.isNotEmpty) return;
-      if (stored.ownerId != sent.ownerId || stored.stableId != sent.stableId) return;
+      if (stored == null) return;
+      if (stored.sharedAccountId.isNotEmpty) return;
+      if (stored.ownerId != sent.ownerId) return;
+      if (stored.stableId != sent.stableId) return;
       if (stored.syncRevision != sent.syncRevision) return;
 
       // A later local edit builds on this commit but still needs its own acknowledgement.
@@ -74,9 +79,9 @@ final class GroupSyncSource {
     required String? changeId,
     required GroupSnapshot? snapshot,
   }) async {
-    final database = await groups.openDatabase();
+    final database = await _groups.openDatabase();
     database.write(() {
-      if (account != groups.currentAccount) return;
+      if (account != _groups.currentAccount) return;
       final box = database.box<HomeGroupRecord>();
       final condition = HomeGroupRecord_.stableId.equals(id);
       final builder = box.query(condition);
@@ -89,11 +94,14 @@ final class GroupSyncSource {
       }
 
       if (stored != null) {
-        if (stored.ownerId != account || stored.sharedAccountId.isNotEmpty) return;
+        if (stored.ownerId != account) return;
+        if (stored.sharedAccountId.isNotEmpty) return;
         if (stored.pendingChangeId != '') {
           // Recover an acknowledgement lost before a newer local edit or restart.
-          if (changeId == null || changeId != stored.inFlightChangeId) return;
-          if (revision != stored.syncRevision + 1) return;
+          if (changeId == null) return;
+          if (changeId != stored.inFlightChangeId) return;
+          final expectedRevision = stored.syncRevision + 1;
+          if (revision != expectedRevision) return;
           _advanceRevision(stored, revision, changeId);
           box.put(stored, mode: PutMode.update);
           return;
@@ -122,15 +130,15 @@ final class GroupSyncSource {
   }
 
   Future<void> deletePersonalGroup(HomeGroup group) async {
-    final database = await groups.openDatabase();
+    final database = await _groups.openDatabase();
     database.write(() {
       final box = database.box<HomeGroupRecord>();
       final stored = box.get(group.id);
-      if (stored == null || stored.stableId != group.stableId) throw StateError('Group changed');
-      if (!stored.belongsTo(groups.currentAccount)) throw StateError('Account changed');
-      if (stored.ownerId != group.ownerId || stored.sharedAccountId.isNotEmpty) {
-        throw StateError('Expected personal group');
-      }
+      if (stored == null) throw StateError('Group changed');
+      if (stored.stableId != group.stableId) throw StateError('Group changed');
+      if (!stored.belongsTo(_groups.currentAccount)) throw StateError('Account changed');
+      if (stored.ownerId != group.ownerId) throw StateError('Expected personal group');
+      if (stored.sharedAccountId.isNotEmpty) throw StateError('Expected personal group');
       final expenses = database.box<GroupExpenseRecord>();
       final query = _operations(expenses, stored.stableId);
       try {

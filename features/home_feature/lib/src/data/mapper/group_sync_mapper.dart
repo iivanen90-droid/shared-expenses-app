@@ -9,10 +9,10 @@ import 'package:home_feature/src/domain/entity/home_group.dart';
 typedef GroupSnapshot = ({HomeGroupRecord group, List<GroupExpenseRecord> operations});
 
 final class GroupSyncMapper {
-  const GroupSyncMapper();
+  const GroupSyncMapper({required this._groups, required this._shared});
 
-  static const _groups = HomeGroupMapper();
-  static const _shared = SharedGroupMapper();
+  final HomeGroupMapper _groups;
+  final SharedGroupMapper _shared;
 
   DatabaseRow encode(GroupSnapshot snapshot, Map<int, ExpenseCategory> categories) {
     final record = snapshot.group;
@@ -23,7 +23,8 @@ final class GroupSyncMapper {
       categories: categories,
       account: record.ownerId,
     );
-    return {'group': _shared.groupPayload(record), 'operations': operations};
+    final groupPayload = _shared.groupPayload(record);
+    return {'group': groupPayload, 'operations': operations};
   }
 
   GroupSnapshot decode(DatabaseRow row, String account, Map<String, int> categoryIds) {
@@ -54,6 +55,7 @@ final class GroupSyncMapper {
   GroupExpenseRecord _operation(HomeGroup group, DatabaseRow row, Map<String, int> categoryIds) {
     final expense = _shared.fromOperation(group, row);
     final day = expense.occurredAt;
+    final utcDay = DateTime.utc(day.year, day.month, day.day);
     final key = row['category_key'] as String?;
     return GroupExpenseRecord(
       stableId: expense.stableId,
@@ -66,7 +68,7 @@ final class GroupSyncMapper {
       title: expense.title,
       payerIndex: expense.payerIndex,
       payerName: expense.payer,
-      day: DateTime.utc(day.year, day.month, day.day),
+      day: utcDay,
       amountInMinorUnits: expense.amountInMinorUnits,
       currencyCode: expense.currencyCode,
       splitParticipantIndices: expense.splitParticipantIndices,

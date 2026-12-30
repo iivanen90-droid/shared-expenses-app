@@ -32,23 +32,28 @@ final class GroupExpenseMapper {
     final imported = <String, ExpenseCategory>{};
     final expenses = <GroupExpense>[];
     for (final record in records) {
-      final key = record.categoryKey;
-      final name = record.categoryName;
-      ExpenseCategory? category;
-      if (record.categoryId == null && key != null && name != null) {
-        category = imported.putIfAbsent(
-          key,
-          () => ExpenseCategory(
-            id: -record.id,
-            name: name,
-            emoji: record.categoryEmoji,
-            isBuiltIn: record.categoryBuiltIn ?? false,
-          ),
-        );
-      }
-      expenses.add(toDomain(group, record, category: category));
+      final category = _importedCategory(record, imported);
+      final expense = toDomain(group, record, category: category);
+      expenses.add(expense);
     }
     return List.unmodifiable(expenses);
+  }
+
+  ExpenseCategory? _importedCategory(GroupExpenseRecord record, Map<String, ExpenseCategory> imported) {
+    if (record.categoryId != null) return null;
+    final key = record.categoryKey;
+    if (key == null) return null;
+    final name = record.categoryName;
+    if (name == null) return null;
+
+    ExpenseCategory createCategory() => ExpenseCategory(
+      id: -record.id,
+      name: name,
+      emoji: record.categoryEmoji,
+      isBuiltIn: record.categoryBuiltIn ?? false,
+    );
+
+    return imported.putIfAbsent(key, createCategory);
   }
 
   GroupExpense toDomain(HomeGroup group, GroupExpenseRecord expense, {ExpenseCategory? category}) {

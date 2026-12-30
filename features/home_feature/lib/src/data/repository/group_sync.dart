@@ -9,12 +9,19 @@ import 'package:home_feature/src/domain/entity/expense_category.dart';
 import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
 
 final class GroupSync {
-  GroupSync(this._local, this._database, this._categories);
+  GroupSync({
+    required this._local,
+    required this._database,
+    required this._categories,
+    required this._mapper,
+    required this._sharedMapper,
+  });
 
   final GroupSyncSource _local;
   final RemoteDatabase _database;
   final ExpenseCategoriesRepository _categories;
-  static const _mapper = GroupSyncMapper();
+  final GroupSyncMapper _mapper;
+  final SharedGroupMapper _sharedMapper;
 
   final _running = <String>{};
   final _requested = <String>{};
@@ -40,12 +47,16 @@ final class GroupSync {
   void request(String account) {
     if (account != _database.currentUserId) return;
     _requested.add(account);
-    if (_running.add(account)) unawaited(_drain(account));
+    final started = _running.add(account);
+    if (started) {
+      unawaited(_drain(account));
+    }
   }
 
   Future<void> _drain(String account) async {
     try {
-      while (_requested.remove(account)) {
+      while (_requested.contains(account)) {
+        _requested.remove(account);
         if (account != _database.currentUserId) return;
         await synchronize(account);
       }
@@ -63,7 +74,7 @@ final class GroupSync {
       final categoryIds = <String, int>{};
       for (final category in catalog) {
         categories[category.id] = category;
-        final key = const SharedGroupMapper().categoryKeyFor(category, account);
+        final key = _sharedMapper.categoryKeyFor(category, account);
         categoryIds[key] = category.id;
       }
       final pulled = await _pull(account, categoryIds);
@@ -76,7 +87,7 @@ final class GroupSync {
   }
 
   Future<bool> _push(String account, Map<int, ExpenseCategory> categories) async {
-    final pending = await _local.groups.pendingGroups(account);
+    final pending = await _local.pendingGroups(account);
     var complete = true;
     for (final entry in pending) {
       if (_database.currentUserId != account) return false;
@@ -85,7 +96,11 @@ final class GroupSync {
         if (snapshot == null) continue;
         if (_database.currentUserId != account) return false;
         final group = snapshot.group;
-        final payload = group.deleted ? null : _mapper.encode(snapshot, categories);
+        DatabaseRow? payload;
+        if (!group.deleted) {
+          payload = _mapper.encode(snapshot, categories);
+        }
+
         final result = await _database.call(
           function: 'sync_personal_group',
           parameters: {
@@ -97,7 +112,8 @@ final class GroupSync {
           },
         );
         final revision = result.toNullable();
-        if (revision is! int || revision != group.syncRevision + 1) {
+        final expectedRevision = group.syncRevision + 1;
+        if (revision is! int || revision != expectedRevision) {
           complete = false;
           continue;
         }

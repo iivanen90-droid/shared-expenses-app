@@ -26,7 +26,8 @@ final class SharedGroupsLocalSource {
     return database.write(() {
       final box = database.box<HomeGroupRecord>();
       final group = box.get(groupId);
-      if (group == null || group.deleted) throw StateError('Group missing');
+      if (group == null) throw StateError('Group missing');
+      if (group.deleted) throw StateError('Group missing');
       if (group.ownerId.isNotEmpty && group.ownerId != account) throw const PublicationPermissionFailure();
       if (group.sharedAccountId.isNotEmpty && group.sharedAccountId != account) {
         throw const PublicationPermissionFailure();
@@ -59,7 +60,8 @@ final class SharedGroupsLocalSource {
     database.write(() {
       final box = database.box<HomeGroupRecord>();
       final record = box.get(snapshot.id);
-      if (record == null || record.isShared) return;
+      if (record == null) return;
+      if (record.isShared) return;
       if (record.ownerId != _groups.currentAccount) return;
       if (record.sharedAccountId != snapshot.sharedAccountId) return;
       if (record.pendingChangeId != snapshot.pendingChangeId) return;
@@ -136,7 +138,8 @@ final class SharedGroupsLocalSource {
       try {
         final records = query.find();
         for (final record in records) {
-          if (!record.isShared || record.deleted) continue;
+          if (!record.isShared) continue;
+          if (record.deleted) continue;
           if (activeIds.contains(record.stableId)) continue;
           record.deleted = true;
           record.sharedOperations = null;
@@ -154,7 +157,8 @@ final class SharedGroupsLocalSource {
   }
 
   HomeGroupRecord _requireMembership(HomeGroup group, HomeGroupRecord? stored) {
-    if (stored == null || !stored.isShared) throw StateError('Group unavailable');
+    if (stored == null) throw StateError('Group unavailable');
+    if (!stored.isShared) throw StateError('Group unavailable');
     if (!stored.belongsTo(_groups.currentAccount)) throw StateError('Account changed');
     if (stored.sharedAccountId != group.sharedAccountId) throw StateError('Account changed');
     if (stored.stableId != group.stableId) throw StateError('Group changed');
@@ -213,7 +217,8 @@ final class SharedGroupsLocalSource {
       final pending = operations(record.queuedOperations);
       pending.removeWhere((item) => item['id'] == row['id']);
       record.queuedOperations = jsonEncode(pending);
-      if (!accepted || record.sharedOperations == null) return;
+      if (!accepted) return;
+      if (record.sharedOperations == null) return;
 
       final cached = operations(record.sharedOperations);
       final known = cached.any((item) => item['id'] == row['id']);
@@ -228,7 +233,8 @@ final class SharedGroupsLocalSource {
     database.write(() {
       final box = database.box<HomeGroupRecord>();
       final stored = box.get(previous.id);
-      if (stored == null || stored.pendingChangeId != rejectedId) return;
+      if (stored == null) return;
+      if (stored.pendingChangeId != rejectedId) return;
       if (!stored.belongsTo(_groups.currentAccount)) return;
       previous.queuedOperations = stored.queuedOperations;
       previous.sharedOperations = stored.sharedOperations;
