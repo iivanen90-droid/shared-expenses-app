@@ -99,6 +99,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
       try {
         final group = await _cache(row, account);
         final refreshed = await _flushShared(group);
+        if (refreshed == null) return;
         await loadExpenses(refreshed);
       } on Object {
         // A malformed or stale remote group must not hide the remaining local groups.
@@ -113,6 +114,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     if (record.sharedAccountId != account) return null;
 
     final result = await _remote.group(record.stableId);
+    if (currentUserId != account) return null;
     return result.match<Future<HomeGroup?>>(
       (failure) async {
         if (currentUserId != account) return null;
@@ -243,40 +245,73 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     }
   }
 
-  Future<HomeGroup> _flushShared(HomeGroup group) async {
+  Future<HomeGroup?> _flushShared(HomeGroup group) async {
+    final account = _accountForGroup(group);
+    if (account == null) return null;
+
     final stored = await _local.readShared(group);
-    final account = stored.sharedAccountId;
+    if (currentUserId != account) return null;
+
     final editId = stored.pendingChangeId;
     if (editId != null && editId.isNotEmpty) {
-      final payload = _mapper.groupPayload(stored);
-      if (currentUserId != account) throw StateError('Account changed');
-      final result = await _remote.edit(group.stableId, stored.sharedRevision, payload);
-      final response = result.toNullable();
-      DatabaseRow row;
-      if (response == null) {
-        // A lost response can look like a conflict on retry. Only acknowledge an exact match.
-        if (result.swap().toNullable() != GroupSharingFailure.conflict) return group;
-        final latest = await _remote.group(group.stableId);
-        final remote = latest.toNullable();
-        if (remote == null || remote['revision'] != stored.sharedRevision + 1) return group;
-        final current = _mapper.fromGroup(remote, account);
-        final actual = _mapper.groupPayload(current);
-        if (jsonEncode(actual) != jsonEncode(payload)) return group;
-        row = remote;
-      } else {
-        row = response['group'] as DatabaseRow;
-      }
-      group = await _cache(row, account, acknowledgedEdit: editId);
+      final updated = await _flushSharedEdit(stored, editId);
+      if (currentUserId != account) return null;
+      // Queued operations may reference participants created by the pending edit.
+      if (updated == null) return group;
+      group = updated;
     }
 
     final pending = _local.operations(stored.queuedOperations);
+    await _flushSharedOperations(group, pending);
+    if (currentUserId != account) return null;
+    return group;
+  }
+
+  Future<HomeGroup?> _flushSharedEdit(HomeGroupRecord stored, String editId) async {
+    final account = stored.sharedAccountId;
+    final payload = _mapper.groupPayload(stored);
+    final result = await _remote.edit(stored.stableId, stored.sharedRevision, payload);
+    if (currentUserId != account) return null;
+
+    final response = result.toNullable();
+    final DatabaseRow row;
+    if (response != null) {
+      row = response['group'] as DatabaseRow;
+    } else {
+      final failure = result.swap().toNullable();
+      if (failure != GroupSharingFailure.conflict) return null;
+
+      // A lost response can look like a conflict. Only acknowledge an exact match.
+      final latest = await _remote.group(stored.stableId);
+      if (currentUserId != account) return null;
+      final remote = latest.toNullable();
+      if (remote == null) return null;
+      final expectedRevision = stored.sharedRevision + 1;
+      if (remote['revision'] != expectedRevision) return null;
+
+      final current = _mapper.fromGroup(remote, account);
+      final actual = _mapper.groupPayload(current);
+      final actualJson = jsonEncode(actual);
+      final expectedJson = jsonEncode(payload);
+      if (actualJson != expectedJson) return null;
+      row = remote;
+    }
+
+    final updated = await _cache(row, account, acknowledgedEdit: editId);
+    if (currentUserId != account) return null;
+    if (updated.remoteState == GroupRemoteState.pending) return null;
+    return updated;
+  }
+
+  Future<void> _flushSharedOperations(HomeGroup group, List<DatabaseRow> pending) async {
+    final account = group.sharedAccountId;
     for (final operation in pending) {
-      if (currentUserId != account) throw StateError('Account changed');
+      if (currentUserId != account) return;
       final result = await _remote.addOperation(group.stableId, operation);
+      if (currentUserId != account) return;
       if (result.isLeft()) continue;
       await _local.finishOperation(group, operation, accepted: true);
     }
-    return group;
   }
 
   Future<Either<ExpensesStorageFailure, List<GroupExpense>>> loadExpenses(HomeGroup group) async {
@@ -343,14 +378,15 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
       }
 
       final stored = await _local.queueOperation(group, operationData);
-      if (stored.pendingChangeId != '') return const Right(unit);
       if (account != currentUserId) return const Left(ExpensesStorageFailure());
+      if (stored.pendingChangeId != '') return const Right(unit);
       final result = await _remote.addOperation(group.stableId, operationData);
       if (account != currentUserId) return const Left(ExpensesStorageFailure());
       final failure = result.swap().toNullable();
       if (failure == GroupSharingFailure.connection) return const Right(unit);
 
-      await _local.finishOperation(group, operationData, accepted: result.isRight());
+      final accepted = result.isRight();
+      await _local.finishOperation(group, operationData, accepted: accepted);
       if (failure == GroupSharingFailure.conflict) {
         return const Left(ExpensesStorageFailure.operationConflict());
       }
@@ -372,6 +408,8 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
       if (currentUserId != account) return const Left(GroupEditFailure.unavailable);
       final payload = _mapper.groupPayload(record);
       final result = await _remote.edit(original.stableId, original.sharedRevision, payload);
+      if (currentUserId != account) return const Left(GroupEditFailure.unavailable);
+
       return await result.match(
         (failure) async {
           if (failure == GroupSharingFailure.connection) {

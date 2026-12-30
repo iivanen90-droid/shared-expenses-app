@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:core/core.dart';
@@ -56,10 +57,11 @@ void main() {
     late GroupSharingRepositoryImpl sharing;
 
     late Directory directory;
+    late String account;
 
     void open() {
       source = BoxHomeGroupsSource(
-        currentAccount: () => 'owner',
+        currentAccount: () => account,
         storeOpener: () => Store(getObjectBoxModel(), directory: directory.path),
       );
       sharing = sharingFixture(database, source, categories);
@@ -67,7 +69,8 @@ void main() {
 
     setUp(() async {
       database = _Database();
-      when(() => database.currentUserId).thenReturn('owner');
+      account = 'owner';
+      when(() => database.currentUserId).thenAnswer((_) => account);
       categories = _Categories();
       directory = await Directory.systemTemp.createTemp('shared-outbox-');
       open();
@@ -106,6 +109,72 @@ void main() {
       ],
     };
 
+    const offline = Left<DatabaseFailure, Object?>(DatabaseFailure(DatabaseFailureKind.connection));
+    const edit = PreparedGroupEdit(updatedGroup: sharedGroup, updatedIndices: {});
+
+    test('an offline edit cannot return a group after an account switch', () async {
+      final started = Completer<void>();
+      final response = Completer<void>();
+      when(
+        () => database.call(
+          function: 'edit_shared_group',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((_) async {
+        started.complete();
+        await response.future;
+        return offline;
+      });
+
+      final saving = sharing.saveEdit(sharedGroup, edit);
+      await started.future;
+      account = 'other';
+      response.complete();
+
+      final result = await saving;
+      expect(result, const Left<GroupEditFailure, HomeGroup>(GroupEditFailure.unavailable));
+    });
+
+    test('switching accounts during replay stops conflict lookup and hides the old group', () async {
+      final started = Completer<void>();
+      final response = Completer<void>();
+      var retrying = false;
+      when(
+        () => database.call(
+          function: 'get_shared_group',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((_) async => Right(membership(0)));
+      when(
+        () => database.call(
+          function: 'edit_shared_group',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((_) async {
+        if (!retrying) return offline;
+        started.complete();
+        await response.future;
+        return const Right({'status': 'conflict'});
+      });
+      final saved = await sharing.saveEdit(sharedGroup, edit);
+      expect(saved.isRight(), isTrue);
+      final pending = await source.getGroupById(sharedGroup.id);
+      retrying = true;
+      final refreshing = sharing.refreshGroup(pending!);
+      await started.future;
+      account = 'other';
+      response.complete();
+
+      final refreshed = await refreshing;
+      expect(refreshed, isNull);
+      verify(
+        () => database.call(
+          function: 'get_shared_group',
+          parameters: any(named: 'parameters'),
+        ),
+      ).called(1);
+    });
+
     const failures = {
       'history': GroupEditFailure.participantHasHistory,
       'occupied': GroupEditFailure.participantOccupied,
@@ -119,7 +188,6 @@ void main() {
             parameters: any(named: 'parameters'),
           ),
         ).thenAnswer((_) async => Right({'status': entry.key}));
-        const edit = PreparedGroupEdit(updatedGroup: sharedGroup, updatedIndices: {});
 
         final result = await sharing.saveEdit(sharedGroup, edit);
 
@@ -158,7 +226,6 @@ void main() {
     }
 
     test('a queued shared operation survives restart, is replayed once and disappears on revocation', () async {
-      const offline = Left<DatabaseFailure, Object?>(DatabaseFailure(DatabaseFailureKind.connection));
       final attempts = <DatabaseRow>[];
       when(
         () => database.call(
@@ -201,7 +268,6 @@ void main() {
     });
 
     test('an offline owner edit is saved locally and retried before loading operations', () async {
-      const offline = Left<DatabaseFailure, Object?>(DatabaseFailure(DatabaseFailureKind.connection));
       final row = membership(0);
       var connected = false;
       when(
