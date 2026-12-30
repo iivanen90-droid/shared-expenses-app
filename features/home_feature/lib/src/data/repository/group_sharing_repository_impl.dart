@@ -278,7 +278,8 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     if (response != null) {
       row = response['group'] as DatabaseRow;
     } else {
-      final failure = result.swap().toNullable();
+      final failureResult = result.swap();
+      final failure = failureResult.toNullable();
       if (failure != GroupSharingFailure.conflict) return null;
 
       // A lost response can look like a conflict. Only acknowledge an exact match.
@@ -325,7 +326,8 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
       final List<DatabaseRow> localRows;
       final received = <GroupExpense>[];
       if (rows == null) {
-        final failure = result.swap().toNullable();
+        final failureResult = result.swap();
+        final failure = failureResult.toNullable();
         if (failure != GroupSharingFailure.connection) return const Left(ExpensesStorageFailure());
         final stored = await _local.readShared(group);
         if (stored.sharedOperations == null) return const Left(ExpensesStorageFailure());
@@ -389,7 +391,8 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
       if (stored.pendingChangeId != '') return const Right(unit);
       final result = await _remote.addOperation(group.stableId, operationData);
       if (account != currentUserId) return const Left(ExpensesStorageFailure());
-      final failure = result.swap().toNullable();
+      final failureResult = result.swap();
+      final failure = failureResult.toNullable();
       if (failure == GroupSharingFailure.connection) return const Right(unit);
 
       final accepted = result.isRight();

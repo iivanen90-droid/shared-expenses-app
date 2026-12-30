@@ -214,11 +214,14 @@ final class SharedGroupsLocalSource {
 
   Future<void> finishOperation(HomeGroup group, DatabaseRow row, {required bool accepted}) async {
     await _updateShared(group, (record) {
+      // Until the first full snapshot exists, keep the durable copy for idempotent
+      // replay. A single confirmed operation cannot stand in for the whole history.
+      if (accepted && record.sharedOperations == null) return;
+
       final pending = operations(record.queuedOperations);
       pending.removeWhere((item) => item['id'] == row['id']);
       record.queuedOperations = jsonEncode(pending);
       if (!accepted) return;
-      if (record.sharedOperations == null) return;
 
       final cached = operations(record.sharedOperations);
       final known = cached.any((item) => item['id'] == row['id']);

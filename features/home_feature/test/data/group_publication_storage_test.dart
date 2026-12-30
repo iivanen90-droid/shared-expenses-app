@@ -225,43 +225,54 @@ void main() {
       });
     }
 
-    test('an older load cannot erase an operation confirmed while it was pending', () async {
-      final started = Completer<void>();
-      final response = Completer<void>();
-      when(
-        () => database.call(
-          function: 'load_shared_operations',
-          parameters: any(named: 'parameters'),
-        ),
-      ).thenAnswer((_) async {
-        if (started.isCompleted) return offline;
-        started.complete();
-        await response.future;
-        return const Right([]);
+    for (final initialCache in [null, '[]']) {
+      final scenario = initialCache == null ? 'first load' : 'refresh';
+      test('a delayed $scenario preserves a concurrently confirmed operation offline', () async {
+        if (initialCache == null) {
+          final database = await source.openDatabase();
+          final groups = database.box<HomeGroupRecord>();
+          final stored = groups.get(sharedGroup.id)!;
+          stored.sharedOperations = null;
+          groups.put(stored, mode: PutMode.update);
+        }
+
+        final started = Completer<void>();
+        final response = Completer<void>();
+        when(
+          () => database.call(
+            function: 'load_shared_operations',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async {
+          if (started.isCompleted) return offline;
+          started.complete();
+          await response.future;
+          return const Right([]);
+        });
+        when(
+          () => database.call(
+            function: 'add_shared_operation',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async => const Right({'status': 'ok'}));
+
+        final loading = sharing.loadExpenses(sharedGroup);
+        await started.future;
+        final expense = _coffeeExpense(101);
+        final added = await sharing.addExpense(sharedGroup, expense);
+        expect(added.isRight(), isTrue);
+        response.complete();
+        final loaded = await loading;
+        final visible = loaded.getOrElse((_) => throw StateError('Missing operation'));
+        expect(visible.single.amountInMinorUnits, 101);
+
+        await source.close();
+        open();
+        final result = await sharing.loadExpenses(sharedGroup);
+        final cached = result.getOrElse((_) => throw StateError('Missing offline cache'));
+        expect(cached.single.amountInMinorUnits, 101);
       });
-      when(
-        () => database.call(
-          function: 'add_shared_operation',
-          parameters: any(named: 'parameters'),
-        ),
-      ).thenAnswer((_) async => const Right({'status': 'ok'}));
-
-      final loading = sharing.loadExpenses(sharedGroup);
-      await started.future;
-      final expense = _coffeeExpense(101);
-      final added = await sharing.addExpense(sharedGroup, expense);
-      expect(added.isRight(), isTrue);
-      response.complete();
-      final loaded = await loading;
-      final visible = loaded.getOrElse((_) => throw StateError('Missing operation'));
-      expect(visible.single.amountInMinorUnits, 101);
-
-      await source.close();
-      open();
-      final result = await sharing.loadExpenses(sharedGroup);
-      final cached = result.getOrElse((_) => throw StateError('Missing offline cache'));
-      expect(cached.single.amountInMinorUnits, 101);
-    });
+    }
 
     test('a queued shared operation survives restart, is replayed once and disappears on revocation', () async {
       final attempts = <DatabaseRow>[];
