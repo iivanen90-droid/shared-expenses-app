@@ -444,8 +444,10 @@ void main() {
         await addExpense(group);
         reply = (_) async => const Right(2);
         await expectSync(success: true);
-        expect(uploads.last['p_revision'], 1);
-        final snapshot = uploads.last['p_snapshot'] as DatabaseRow;
+        final upload = uploads.last;
+        final revision = upload['p_revision'];
+        final snapshot = upload['p_snapshot'] as DatabaseRow;
+        expect(revision, 1);
         expect(snapshot['operations'], hasLength(1));
         final pending = await source.pendingGroups('a');
         expect(pending, isEmpty);
@@ -460,7 +462,12 @@ void main() {
         await expectSync(success: true);
         final pending = await singlePendingGroup('a');
         expect(pending.syncRevision, 1);
-        expect(pending.pendingChangeId, isNot(uploads.single['p_change']));
+        final upload = uploads.single;
+        final uploadedChangeId = upload['p_change'] as String;
+        final pendingChangeId = pending.pendingChangeId;
+        expect(pendingChangeId, isNotNull);
+        expect(pendingChangeId, isNotEmpty);
+        expect(pendingChangeId, isNot(uploadedChangeId));
       });
 
       test('an empty download after an account switch does not report success or upload', () async {
@@ -518,14 +525,16 @@ void main() {
         final group = await create();
         final categoryId = await addCategorizedExpense(group);
         await expectSync(success: true);
-        final payload = uploads.single['p_snapshot'] as DatabaseRow;
+        final upload = uploads.single;
+        final payload = upload['p_snapshot'] as DatabaseRow;
         final operations = payload['operations'] as List;
         final operation = operations.single as DatabaseRow;
         operation['id'] = 'another-operation';
         final row = <String, dynamic>{...payload, 'id': 'another-device', 'revision': 1, 'deleted': false};
         rows.add(row);
         await expectSync(success: true);
-        final result = await groups.watchGroups().first;
+        final stream = groups.watchGroups();
+        final result = await stream.first;
         final visible = result.getOrElse((_) => throw StateError('Read failed'));
         final imported = visible.firstWhere((item) => item.stableId == 'another-device');
         expect(imported.participantKeys, [0, 1]);
@@ -559,7 +568,8 @@ void main() {
 
         reply = (_) async => const Right(2);
         await expectSync(success: true);
-        final changed = uploads.last['p_snapshot'] as DatabaseRow;
+        final updateUpload = uploads.last;
+        final changed = updateUpload['p_snapshot'] as DatabaseRow;
         final operations = changed['operations'] as List;
         final updated = operations.single as DatabaseRow;
         expect(updated['id'], 'bus');
@@ -568,7 +578,8 @@ void main() {
         await storage.remove(group, operation);
         reply = (_) async => const Right(3);
         await expectSync(success: true);
-        final cleared = uploads.last['p_snapshot'] as DatabaseRow;
+        final removalUpload = uploads.last;
+        final cleared = removalUpload['p_snapshot'] as DatabaseRow;
         expect(cleared['operations'], isEmpty);
       });
 
@@ -576,8 +587,11 @@ void main() {
         final group = await create();
         await local.deletePersonalGroup(group);
         await expectSync(success: true);
-        expect(uploads.single['p_snapshot'], isNull);
-        final visible = await groups.watchGroups().first;
+        final upload = uploads.single;
+        final snapshot = upload['p_snapshot'];
+        expect(snapshot, isNull);
+        final stream = groups.watchGroups();
+        final visible = await stream.first;
         final groupsAfterRemoval = visible.getOrElse((_) => throw StateError('Read failed'));
         expect(groupsAfterRemoval, isEmpty);
         final queue = await source.pendingGroups('a');

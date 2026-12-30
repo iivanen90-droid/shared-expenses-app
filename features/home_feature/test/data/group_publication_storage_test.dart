@@ -227,20 +227,26 @@ void main() {
         await started.future;
         await sharing.refreshGroups();
         final revoked = await source.getGroupById(sharedGroup.id);
-        expect(revoked?.belongsTo(account), isFalse);
+        expect(revoked, isNotNull);
+        final hasAccessAfterRevocation = revoked!.belongsTo(account);
+        expect(hasAccessAfterRevocation, isFalse);
 
         response.complete();
         final result = await stale;
         final hidden = await source.getGroupById(sharedGroup.id);
-        expect(hidden?.belongsTo(account), isFalse);
+        expect(hidden, isNotNull);
+        final hasAccessAfterResponse = hidden!.belongsTo(account);
+        expect(hasAccessAfterResponse, isFalse);
         expect(result, isNull);
-        expect(hidden?.queuedOperations, queued);
+        expect(hidden.queuedOperations, queued);
 
         memberships.add(row);
         await sharing.refreshGroups();
         final restored = await source.getGroupById(sharedGroup.id);
-        expect(restored?.belongsTo(account), isTrue);
-        expect(restored?.queuedOperations, queued);
+        expect(restored, isNotNull);
+        final hasRestoredAccess = restored!.belongsTo(account);
+        expect(hasRestoredAccess, isTrue);
+        expect(restored.queuedOperations, queued);
       });
     }
 
@@ -276,7 +282,8 @@ void main() {
 
         final result = await sharing.addExpense(sharedGroup, expense);
         if (kind == DatabaseFailureKind.conflict) {
-          final failure = result.swap().toNullable();
+          final failureResult = result.swap();
+          final failure = failureResult.toNullable();
           expect(failure?.operationConflict, isTrue);
           return;
         }
@@ -382,8 +389,10 @@ void main() {
       memberships.clear();
       await sharing.refreshGroups();
       final revoked = await source.getGroupById(1);
-      expect(revoked?.belongsTo('owner'), isFalse);
-      expect(revoked?.sharedOperations, isNull);
+      expect(revoked, isNotNull);
+      final hasAccess = revoked!.belongsTo('owner');
+      expect(hasAccess, isFalse);
+      expect(revoked.sharedOperations, isNull);
     });
 
     test('an offline owner edit is saved locally and retried before loading operations', () async {
@@ -421,7 +430,8 @@ void main() {
       );
       const edit = PreparedGroupEdit(updatedGroup: updated, updatedIndices: {});
       final result = await sharing.saveEdit(sharedGroup, edit);
-      expect(result.toNullable()?.name, 'Updated');
+      final savedGroup = result.getOrElse((_) => throw StateError('Edit failed'));
+      expect(savedGroup.name, 'Updated');
       await source.close();
       open();
       final pending = await source.getGroupById(1);
