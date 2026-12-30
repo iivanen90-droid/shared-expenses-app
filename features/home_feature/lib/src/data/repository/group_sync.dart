@@ -78,7 +78,9 @@ final class GroupSync {
         categoryIds[key] = category.id;
       }
       final pulled = await _pull(account, categoryIds);
+      if (_database.currentUserId != account) return false;
       final pushed = await _push(account, categories);
+      if (_database.currentUserId != account) return false;
       return pulled && pushed;
     } on Object {
       // A failed pass never invalidates a committed local save.
@@ -88,13 +90,13 @@ final class GroupSync {
 
   Future<bool> _push(String account, Map<int, ExpenseCategory> categories) async {
     final pending = await _local.pendingGroups(account);
+    if (_database.currentUserId != account) return false;
     var complete = true;
     for (final entry in pending) {
-      if (_database.currentUserId != account) return false;
       try {
         final snapshot = await _local.snapshot(entry);
-        if (snapshot == null) continue;
         if (_database.currentUserId != account) return false;
+        if (snapshot == null) continue;
         final group = snapshot.group;
         DatabaseRow? payload;
         if (!group.deleted) {
@@ -111,18 +113,19 @@ final class GroupSync {
             'p_snapshot': payload,
           },
         );
+        if (_database.currentUserId != account) return false;
         final revision = result.toNullable();
         final expectedRevision = group.syncRevision + 1;
         if (revision is! int || revision != expectedRevision) {
           complete = false;
           continue;
         }
-        if (_database.currentUserId != account) return false;
         await _local.acknowledge(group, revision);
       } on Object {
         // Keep this entry pending without blocking unrelated groups.
         complete = false;
       }
+      if (_database.currentUserId != account) return false;
     }
     return complete;
   }
@@ -130,12 +133,12 @@ final class GroupSync {
   Future<bool> _pull(String account, Map<String, int> categoryIds) async {
     if (_database.currentUserId != account) return false;
     final result = await _database.call(function: 'list_personal_groups', parameters: {'p_account': account});
+    if (_database.currentUserId != account) return false;
     final rows = result.toNullable();
     if (rows is! List) throw StateError('Group list unavailable');
 
     var complete = true;
     for (final item in rows) {
-      if (_database.currentUserId != account) return false;
       try {
         final row = item as DatabaseRow;
         final id = row['id'] as String;
@@ -147,6 +150,7 @@ final class GroupSync {
       } on Object {
         complete = false;
       }
+      if (_database.currentUserId != account) return false;
     }
     return complete;
   }

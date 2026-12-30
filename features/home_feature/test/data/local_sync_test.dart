@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:core/core.dart';
@@ -449,6 +450,32 @@ void main() {
         final pending = await singlePendingGroup('a');
         expect(pending.syncRevision, 1);
         expect(pending.pendingChangeId, isNot(uploads.single['p_change']));
+      });
+
+      test('an empty download after an account switch does not report success or upload', () async {
+        await create();
+        final before = await singlePendingGroup('a');
+        final started = Completer<void>();
+        final response = Completer<void>();
+        when(() => remote.call(function: 'list_personal_groups', parameters: {'p_account': 'a'})).thenAnswer((_) async {
+          started.complete();
+          await response.future;
+          return const Right([]);
+        });
+
+        final syncing = worker.synchronize('a');
+        await started.future;
+        account = 'b';
+        response.complete();
+        final completed = await syncing;
+
+        expect(completed, isFalse);
+        expect(uploads, isEmpty);
+        account = 'a';
+        final after = await singlePendingGroup('a');
+        expect(after.pendingChangeId, before.pendingChangeId);
+        expect(after.inFlightChangeId, isNull);
+        expect(after.syncRevision, before.syncRevision);
       });
 
       test('a late response after switching accounts cannot acknowledge or download', () async {
