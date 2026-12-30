@@ -25,7 +25,11 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
     final group = groups.get(expectedGroup.id);
     if (group == null) throw StateError('Expense group changed');
     if (group.stableId != expectedGroup.stableId) throw StateError('Expense group changed');
-    if (!group.belongsTo(_groups.currentAccount)) throw StateError('Group unavailable');
+    final accountId = _groups.currentAccount;
+    final hasAccess = group.belongsTo(accountId);
+    if (!hasAccess) {
+      throw StateError('Group unavailable');
+    }
     if (group.ownerId != expectedGroup.ownerId) throw StateError('Group account changed');
 
     final expenses = database.box<GroupExpenseRecord>();
@@ -52,7 +56,11 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
       if (group == null) throw StateError('Expense group changed');
       if (group.sharedAccountId.isNotEmpty) throw StateError('Expense group changed');
 
-      if (!group.belongsTo(_groups.currentAccount)) throw StateError('Group unavailable');
+      final accountId = _groups.currentAccount;
+      final hasAccess = group.belongsTo(accountId);
+      if (!hasAccess) {
+        throw StateError('Group unavailable');
+      }
       if (group.ownerId != expectedGroup.ownerId) {
         throw StateError('Group account changed');
       }

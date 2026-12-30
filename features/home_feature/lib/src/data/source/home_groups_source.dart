@@ -40,7 +40,9 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
       // Existing personal groups can contain edits and operations not covered by the old create RPC.
       final box = database.box<HomeGroupRecord>();
       final stableId = HomeGroupRecord_.stableId;
-      final missingId = stableId.equals('').or(stableId.isNull());
+      final emptyStableId = stableId.equals('');
+      final nullStableId = stableId.isNull();
+      final missingId = emptyStableId.or(nullStableId);
       final missingChangeId = HomeGroupRecord_.pendingChangeId.isNull();
       final needsMigration = missingId.or(missingChangeId);
       final queryBuilder = box.query(needsMigration);
@@ -96,7 +98,9 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
       if (account != currentAccount) return;
       final box = database.box<HomeGroupRecord>();
       final owner = HomeGroupRecord_.ownerId;
-      final condition = owner.equals('').or(owner.isNull());
+      final emptyOwner = owner.equals('');
+      final nullOwner = owner.isNull();
+      final condition = emptyOwner.or(nullOwner);
       final queryBuilder = box.query(condition);
       final guests = queryBuilder.build();
       try {
@@ -138,7 +142,11 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
   Future<HomeGroupRecord> insert(HomeGroupRecord group) async {
     final database = await openDatabase();
     final box = database.box<HomeGroupRecord>();
-    if (!group.belongsTo(currentAccount)) throw StateError('Group unavailable');
+    final accountId = currentAccount;
+    final hasAccess = group.belongsTo(accountId);
+    if (!hasAccess) {
+      throw StateError('Group unavailable');
+    }
     group.pendingChangeId = '';
     group.markPending();
     group.id = box.put(group, mode: PutMode.insert);
@@ -160,7 +168,11 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
       final stored = box.get(group.id);
       if (stored == null) return;
 
-      if (!stored.belongsTo(currentAccount)) return;
+      final accountId = currentAccount;
+      final hasAccess = stored.belongsTo(accountId);
+      if (!hasAccess) {
+        return;
+      }
       if (stored.ownerId != group.ownerId) return;
       if (stored.sharedAccountId.isNotEmpty) return;
       // An older response must never acknowledge a newer edit or expense.
@@ -187,7 +199,11 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
         return const Left(GroupEditFailure.unavailable);
       }
 
-      if (!stored.belongsTo(currentAccount)) return const Left(GroupEditFailure.unavailable);
+      final accountId = currentAccount;
+      final hasAccess = stored.belongsTo(accountId);
+      if (!hasAccess) {
+        return const Left(GroupEditFailure.unavailable);
+      }
 
       if (!_matchesOriginal(stored, expected)) {
         return const Left(GroupEditFailure.conflict);
