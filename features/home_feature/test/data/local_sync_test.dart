@@ -389,19 +389,27 @@ void main() {
         expect(snapshot['operations'], hasLength(1));
       });
 
+      Future<void> expectSync({required bool success}) async {
+        final completed = await worker.synchronize('a');
+        expect(completed, success);
+      }
+
+      Future<void> addExpense(HomeGroup group) async {
+        final result = await expenses.add(group, expense);
+        expect(result.isRight(), isTrue);
+      }
+
       test('a lost response replays the same snapshot after restart', () async {
         final group = await create();
         await addCategorizedExpense(group);
         reply = (_) async => const Left(DatabaseFailure(DatabaseFailureKind.connection));
-        final first = await worker.synchronize('a');
-        expect(first, isFalse);
+        await expectSync(success: false);
 
         await source.close();
         open();
         connect();
         reply = (_) async => const Right(1);
-        final retry = await worker.synchronize('a');
-        expect(retry, isTrue);
+        await expectSync(success: true);
         expect(uploads, hasLength(2));
         expect(uploads.last, uploads.first);
         final queue = await source.pendingGroups('a');
@@ -411,19 +419,19 @@ void main() {
       test('a lost acknowledgement followed by an edit advances only the confirmed revision', () async {
         final group = await create();
         reply = (_) async => const Left(DatabaseFailure(DatabaseFailureKind.connection));
-        await worker.synchronize('a');
+        await expectSync(success: false);
         final request = uploads.single;
+        final original = request['p_snapshot'] as DatabaseRow;
         rows.add({
-          ...request['p_snapshot'] as DatabaseRow,
+          ...original,
           'id': group.stableId,
           'revision': 1,
           'change_id': request['p_change'],
           'deleted': false,
         });
-        await expenses.add(group, expense);
+        await addExpense(group);
         reply = (_) async => const Right(2);
-        final complete = await worker.synchronize('a');
-        expect(complete, isTrue);
+        await expectSync(success: true);
         expect(uploads.last['p_revision'], 1);
         final snapshot = uploads.last['p_snapshot'] as DatabaseRow;
         expect(snapshot['operations'], hasLength(1));
@@ -434,10 +442,10 @@ void main() {
       test('an edit during upload keeps the next change on the acknowledged revision', () async {
         final group = await create();
         reply = (_) async {
-          await expenses.add(group, expense);
+          await addExpense(group);
           return const Right(1);
         };
-        await worker.synchronize('a');
+        await expectSync(success: true);
         final pending = await singlePendingGroup('a');
         expect(pending.syncRevision, 1);
         expect(pending.pendingChangeId, isNot(uploads.single['p_change']));
@@ -449,8 +457,7 @@ void main() {
           account = 'b';
           return const Right(1);
         };
-        final complete = await worker.synchronize('a');
-        expect(complete, isFalse);
+        await expectSync(success: false);
         account = 'a';
         final pending = await singlePendingGroup('a');
         expect(pending.syncRevision, 0);
@@ -458,11 +465,10 @@ void main() {
 
       test('a version conflict keeps local operations even when the server returns a tombstone', () async {
         final group = await create();
-        await expenses.add(group, expense);
+        await addExpense(group);
         rows.add({'id': group.stableId, 'revision': 2, 'deleted': true});
         reply = (_) async => const Left(DatabaseFailure(DatabaseFailureKind.conflict));
-        final complete = await worker.synchronize('a');
-        expect(complete, isFalse);
+        await expectSync(success: false);
         final loaded = await expenses.load(group);
         final records = loaded.getOrElse((_) => throw StateError('Read failed'));
         expect(records.single.stableId, 'bus');
@@ -473,15 +479,14 @@ void main() {
       test('pull restores participant keys, operations and categories then applies remote removals', () async {
         final group = await create();
         final categoryId = await addCategorizedExpense(group);
-        await worker.synchronize('a');
+        await expectSync(success: true);
         final payload = uploads.single['p_snapshot'] as DatabaseRow;
         final operations = payload['operations'] as List;
         final operation = operations.single as DatabaseRow;
         operation['id'] = 'another-operation';
         final row = <String, dynamic>{...payload, 'id': 'another-device', 'revision': 1, 'deleted': false};
         rows.add(row);
-        final restored = await worker.synchronize('a');
-        expect(restored, isTrue);
+        await expectSync(success: true);
         final result = await groups.watchGroups().first;
         final visible = result.getOrElse((_) => throw StateError('Read failed'));
         final imported = visible.firstWhere((item) => item.stableId == 'another-device');
@@ -492,12 +497,13 @@ void main() {
         expect(records.single.amountInMinorUnits, 321);
 
         rows[0] = {...row, 'revision': 2, 'operations': []};
-        await worker.synchronize('a');
+        await expectSync(success: true);
         final cleared = await expenses.load(imported);
-        expect(cleared.toNullable(), isEmpty);
+        final remaining = cleared.getOrElse((_) => throw StateError('Read failed'));
+        expect(remaining, isEmpty);
 
         rows[0] = {'id': imported.stableId, 'revision': 3, 'deleted': true};
-        await worker.synchronize('a');
+        await expectSync(success: true);
         final lookup = await groups.getGroupById(imported.id);
         expect(lookup.isRight(), isTrue);
         expect(lookup.toNullable(), isNull);
@@ -505,8 +511,8 @@ void main() {
 
       test('updating and removing a personal operation sends the new snapshot with its original identity', () async {
         final group = await create();
-        await expenses.add(group, expense);
-        await worker.synchronize('a');
+        await addExpense(group);
+        await expectSync(success: true);
         final storage = BoxGroupExpensesSource(groups: source);
         final records = await storage.load(group);
         final operation = records.single;
@@ -514,7 +520,7 @@ void main() {
         await storage.update(group, operation);
 
         reply = (_) async => const Right(2);
-        await worker.synchronize('a');
+        await expectSync(success: true);
         final changed = uploads.last['p_snapshot'] as DatabaseRow;
         final operations = changed['operations'] as List;
         final updated = operations.single as DatabaseRow;
@@ -523,7 +529,7 @@ void main() {
 
         await storage.remove(group, operation);
         reply = (_) async => const Right(3);
-        await worker.synchronize('a');
+        await expectSync(success: true);
         final cleared = uploads.last['p_snapshot'] as DatabaseRow;
         expect(cleared['operations'], isEmpty);
       });
@@ -531,10 +537,11 @@ void main() {
       test('local deletion sends a tombstone and hides the group', () async {
         final group = await create();
         await local.deletePersonalGroup(group);
-        await worker.synchronize('a');
+        await expectSync(success: true);
         expect(uploads.single['p_snapshot'], isNull);
         final visible = await groups.watchGroups().first;
-        expect(visible.toNullable(), isEmpty);
+        final groupsAfterRemoval = visible.getOrElse((_) => throw StateError('Read failed'));
+        expect(groupsAfterRemoval, isEmpty);
         final queue = await source.pendingGroups('a');
         expect(queue, isEmpty);
       });
