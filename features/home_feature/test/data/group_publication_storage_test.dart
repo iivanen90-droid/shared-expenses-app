@@ -225,6 +225,44 @@ void main() {
       });
     }
 
+    test('an older load cannot erase an operation confirmed while it was pending', () async {
+      final started = Completer<void>();
+      final response = Completer<void>();
+      when(
+        () => database.call(
+          function: 'load_shared_operations',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((_) async {
+        if (started.isCompleted) return offline;
+        started.complete();
+        await response.future;
+        return const Right([]);
+      });
+      when(
+        () => database.call(
+          function: 'add_shared_operation',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((_) async => const Right({'status': 'ok'}));
+
+      final loading = sharing.loadExpenses(sharedGroup);
+      await started.future;
+      final expense = _coffeeExpense(101);
+      final added = await sharing.addExpense(sharedGroup, expense);
+      expect(added.isRight(), isTrue);
+      response.complete();
+      final loaded = await loading;
+      final visible = loaded.getOrElse((_) => throw StateError('Missing operation'));
+      expect(visible.single.amountInMinorUnits, 101);
+
+      await source.close();
+      open();
+      final result = await sharing.loadExpenses(sharedGroup);
+      final cached = result.getOrElse((_) => throw StateError('Missing offline cache'));
+      expect(cached.single.amountInMinorUnits, 101);
+    });
+
     test('a queued shared operation survives restart, is replayed once and disappears on revocation', () async {
       final attempts = <DatabaseRow>[];
       when(
@@ -238,7 +276,8 @@ void main() {
         if (attempts.length == 1) return offline;
         return const Right({'status': 'ok'});
       });
-      final added = await sharing.addExpense(sharedGroup, _coffeeExpense(101));
+      final expense = _coffeeExpense(101);
+      final added = await sharing.addExpense(sharedGroup, expense);
       expect(added.isRight(), isTrue);
       await source.close();
       open();

@@ -168,7 +168,7 @@ final class SharedGroupsLocalSource {
     return rows.cast<DatabaseRow>().toList();
   }
 
-  Future<HomeGroupRecord> updateShared(HomeGroup group, void Function(HomeGroupRecord) update) async {
+  Future<HomeGroupRecord> _updateShared(HomeGroup group, void Function(HomeGroupRecord) update) async {
     final database = await _groups.openDatabase();
     return database.write(() {
       final box = database.box<HomeGroupRecord>();
@@ -180,8 +180,26 @@ final class SharedGroupsLocalSource {
     });
   }
 
+  Future<List<DatabaseRow>> cacheOperations(HomeGroup group, List<DatabaseRow> rows) async {
+    final receivedIds = rows.map((row) => row['id']).toSet();
+    final additional = <DatabaseRow>[];
+    await _updateShared(group, (record) {
+      // Shared operations are append-only. Preserve acknowledgements and refreshes
+      // committed after this request started, including their offline representation.
+      final cached = operations(record.sharedOperations);
+      final newer = cached.where((item) => !receivedIds.contains(item['id'])).toList();
+      final merged = [...newer, ...rows];
+      record.sharedOperations = jsonEncode(merged);
+
+      final pending = operations(record.queuedOperations);
+      additional.addAll(pending);
+      additional.addAll(newer);
+    });
+    return additional;
+  }
+
   Future<HomeGroupRecord> queueOperation(HomeGroup group, DatabaseRow row) {
-    return updateShared(group, (record) {
+    return _updateShared(group, (record) {
       final pending = operations(record.queuedOperations);
       final duplicate = pending.any((item) => item['id'] == row['id']);
       if (duplicate) throw StateError('Duplicate operation');
@@ -191,7 +209,7 @@ final class SharedGroupsLocalSource {
   }
 
   Future<void> finishOperation(HomeGroup group, DatabaseRow row, {required bool accepted}) async {
-    await updateShared(group, (record) {
+    await _updateShared(group, (record) {
       final pending = operations(record.queuedOperations);
       pending.removeWhere((item) => item['id'] == row['id']);
       record.queuedOperations = jsonEncode(pending);
@@ -219,7 +237,7 @@ final class SharedGroupsLocalSource {
   }
 
   Future<HomeGroupRecord> queueEdit(HomeGroup original, HomeGroup updated) {
-    return updateShared(original, (record) {
+    return _updateShared(original, (record) {
       if (!record.sharedAdmin) throw const PublicationPermissionFailure();
       record.name = updated.name;
       record.emoji = updated.emoji;

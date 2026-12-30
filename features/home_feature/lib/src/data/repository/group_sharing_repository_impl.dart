@@ -322,27 +322,34 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
       final result = await _remote.operations(group.stableId);
       if (currentUserId != account) return const Left(ExpensesStorageFailure());
       final rows = result.toNullable();
-      final stored = await _local.readShared(group);
+      final List<DatabaseRow> localRows;
+      final received = <GroupExpense>[];
       if (rows == null) {
         final failure = result.swap().toNullable();
         if (failure != GroupSharingFailure.connection) return const Left(ExpensesStorageFailure());
+        final stored = await _local.readShared(group);
         if (stored.sharedOperations == null) return const Left(ExpensesStorageFailure());
+        final cached = _local.operations(stored.sharedOperations);
+        final pending = _local.operations(stored.queuedOperations);
+        localRows = [...pending, ...cached];
+      } else {
+        // Validate the response before replacing a usable offline cache.
+        for (final row in rows) {
+          final expense = _mapper.fromOperation(group, row);
+          received.add(expense);
+        }
+        localRows = await _local.cacheOperations(group, rows);
       }
+      if (currentUserId != account) return const Left(ExpensesStorageFailure());
 
-      final cached = rows ?? _local.operations(stored.sharedOperations);
-      final pending = _local.operations(stored.queuedOperations);
       final expenses = <String, GroupExpense>{};
-      for (final row in [...pending, ...cached]) {
+      for (final row in localRows) {
         final expense = _mapper.fromOperation(group, row);
         expenses[expense.stableId] = expense;
       }
-      if (currentUserId != account) return const Left(ExpensesStorageFailure());
-      if (rows != null) {
-        await _local.updateShared(group, (record) {
-          record.sharedOperations = jsonEncode(rows);
-        });
+      for (final expense in received) {
+        expenses[expense.stableId] = expense;
       }
-      if (currentUserId != account) return const Left(ExpensesStorageFailure());
       return Right(List.unmodifiable(expenses.values));
     } on Object {
       return const Left(ExpensesStorageFailure());
