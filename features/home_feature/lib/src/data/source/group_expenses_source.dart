@@ -21,19 +21,20 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
   @override
   Future<List<GroupExpenseRecord>> load(HomeGroup expectedGroup) async {
     final database = await _groups.openDatabase();
-    final group = database.box<HomeGroupRecord>().get(expectedGroup.id);
+    final groups = database.box<HomeGroupRecord>();
+    final group = groups.get(expectedGroup.id);
     if (group == null || group.stableId != expectedGroup.stableId) {
       throw StateError('Expense group changed');
     }
     if (!group.belongsTo(_groups.currentAccount)) throw StateError('Group unavailable');
     if (group.ownerId != expectedGroup.ownerId) throw StateError('Group account changed');
 
-    final query = database
-        .box<GroupExpenseRecord>()
-        .query(GroupExpenseRecord_.groupStableId.equals(group.stableId))
-        .order(GroupExpenseRecord_.day, flags: Order.descending)
-        .order(GroupExpenseRecord_.id, flags: Order.descending)
-        .build();
+    final expenses = database.box<GroupExpenseRecord>();
+    final condition = GroupExpenseRecord_.groupStableId.equals(group.stableId);
+    final queryBuilder = expenses.query(condition);
+    queryBuilder.order(GroupExpenseRecord_.day, flags: Order.descending);
+    queryBuilder.order(GroupExpenseRecord_.id, flags: Order.descending);
+    final query = queryBuilder.build();
     try {
       return query.find();
     } finally {
@@ -108,7 +109,8 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
       }
       final categoryId = expense.categoryId;
       if (categoryId != null) {
-        final category = database.box<ExpenseCategoryRecord>().get(categoryId);
+        final categories = database.box<ExpenseCategoryRecord>();
+        final category = categories.get(categoryId);
         if (category == null || category.isRemoved) {
           expense.categoryId = null;
           expense.categoryEmoji = uncategorizedExpenseEmoji;
@@ -116,7 +118,8 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
           expense.categoryEmoji = category.emoji;
         }
       }
-      database.box<GroupExpenseRecord>().put(expense, mode: PutMode.insert);
+      final expenses = database.box<GroupExpenseRecord>();
+      expenses.put(expense, mode: PutMode.insert);
       if (group.ownerId.isNotEmpty) {
         group.markPending();
         groups.put(group, mode: PutMode.update);

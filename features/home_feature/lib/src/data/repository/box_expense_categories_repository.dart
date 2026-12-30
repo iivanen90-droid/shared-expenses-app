@@ -152,7 +152,9 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
         }
 
         final expenses = database.box<GroupExpenseRecord>();
-        final query = expenses.query(GroupExpenseRecord_.categoryId.equals(id)).build();
+        final condition = GroupExpenseRecord_.categoryId.equals(id);
+        final queryBuilder = expenses.query(condition);
+        final query = queryBuilder.build();
         try {
           final linked = query.find();
           if (linked.isNotEmpty) {
@@ -184,7 +186,8 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
   List<HomeGroupRecord> _affectedGroups(Box<HomeGroupRecord> groups, List<GroupExpenseRecord> expenses) {
     final ids = expenses.map((expense) => expense.groupStableId).toSet();
     final affected = <HomeGroupRecord>[];
-    for (final group in groups.getAll()) {
+    final records = groups.getAll();
+    for (final group in records) {
       if (!ids.contains(group.stableId)) continue;
       // Keep the snapshot frozen until publication finishes.
       if (group.sharedAccountId.isNotEmpty && !group.isShared) throw const _CategoryInUseElsewhere();

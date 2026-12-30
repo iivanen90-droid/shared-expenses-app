@@ -32,9 +32,11 @@ final class SharedGroupsLocalSource {
         final expenseBox = database.box<GroupExpenseRecord>();
         final groupStableId = group.stableId;
         final condition = GroupExpenseRecord_.groupStableId.equals(groupStableId);
-        final query = expenseBox.query(condition).build();
+        final queryBuilder = expenseBox.query(condition);
+        final query = queryBuilder.build();
         try {
-          operations.addAll(query.find());
+          final records = query.find();
+          operations.addAll(records);
         } finally {
           query.close();
         }
@@ -52,7 +54,9 @@ final class SharedGroupsLocalSource {
     return database.write(() {
       if (!isCurrentAccount()) throw const PublicationPermissionFailure();
       final box = database.box<HomeGroupRecord>();
-      final query = box.query(HomeGroupRecord_.stableId.equals(remoteGroup.stableId)).build();
+      final condition = HomeGroupRecord_.stableId.equals(remoteGroup.stableId);
+      final queryBuilder = box.query(condition);
+      final query = queryBuilder.build();
       try {
         final existing = query.findUnique();
         if (existing != null) {
@@ -65,7 +69,9 @@ final class SharedGroupsLocalSource {
             return existing;
           }
           final pending = existing.pendingChangeId;
-          if (existing.sharedAccountId.isEmpty && pending != null && pending.isNotEmpty) {
+          final isPersonal = existing.sharedAccountId.isEmpty;
+          final hasPendingChanges = pending != null && pending.isNotEmpty;
+          if (isPersonal && hasPendingChanges) {
             throw StateError('Local changes pending');
           }
           remoteGroup.id = existing.id;

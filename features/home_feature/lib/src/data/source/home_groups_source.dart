@@ -38,12 +38,16 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
       opened = database;
       // Existing personal groups can contain edits and operations not covered by the old create RPC.
       final box = database.box<HomeGroupRecord>();
-      final missingId = HomeGroupRecord_.stableId.equals('').or(HomeGroupRecord_.stableId.isNull());
-      final needsMigration = missingId.or(HomeGroupRecord_.pendingChangeId.isNull());
-      final legacyGroups = box.query(needsMigration).build();
+      final stableId = HomeGroupRecord_.stableId;
+      final missingId = stableId.equals('').or(stableId.isNull());
+      final missingChangeId = HomeGroupRecord_.pendingChangeId.isNull();
+      final needsMigration = missingId.or(missingChangeId);
+      final queryBuilder = box.query(needsMigration);
+      final legacyGroups = queryBuilder.build();
       try {
         database.write(() {
-          for (final group in legacyGroups.find()) {
+          final records = legacyGroups.find();
+          for (final group in records) {
             if (group.stableId.isEmpty) group.stableId = const Uuid().v4();
             group.pendingChangeId = '';
             if (group.sharedAccountId.isEmpty && group.ownerId.isNotEmpty) {
@@ -68,11 +72,13 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
 
   @override
   Stream<List<HomeGroupRecord>> watchGroups() async* {
-    final box = (await openDatabase()).box<HomeGroupRecord>();
+    final database = await openDatabase();
+    final box = database.box<HomeGroupRecord>();
     Query<HomeGroupRecord>? activeQuery;
     try {
-      final ordered = box.query().order(HomeGroupRecord_.id, flags: Order.descending);
-      final changes = ordered.watch(triggerImmediately: true);
+      final queryBuilder = box.query();
+      queryBuilder.order(HomeGroupRecord_.id, flags: Order.descending);
+      final changes = queryBuilder.watch(triggerImmediately: true);
       yield* changes.map((query) {
         activeQuery = query;
         return query.find();
@@ -90,9 +96,12 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
       if (account != currentAccount) return;
       final box = database.box<HomeGroupRecord>();
       final owner = HomeGroupRecord_.ownerId;
-      final guests = box.query(owner.equals('').or(owner.isNull())).build();
+      final condition = owner.equals('').or(owner.isNull());
+      final queryBuilder = box.query(condition);
+      final guests = queryBuilder.build();
       try {
-        for (final group in guests.find()) {
+        final records = guests.find();
+        for (final group in records) {
           if (group.isShared || group.sharedAccountId.isNotEmpty) continue;
           group.ownerId = account;
           group.markPending();
@@ -113,7 +122,10 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
     final owned = HomeGroupRecord_.ownerId.equals(account);
     final personal = HomeGroupRecord_.sharedAccountId.equals('');
     final pending = HomeGroupRecord_.pendingChangeId.notEquals('');
-    final query = database.box<HomeGroupRecord>().query(owned.and(personal).and(pending)).build();
+    final box = database.box<HomeGroupRecord>();
+    final condition = owned.and(personal).and(pending);
+    final queryBuilder = box.query(condition);
+    final query = queryBuilder.build();
     try {
       return query.find();
     } finally {
@@ -123,7 +135,8 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
 
   @override
   Future<HomeGroupRecord> insert(HomeGroupRecord group) async {
-    final box = (await openDatabase()).box<HomeGroupRecord>();
+    final database = await openDatabase();
+    final box = database.box<HomeGroupRecord>();
     if (!group.belongsTo(currentAccount)) throw StateError('Group unavailable');
     group.pendingChangeId = '';
     group.markPending();
@@ -132,7 +145,11 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
   }
 
   @override
-  Future<HomeGroupRecord?> getGroupById(int id) async => (await openDatabase()).box<HomeGroupRecord>().get(id);
+  Future<HomeGroupRecord?> getGroupById(int id) async {
+    final database = await openDatabase();
+    final box = database.box<HomeGroupRecord>();
+    return box.get(id);
+  }
 
   @override
   Future<void> updateRemoteState(HomeGroupRecord group) async {

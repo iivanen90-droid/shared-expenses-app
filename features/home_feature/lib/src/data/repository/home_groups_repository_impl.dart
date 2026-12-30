@@ -30,7 +30,8 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
   List<HomeGroup> _visibleGroups(List<HomeGroupRecord> groups) {
     final account = _account;
     final visible = groups.where((group) => group.belongsTo(account));
-    return List.unmodifiable(visible.map(_mapper.toDomain));
+    final mapped = visible.map(_mapper.toDomain);
+    return List.unmodifiable(mapped);
   }
 
   @override
@@ -74,7 +75,8 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
         unawaited(_sharing?.refreshGroups());
       }
 
-      final visible = _source.watchGroups().map(_visibleGroups);
+      final groups = _source.watchGroups();
+      final visible = groups.map(_visibleGroups);
       yield* visible.transform(
         StreamTransformer.fromHandlers(
           handleData: (groups, sink) => sink.add(Right(groups)),
