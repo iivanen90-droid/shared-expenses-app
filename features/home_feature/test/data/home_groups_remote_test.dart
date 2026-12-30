@@ -64,7 +64,7 @@ void main() {
     });
     final saved = await createGroup();
     expect(saved.remoteState, GroupRemoteState.uploaded);
-    expect(local.records.single.remoteState, 'uploaded');
+    expect(local.records.single.remoteState, GroupRemoteState.uploaded.name);
     await remote.create(local.records.single);
     expect(payloads, hasLength(2));
     expect(payloads[0], payloads[1]);
@@ -122,7 +122,7 @@ void main() {
     final saved = await createGroup();
     expect(saved.remoteState, GroupRemoteState.notConfirmed);
     expect(local.records, hasLength(1));
-    expect(local.records.single.remoteState, 'pending');
+    expect(local.records.single.remoteState, GroupRemoteState.pending.name);
   });
 
   test('unexpected server response never marks a group uploaded', () async {

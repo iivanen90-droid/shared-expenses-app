@@ -2,6 +2,7 @@ import 'package:home_feature/objectbox.g.dart';
 import 'package:home_feature/src/data/model/group_expense_record.dart';
 import 'package:home_feature/src/data/model/home_group_record.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
+import 'package:home_feature/src/domain/entity/home_group.dart';
 
 final class PublicationPermissionFailure implements Exception {
   const PublicationPermissionFailure();
@@ -42,7 +43,7 @@ final class SharedGroupsLocalSource {
         }
         group.ownerId = account;
         group.sharedAccountId = account;
-        group.remoteState = 'pending';
+        group.remoteState = GroupRemoteState.pending.name;
         box.put(group, mode: PutMode.update);
       }
       return (group: group, operations: operations);

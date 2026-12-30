@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:core/core.dart';
 import 'package:home_feature/src/domain/entity/group_edit.dart';
+import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/objectbox.g.dart';
 import 'package:home_feature/src/data/model/home_group_record.dart';
 import 'package:home_feature/src/data/model/group_expense_record.dart';
@@ -52,7 +53,7 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
             group.pendingChangeId = '';
             final isOwnedPersonalGroup = group.sharedAccountId.isEmpty && group.ownerId.isNotEmpty;
             if (isOwnedPersonalGroup) group.markPending();
-            if (group.remoteState.isEmpty) group.remoteState = 'localOnly';
+            if (group.remoteState.isEmpty) group.remoteState = GroupRemoteState.localOnly.name;
             box.put(group, mode: PutMode.update);
           }
         });
@@ -164,7 +165,7 @@ final class BoxHomeGroupsSource implements HomeGroupsSource {
       if (stored.sharedAccountId.isNotEmpty) return;
       // An older response must never acknowledge a newer edit or expense.
       if (stored.pendingChangeId != group.pendingChangeId) return;
-      if (group.remoteState == 'uploaded') stored.pendingChangeId = '';
+      if (group.remoteState == GroupRemoteState.uploaded.name) stored.pendingChangeId = '';
       stored.remoteState = group.remoteState;
       box.put(stored, mode: PutMode.update);
     });

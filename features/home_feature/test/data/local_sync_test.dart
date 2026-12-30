@@ -194,7 +194,7 @@ void main() {
       final group = await create();
       final categoryId = await addCategorizedExpense(group);
       final snapshot = await singlePendingGroup('a');
-      snapshot.remoteState = 'uploaded';
+      snapshot.remoteState = GroupRemoteState.uploaded.name;
       await source.updateRemoteState(snapshot);
 
       account = 'b';
@@ -283,12 +283,12 @@ void main() {
       final duplicate = await expenses.add(group, expense);
       expect(duplicate.isLeft(), isTrue);
 
-      initial.remoteState = 'uploaded';
+      initial.remoteState = GroupRemoteState.uploaded.name;
       await source.updateRemoteState(initial);
       final changed = await singlePendingGroup('a');
       expect(changed.pendingChangeId, isNot(initial.pendingChangeId));
       expect(changed.pendingChangeId, queued.pendingChangeId);
-      expect(changed.remoteState, 'pending');
+      expect(changed.remoteState, GroupRemoteState.pending.name);
 
       await source.close();
       open();
@@ -298,7 +298,7 @@ void main() {
       final stored = loaded.toNullable()?.single;
       expect(stored?.stableId, 'bus');
 
-      retry.remoteState = 'uploaded';
+      retry.remoteState = GroupRemoteState.uploaded.name;
       await source.updateRemoteState(retry);
       await source.updateRemoteState(retry);
       final acknowledged = await source.pendingGroups('a');
@@ -318,7 +318,7 @@ void main() {
         emoji: 'T',
         currencyCode: 'UAH',
         ownerId: 'a',
-        remoteState: 'uploaded',
+        remoteState: GroupRemoteState.uploaded.name,
         participants: ['A', 'B'],
       );
       final box = store.box<HomeGroupRecord>();

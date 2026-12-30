@@ -63,7 +63,7 @@ void main() {
         currencyCode: 'UAH',
         participants: ['Owner', 'Unused', 'Alex', 'Sam'],
         ownerId: 'owner-test',
-        remoteState: 'uploaded',
+        remoteState: GroupRemoteState.uploaded.name,
       ),
     );
     original = const HomeGroupMapper().toDomain(record);

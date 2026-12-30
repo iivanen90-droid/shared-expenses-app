@@ -1,5 +1,6 @@
 import 'package:objectbox/objectbox.dart';
 import 'package:home_feature/src/domain/entity/group_access.dart';
+import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:uuid/uuid.dart';
 
 @Entity()
@@ -54,6 +55,6 @@ class HomeGroupRecord {
     if (ownerId.isEmpty) return;
     if (sharedAccountId.isNotEmpty) return;
     pendingChangeId = const Uuid().v4();
-    remoteState = 'pending';
+    remoteState = GroupRemoteState.pending.name;
   }
 }
