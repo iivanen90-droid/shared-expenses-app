@@ -39,15 +39,24 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
     if (session == null) return _watchLocalGroups();
 
     return Stream.multi((controller) {
+      StreamSubscription<Either<GroupsStorageFailure, List<HomeGroup>>> subscribe(String? watchedAccount) {
+        return _watchLocalGroups().listen(
+          controller.add,
+          onDone: () {
+            if (watchedAccount == _account) controller.close();
+          },
+        );
+      }
+
       var account = _account;
-      var local = _watchLocalGroups().listen(controller.add);
+      var local = subscribe(account);
       final changes = session.watchChanges().listen((_) {
-        if (account == _account) return;
+        if (controller.isClosed || account == _account) return;
         account = _account;
         // Drop the previous account's list before awaiting any storage or network work.
         controller.add(const Right([]));
         unawaited(local.cancel());
-        local = _watchLocalGroups().listen(controller.add);
+        local = subscribe(account);
       });
       controller.onCancel = () async {
         await changes.cancel();

@@ -13,9 +13,14 @@ import 'package:home_feature/src/data/source/group_expenses_source.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/domain/entity/new_group_expense.dart';
+import 'package:home_feature/src/domain/interactor/home_groups_interactor.dart';
+import 'package:home_feature/src/ui/home/home_analytics.dart';
+import 'package:home_feature/src/ui/home/state/home_cubit.dart';
 import 'package:mocktail/mocktail.dart';
 
 import 'sharing_fixture.dart';
+
+class _Analytics extends Mock implements HomeAnalytics {}
 
 class _Database extends Mock implements RemoteDatabase {}
 
@@ -27,10 +32,17 @@ void main() {
     late GroupExpensesRepositoryImpl expenses;
     late AuthSessionStore session;
     String? account;
+    var failNextOpen = false;
 
     void open() {
       source = BoxHomeGroupsSource(
-        storeOpener: () => Store(getObjectBoxModel(), directory: directory.path),
+        storeOpener: () {
+          if (failNextOpen) {
+            failNextOpen = false;
+            throw ObjectBoxException('First open failed');
+          }
+          return Store(getObjectBoxModel(), directory: directory.path);
+        },
         currentAccount: () => account,
       );
       final remote = _Database();
@@ -79,6 +91,24 @@ void main() {
       date: DateTime(2026, 1, 1),
       operationId: 'bus',
     );
+
+    test('Retry reopens ObjectBox after the initial open fails with a session listener', () async {
+      account = 'a';
+      failNextOpen = true;
+      final interactor = HomeGroupsInteractorImpl(repository: groups);
+      final cubit = HomeCubit(analytics: _Analytics(), interactor: interactor);
+      addTearDown(cubit.close);
+
+      final failed = cubit.stream.firstWhere((state) => state.status == HomeStatus.failed);
+      cubit.initialize();
+      await failed;
+      await Future<void>.delayed(Duration.zero);
+
+      final loaded = cubit.stream.firstWhere((state) => state.status == HomeStatus.loaded);
+      cubit.retry();
+      await loaded.timeout(const Duration(seconds: 5));
+      expect(cubit.state.groups, isEmpty);
+    });
 
     test('a guest group and its history are claimed once and stay private after sign-out', () async {
       final guest = await create();
