@@ -30,6 +30,7 @@ void main() {
     late BoxHomeGroupsSource source;
     late HomeGroupsRepositoryImpl groups;
     late GroupExpensesRepositoryImpl expenses;
+    late BoxExpenseCategoriesRepository categories;
     late AuthSessionStore session;
     String? account;
     var failNextOpen = false;
@@ -48,7 +49,7 @@ void main() {
       final remote = _Database();
       when(() => remote.currentUserId).thenAnswer((_) => account);
       when(() => remote.call(function: 'list_shared_groups', parameters: {})).thenAnswer((_) async => const Right([]));
-      final categories = BoxExpenseCategoriesRepository(groupsSource: source);
+      categories = BoxExpenseCategoriesRepository(groupsSource: source);
       final sharing = sharingFixture(remote, source, categories);
       groups = HomeGroupsRepositoryImpl(
         source: source,
@@ -170,12 +171,9 @@ void main() {
       expect(otherQueue, isEmpty);
     });
 
-    test('removing a category respects ownership and queues the changed group', () async {
-      account = 'a';
-      final group = await create();
-      final categories = BoxExpenseCategoriesRepository(groupsSource: source);
+    Future<int> addCategorizedExpense(HomeGroup group) async {
       final result = await categories.load();
-      final catalog = result.toNullable()!;
+      final catalog = result.getOrElse((_) => throw StateError('Category load failed'));
       final category = catalog.first;
       final linked = NewGroupExpense(
         title: 'Travel',
@@ -188,23 +186,29 @@ void main() {
       );
       final added = await expenses.add(group, linked);
       expect(added.isRight(), isTrue);
+      return category.id;
+    }
 
+    test('removing a category respects ownership and queues the changed group', () async {
+      account = 'a';
+      final group = await create();
+      final categoryId = await addCategorizedExpense(group);
       final snapshot = await singlePendingGroup('a');
       snapshot.remoteState = 'uploaded';
       await source.updateRemoteState(snapshot);
 
       account = 'b';
-      final denied = await categories.remove(category.id, confirmUsed: true);
+      final denied = await categories.remove(categoryId, confirmUsed: true);
       expect(denied.isLeft(), isTrue);
 
       account = 'a';
       final beforeRemoval = await expenses.load(group);
       final original = beforeRemoval.toNullable()?.single;
-      expect(original?.categoryId, category.id);
+      expect(original?.categoryId, categoryId);
       final unchangedQueue = await source.pendingGroups('a');
       expect(unchangedQueue, isEmpty);
 
-      final removed = await categories.remove(category.id, confirmUsed: true);
+      final removed = await categories.remove(categoryId, confirmUsed: true);
       expect(removed.isRight(), isTrue);
       final afterRemoval = await expenses.load(group);
       final records = afterRemoval.getOrElse((_) => throw StateError('Read failed'));
@@ -213,6 +217,59 @@ void main() {
       final pending = await singlePendingGroup('a');
       expect(pending.stableId, group.stableId);
     });
+
+    test('category removal ignores unrelated groups with a different case-sensitive ID', () async {
+      Future<HomeGroupRecord> insertGroup(String id) {
+        final record = HomeGroupRecord(
+          stableId: id,
+          ownerId: account!,
+          name: 'Trip',
+          emoji: 'T',
+          currencyCode: 'UAH',
+          participants: ['A', 'B'],
+        );
+        return source.insert(record);
+      }
+
+      account = 'a';
+      final personal = await insertGroup('trip');
+      final group = const HomeGroupMapper().toDomain(personal);
+      final categoryId = await addCategorizedExpense(group);
+      account = 'b';
+      final other = await insertGroup('TRIP');
+
+      account = 'a';
+      final removed = await categories.remove(categoryId, confirmUsed: true);
+      expect(removed.isRight(), isTrue);
+      final unchanged = await source.getGroupById(other.id);
+      expect(unchanged?.pendingChangeId, other.pendingChangeId);
+    });
+
+    for (final duplicate in [false, true]) {
+      final scenario = duplicate ? 'a duplicate ID masking a missing group' : 'a missing group';
+      test('category removal preserves expenses with $scenario', () async {
+        account = 'a';
+        final retained = await create();
+        final missing = await create();
+        final categoryId = await addCategorizedExpense(retained);
+        await addCategorizedExpense(missing);
+
+        final database = await source.openDatabase();
+        final box = database.box<HomeGroupRecord>();
+        box.remove(missing.id);
+        if (duplicate) {
+          final copy = box.get(retained.id)!;
+          copy.id = 0;
+          box.put(copy, mode: PutMode.insert);
+        }
+
+        final result = await categories.remove(categoryId, confirmUsed: true);
+        expect(result.isLeft(), isTrue);
+        final loaded = await expenses.load(retained);
+        final records = loaded.getOrElse((_) => throw StateError('Read failed'));
+        expect(records.single.categoryId, categoryId);
+      });
+    }
 
     test('a late acknowledgement cannot erase a newer operation across restart', () async {
       account = 'a';

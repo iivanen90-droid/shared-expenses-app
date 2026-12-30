@@ -185,16 +185,25 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
 
   List<HomeGroupRecord> _affectedGroups(Box<HomeGroupRecord> groups, List<GroupExpenseRecord> expenses) {
     final ids = expenses.map((expense) => expense.groupStableId).toSet();
-    final affected = <HomeGroupRecord>[];
-    final records = groups.getAll();
-    for (final group in records) {
-      if (!ids.contains(group.stableId)) continue;
+    final groupIds = ids.toList();
+    final condition = HomeGroupRecord_.stableId.oneOf(groupIds, caseSensitive: true);
+    final queryBuilder = groups.query(condition);
+    final query = queryBuilder.build();
+    final List<HomeGroupRecord> affected;
+    try {
+      affected = query.find();
+    } finally {
+      query.close();
+    }
+
+    if (affected.length != ids.length) throw const _CategoryInUseElsewhere();
+    for (final group in affected) {
+      // A duplicate ID must not hide a missing group.
+      if (!ids.remove(group.stableId)) throw const _CategoryInUseElsewhere();
       // Keep the snapshot frozen until publication finishes.
       if (group.sharedAccountId.isNotEmpty && !group.isShared) throw const _CategoryInUseElsewhere();
       if (!group.belongsTo(_groupsSource.currentAccount)) throw const _CategoryInUseElsewhere();
-      affected.add(group);
     }
-    if (affected.length != ids.length) throw const _CategoryInUseElsewhere();
     return affected;
   }
 
