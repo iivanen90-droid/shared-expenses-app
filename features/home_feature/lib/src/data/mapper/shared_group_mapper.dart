@@ -117,7 +117,7 @@ final class SharedGroupMapper {
     final expenseCategory = recipient == null ? category : null;
     String? categoryKey;
     if (expenseCategory != null) {
-      categoryKey = _categoryKey(expenseCategory, account);
+      categoryKey = categoryKeyFor(expenseCategory, account);
     }
 
     final payerKey = group.participantKeyAt(record.payerIndex);
@@ -130,9 +130,9 @@ final class SharedGroupMapper {
       'id': record.stableId,
       'title': record.title,
       'category_emoji': record.categoryEmoji,
-      'category_key': categoryKey,
-      'category_name': expenseCategory?.name,
-      'category_builtin': expenseCategory?.isBuiltIn,
+      'category_key': record.categoryKey ?? categoryKey,
+      'category_name': record.categoryName ?? expenseCategory?.name,
+      'category_builtin': record.categoryBuiltIn ?? expenseCategory?.isBuiltIn,
       'payer_key': payerKey,
       'recipient_key': recipientKey,
       'split_keys': splitKeys,
@@ -142,7 +142,7 @@ final class SharedGroupMapper {
     };
   }
 
-  String _categoryKey(ExpenseCategory category, String account) {
+  String categoryKeyFor(ExpenseCategory category, String account) {
     if (category.isBuiltIn) {
       return 'builtin:${category.name}';
     }

@@ -85,6 +85,8 @@ final class GroupInsightsInteractorImpl implements GroupInsightsInteractor {
         return const Left(GroupInsightsFailure.invalidAmounts);
       }
 
+      final imported = expense.sharedCategory;
+      if (imported != null) categoriesById[imported.id] = imported;
       final category = categoriesById[expense.categoryId];
       final categoryId = category?.id;
       final previousAmount = amounts[categoryId] ?? 0;

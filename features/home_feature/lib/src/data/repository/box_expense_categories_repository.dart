@@ -211,6 +211,9 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
   void _clearCategoryFromExpenses(Box<GroupExpenseRecord> expenses, List<GroupExpenseRecord> linkedExpenses) {
     for (final expense in linkedExpenses) {
       expense.categoryId = null;
+      expense.categoryKey = null;
+      expense.categoryName = null;
+      expense.categoryBuiltIn = null;
       expense.categoryEmoji = uncategorizedExpenseEmoji;
     }
     expenses.putMany(linkedExpenses, mode: PutMode.update);

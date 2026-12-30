@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:core/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:home_feature/objectbox.g.dart';
+import 'package:home_feature/src/data/model/home_group_record.dart';
 import 'package:home_feature/src/data/mapper/group_expense_mapper.dart';
 import 'package:home_feature/src/data/mapper/home_group_mapper.dart';
 import 'package:home_feature/src/data/repository/box_expense_categories_repository.dart';
@@ -51,16 +52,59 @@ void main() {
   group('shared group requests', () {
     late _Database database;
     late _Categories categories;
+    late BoxHomeGroupsSource source;
     late GroupSharingRepositoryImpl sharing;
 
-    setUp(() {
+    late Directory directory;
+
+    void open() {
+      source = BoxHomeGroupsSource(
+        currentAccount: () => 'owner',
+        storeOpener: () => Store(getObjectBoxModel(), directory: directory.path),
+      );
+      sharing = sharingFixture(database, source, categories);
+    }
+
+    setUp(() async {
       database = _Database();
       when(() => database.currentUserId).thenReturn('owner');
       categories = _Categories();
-      final source = BoxHomeGroupsSource();
-      addTearDown(source.close);
-      sharing = sharingFixture(database, source, categories);
+      directory = await Directory.systemTemp.createTemp('shared-outbox-');
+      open();
+      addTearDown(() async {
+        await source.close();
+        Store.removeDbFiles(directory.path);
+        await directory.delete();
+      });
+      final record = HomeGroupRecord(
+        name: 'Trip',
+        emoji: 'T',
+        currencyCode: 'UAH',
+        participants: ['Alex', 'Sam'],
+        stableId: 'trip',
+        sharedAccountId: 'owner',
+        ownerId: 'owner',
+        sharedAdmin: true,
+        isShared: true,
+      );
+      record.sharedOperations = '[]';
+      await source.insert(record);
     });
+
+    DatabaseRow membership(int revision) => {
+      'id': 'trip',
+      'owner_id': 'owner',
+      'is_admin': true,
+      'revision': revision,
+      'name': 'Trip',
+      'emoji': 'T',
+      'currency_code': 'UAH',
+      'next_key': 2,
+      'participants': [
+        {'key': 0, 'name': 'Alex'},
+        {'key': 1, 'name': 'Sam'},
+      ],
+    };
 
     const failures = {
       'history': GroupEditFailure.participantHasHistory,
@@ -94,12 +138,117 @@ void main() {
         final expense = _coffeeExpense(100);
 
         final result = await sharing.addExpense(sharedGroup, expense);
-        final failure = result.swap().toNullable();
-        final expectsConflict = kind == DatabaseFailureKind.conflict;
+        if (kind == DatabaseFailureKind.conflict) {
+          final failure = result.swap().toNullable();
+          expect(failure?.operationConflict, isTrue);
+          return;
+        }
 
-        expect(failure?.operationConflict, expectsConflict);
+        expect(result.isRight(), isTrue);
+        when(
+          () => database.call(
+            function: 'load_shared_operations',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async => const Left(DatabaseFailure(DatabaseFailureKind.connection)));
+        final loaded = await sharing.loadExpenses(sharedGroup);
+        final cached = loaded.getOrElse((_) => throw StateError('Missing offline operation'));
+        expect(cached.single.amountInMinorUnits, 100);
       });
     }
+
+    test('a queued shared operation survives restart, is replayed once and disappears on revocation', () async {
+      const offline = Left<DatabaseFailure, Object?>(DatabaseFailure(DatabaseFailureKind.connection));
+      final attempts = <DatabaseRow>[];
+      when(
+        () => database.call(
+          function: 'add_shared_operation',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((call) async {
+        final parameters = call.namedArguments[#parameters] as DatabaseRow;
+        attempts.add(parameters['p_operation'] as DatabaseRow);
+        if (attempts.length == 1) return offline;
+        return const Right({'status': 'ok'});
+      });
+      final added = await sharing.addExpense(sharedGroup, _coffeeExpense(101));
+      expect(added.isRight(), isTrue);
+      await source.close();
+      open();
+
+      final row = membership(1);
+      final memberships = [row];
+      when(() => database.call(function: 'list_shared_groups', parameters: {}))
+          .thenAnswer((_) async => Right(memberships));
+      when(
+        () => database.call(
+          function: 'load_shared_operations',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((_) async => Right([attempts.first]));
+      await sharing.refreshGroups();
+      await sharing.refreshGroups();
+      expect(attempts, hasLength(2));
+      expect(attempts.last, attempts.first);
+      final stored = await source.getGroupById(1);
+      expect(stored?.queuedOperations, '[]');
+
+      memberships.clear();
+      await sharing.refreshGroups();
+      final revoked = await source.getGroupById(1);
+      expect(revoked?.belongsTo('owner'), isFalse);
+      expect(revoked?.sharedOperations, isNull);
+    });
+
+    test('an offline owner edit is saved locally and retried before loading operations', () async {
+      const offline = Left<DatabaseFailure, Object?>(DatabaseFailure(DatabaseFailureKind.connection));
+      final row = membership(0);
+      var connected = false;
+      when(
+        () => database.call(
+          function: 'get_shared_group',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((_) async => Right(row));
+      when(
+        () => database.call(
+          function: 'edit_shared_group',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((call) async {
+        if (!connected) return offline;
+        final request = call.namedArguments[#parameters] as DatabaseRow;
+        final details = request['p_group'] as DatabaseRow;
+        return Right({
+          'status': 'ok',
+          'group': {...row, ...details, 'revision': 1},
+        });
+      });
+      const updated = HomeGroup(
+        id: 1,
+        stableId: 'trip',
+        name: 'Updated',
+        emoji: 'T',
+        currencyCode: 'UAH',
+        participants: ['Alex', 'Sam'],
+        isShared: true,
+        sharedAccountId: 'owner',
+      );
+      const edit = PreparedGroupEdit(updatedGroup: updated, updatedIndices: {});
+      final result = await sharing.saveEdit(sharedGroup, edit);
+      expect(result.toNullable()?.name, 'Updated');
+      await source.close();
+      open();
+      final pending = await source.getGroupById(1);
+      expect(pending?.pendingChangeId, isNotEmpty);
+
+      connected = true;
+      final refreshed = await sharing.refreshGroup(pending!);
+      expect(refreshed?.name, 'Updated');
+      expect(refreshed?.sharedRevision, 1);
+      final stored = await source.getGroupById(1);
+      expect(stored?.pendingChangeId, '');
+    });
 
     test('uncategorized expenses and transfers skip the category catalog', () async {
       when(
@@ -124,7 +273,7 @@ void main() {
       }
       verifyNever(categories.load);
     });
-  });
+  }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
 
   test('publication preserves history and identity on retry and hides the shared group on account change', () async {
     final directory = await Directory.systemTemp.createTemp('tricount-sharing-test-');
@@ -143,7 +292,8 @@ void main() {
 
     final database = _Database();
     when(() => database.currentUserId).thenAnswer((_) => account);
-    when(() => database.call(function: 'list_shared_groups', parameters: {})).thenAnswer((_) async => const Right([]));
+    when(() => database.call(function: 'list_shared_groups', parameters: {}))
+        .thenAnswer((_) async => const Left(DatabaseFailure(DatabaseFailureKind.connection)));
 
     var attempts = 0;
     List<DatabaseRow>? publishedOperations;

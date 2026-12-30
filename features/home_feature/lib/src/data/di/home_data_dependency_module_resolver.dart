@@ -1,4 +1,6 @@
 import 'package:core/core.dart';
+import 'package:home_feature/src/data/repository/group_sync.dart';
+import 'package:home_feature/src/data/source/group_sync_source.dart';
 import 'package:home_feature/src/data/mapper/shared_group_mapper.dart';
 import 'package:home_feature/src/data/source/shared_groups_remote_source.dart';
 import 'package:home_feature/src/data/source/shared_groups_local_source.dart';
@@ -74,6 +76,12 @@ abstract interface class HomeDataDependencyModuleResolver {
     DependencyProvider.registerLazySingleton<HomeGroupsRemoteSource>(
       () => HomeGroupsRemoteSourceImpl(database: DependencyProvider.get<RemoteDatabase>()),
     );
+    DependencyProvider.registerLazySingleton<GroupSync>(() {
+      final groups = DependencyProvider.get<BoxHomeGroupsSource>();
+      final database = DependencyProvider.get<RemoteDatabase>();
+      final categories = DependencyProvider.get<ExpenseCategoriesRepository>();
+      return GroupSync(GroupSyncSource(groups), database, categories);
+    });
     DependencyProvider.registerLazySingleton<HomeGroupsRepository>(
       () => HomeGroupsRepositoryImpl(
         source: DependencyProvider.get<HomeGroupsSource>(),
@@ -81,6 +89,7 @@ abstract interface class HomeDataDependencyModuleResolver {
         remote: DependencyProvider.get<HomeGroupsRemoteSource>(),
         sharing: DependencyProvider.get<GroupSharingRepositoryImpl>(),
         session: DependencyProvider.get<AuthSessionSource>(),
+        sync: DependencyProvider.get<GroupSync>(),
       ),
     );
   }

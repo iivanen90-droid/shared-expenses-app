@@ -23,7 +23,7 @@ final _entities = <obx_int.ModelEntity>[
   obx_int.ModelEntity(
     id: const obx_int.IdUid(1, 6336814861840697651),
     name: 'HomeGroupRecord',
-    lastPropertyId: const obx_int.IdUid(17, 5630754132029135561),
+    lastPropertyId: const obx_int.IdUid(22, 6224454720741030595),
     flags: 0,
     properties: <obx_int.ModelProperty>[
       obx_int.ModelProperty(id: const obx_int.IdUid(1, 6004446118698529974), name: 'id', type: 6, flags: 1),
@@ -78,6 +78,26 @@ final _entities = <obx_int.ModelEntity>[
         type: 9,
         flags: 0,
       ),
+      obx_int.ModelProperty(id: const obx_int.IdUid(18, 1525211780017040304), name: 'syncRevision', type: 6, flags: 0),
+      obx_int.ModelProperty(id: const obx_int.IdUid(19, 6813745336374571466), name: 'deleted', type: 1, flags: 0),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(20, 5428471404912165706),
+        name: 'inFlightChangeId',
+        type: 9,
+        flags: 0,
+      ),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(21, 3799879512892106082),
+        name: 'sharedOperations',
+        type: 9,
+        flags: 0,
+      ),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(22, 6224454720741030595),
+        name: 'queuedOperations',
+        type: 9,
+        flags: 0,
+      ),
     ],
     relations: <obx_int.ModelRelation>[],
     backlinks: <obx_int.ModelBacklink>[],
@@ -85,7 +105,7 @@ final _entities = <obx_int.ModelEntity>[
   obx_int.ModelEntity(
     id: const obx_int.IdUid(2, 7076545015424803779),
     name: 'GroupExpenseRecord',
-    lastPropertyId: const obx_int.IdUid(14, 1161381339632990161),
+    lastPropertyId: const obx_int.IdUid(17, 3169141405446382146),
     flags: 0,
     properties: <obx_int.ModelProperty>[
       obx_int.ModelProperty(id: const obx_int.IdUid(1, 6753796743906259576), name: 'id', type: 6, flags: 1),
@@ -138,6 +158,14 @@ final _entities = <obx_int.ModelEntity>[
         id: const obx_int.IdUid(14, 1161381339632990161),
         name: 'transferRecipientName',
         type: 9,
+        flags: 0,
+      ),
+      obx_int.ModelProperty(id: const obx_int.IdUid(15, 58805953680283897), name: 'categoryKey', type: 9, flags: 0),
+      obx_int.ModelProperty(id: const obx_int.IdUid(16, 8333654679859843806), name: 'categoryName', type: 9, flags: 0),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(17, 3169141405446382146),
+        name: 'categoryBuiltIn',
+        type: 1,
         flags: 0,
       ),
     ],
@@ -238,7 +266,16 @@ obx_int.ModelDefinition getObjectBoxModel() {
         final participantKeysOffset = fbb.writeListInt32(object.participantKeys);
         final sharedAccountIdOffset = fbb.writeString(object.sharedAccountId);
         final pendingChangeIdOffset = object.pendingChangeId == null ? null : fbb.writeString(object.pendingChangeId!);
-        fbb.startTable(18);
+        final inFlightChangeIdOffset = object.inFlightChangeId == null
+            ? null
+            : fbb.writeString(object.inFlightChangeId!);
+        final sharedOperationsOffset = object.sharedOperations == null
+            ? null
+            : fbb.writeString(object.sharedOperations!);
+        final queuedOperationsOffset = object.queuedOperations == null
+            ? null
+            : fbb.writeString(object.queuedOperations!);
+        fbb.startTable(23);
         fbb.addInt64(0, object.id);
         fbb.addOffset(1, nameOffset);
         fbb.addOffset(2, emojiOffset);
@@ -256,6 +293,11 @@ obx_int.ModelDefinition getObjectBoxModel() {
         fbb.addBool(14, object.sharedAdmin);
         fbb.addInt64(15, object.sharedParticipantKey);
         fbb.addOffset(16, pendingChangeIdOffset);
+        fbb.addInt64(17, object.syncRevision);
+        fbb.addBool(18, object.deleted);
+        fbb.addOffset(19, inFlightChangeIdOffset);
+        fbb.addOffset(20, sharedOperationsOffset);
+        fbb.addOffset(21, queuedOperationsOffset);
         fbb.finish(fbb.endTable());
         return object.id;
       },
@@ -283,29 +325,40 @@ obx_int.ModelDefinition getObjectBoxModel() {
             .vTableGet(buffer, rootOffset, 26, '');
         final pendingChangeIdParam = const fb.StringReader(asciiOptimization: true)
             .vTableGetNullable(buffer, rootOffset, 36);
+        final syncRevisionParam = const fb.Int64Reader().vTableGet(buffer, rootOffset, 38, 0);
+        final deletedParam = const fb.BoolReader().vTableGet(buffer, rootOffset, 40, false);
         final isSharedParam = const fb.BoolReader().vTableGet(buffer, rootOffset, 28, false);
         final sharedRevisionParam = const fb.Int64Reader().vTableGet(buffer, rootOffset, 30, 0);
         final sharedAdminParam = const fb.BoolReader().vTableGet(buffer, rootOffset, 32, false);
         final sharedParticipantKeyParam = const fb.Int64Reader().vTableGetNullable(buffer, rootOffset, 34);
-        final object = HomeGroupRecord(
-          id: idParam,
-          name: nameParam,
-          emoji: emojiParam,
-          currencyCode: currencyCodeParam,
-          participants: participantsParam,
-          stableId: stableIdParam,
-          ownerId: ownerIdParam,
-          remoteState: remoteStateParam,
-          participantKeys: participantKeysParam,
-          nextParticipantKey: nextParticipantKeyParam,
-          adminParticipantKey: adminParticipantKeyParam,
-          sharedAccountId: sharedAccountIdParam,
-          pendingChangeId: pendingChangeIdParam,
-          isShared: isSharedParam,
-          sharedRevision: sharedRevisionParam,
-          sharedAdmin: sharedAdminParam,
-          sharedParticipantKey: sharedParticipantKeyParam,
-        );
+        final object =
+            HomeGroupRecord(
+                id: idParam,
+                name: nameParam,
+                emoji: emojiParam,
+                currencyCode: currencyCodeParam,
+                participants: participantsParam,
+                stableId: stableIdParam,
+                ownerId: ownerIdParam,
+                remoteState: remoteStateParam,
+                participantKeys: participantKeysParam,
+                nextParticipantKey: nextParticipantKeyParam,
+                adminParticipantKey: adminParticipantKeyParam,
+                sharedAccountId: sharedAccountIdParam,
+                pendingChangeId: pendingChangeIdParam,
+                syncRevision: syncRevisionParam,
+                deleted: deletedParam,
+                isShared: isSharedParam,
+                sharedRevision: sharedRevisionParam,
+                sharedAdmin: sharedAdminParam,
+                sharedParticipantKey: sharedParticipantKeyParam,
+              )
+              ..inFlightChangeId = const fb.StringReader(asciiOptimization: true)
+                  .vTableGetNullable(buffer, rootOffset, 42)
+              ..sharedOperations = const fb.StringReader(asciiOptimization: true)
+                  .vTableGetNullable(buffer, rootOffset, 44)
+              ..queuedOperations = const fb.StringReader(asciiOptimization: true)
+                  .vTableGetNullable(buffer, rootOffset, 46);
 
         return object;
       },
@@ -329,7 +382,9 @@ obx_int.ModelDefinition getObjectBoxModel() {
         final transferRecipientNameOffset = object.transferRecipientName == null
             ? null
             : fbb.writeString(object.transferRecipientName!);
-        fbb.startTable(15);
+        final categoryKeyOffset = object.categoryKey == null ? null : fbb.writeString(object.categoryKey!);
+        final categoryNameOffset = object.categoryName == null ? null : fbb.writeString(object.categoryName!);
+        fbb.startTable(18);
         fbb.addInt64(0, object.id);
         fbb.addOffset(1, stableIdOffset);
         fbb.addOffset(2, groupStableIdOffset);
@@ -344,6 +399,9 @@ obx_int.ModelDefinition getObjectBoxModel() {
         fbb.addInt64(11, object.categoryId);
         fbb.addInt64(12, object.transferRecipientIndex);
         fbb.addOffset(13, transferRecipientNameOffset);
+        fbb.addOffset(14, categoryKeyOffset);
+        fbb.addOffset(15, categoryNameOffset);
+        fbb.addBool(16, object.categoryBuiltIn);
         fbb.finish(fbb.endTable());
         return object.id;
       },
@@ -355,6 +413,11 @@ obx_int.ModelDefinition getObjectBoxModel() {
         final groupStableIdParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 8, '');
         final categoryEmojiParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 10, '');
         final categoryIdParam = const fb.Int64Reader().vTableGetNullable(buffer, rootOffset, 26);
+        final categoryKeyParam = const fb.StringReader(asciiOptimization: true)
+            .vTableGetNullable(buffer, rootOffset, 32);
+        final categoryNameParam = const fb.StringReader(asciiOptimization: true)
+            .vTableGetNullable(buffer, rootOffset, 34);
+        final categoryBuiltInParam = const fb.BoolReader().vTableGetNullable(buffer, rootOffset, 36);
         final titleParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 12, '');
         final payerIndexParam = const fb.Int64Reader().vTableGet(buffer, rootOffset, 14, 0);
         final payerNameParam = const fb.StringReader(asciiOptimization: true).vTableGet(buffer, rootOffset, 16, '');
@@ -376,6 +439,9 @@ obx_int.ModelDefinition getObjectBoxModel() {
           groupStableId: groupStableIdParam,
           categoryEmoji: categoryEmojiParam,
           categoryId: categoryIdParam,
+          categoryKey: categoryKeyParam,
+          categoryName: categoryNameParam,
+          categoryBuiltIn: categoryBuiltInParam,
           title: titleParam,
           payerIndex: payerIndexParam,
           payerName: payerNameParam,
@@ -489,6 +555,21 @@ class HomeGroupRecord_ {
 
   /// See [HomeGroupRecord.pendingChangeId].
   static final pendingChangeId = obx.QueryStringProperty<HomeGroupRecord>(_entities[0].properties[16]);
+
+  /// See [HomeGroupRecord.syncRevision].
+  static final syncRevision = obx.QueryIntegerProperty<HomeGroupRecord>(_entities[0].properties[17]);
+
+  /// See [HomeGroupRecord.deleted].
+  static final deleted = obx.QueryBooleanProperty<HomeGroupRecord>(_entities[0].properties[18]);
+
+  /// See [HomeGroupRecord.inFlightChangeId].
+  static final inFlightChangeId = obx.QueryStringProperty<HomeGroupRecord>(_entities[0].properties[19]);
+
+  /// See [HomeGroupRecord.sharedOperations].
+  static final sharedOperations = obx.QueryStringProperty<HomeGroupRecord>(_entities[0].properties[20]);
+
+  /// See [HomeGroupRecord.queuedOperations].
+  static final queuedOperations = obx.QueryStringProperty<HomeGroupRecord>(_entities[0].properties[21]);
 }
 
 /// [GroupExpenseRecord] entity fields to define ObjectBox queries.
@@ -536,6 +617,15 @@ class GroupExpenseRecord_ {
 
   /// See [GroupExpenseRecord.transferRecipientName].
   static final transferRecipientName = obx.QueryStringProperty<GroupExpenseRecord>(_entities[1].properties[13]);
+
+  /// See [GroupExpenseRecord.categoryKey].
+  static final categoryKey = obx.QueryStringProperty<GroupExpenseRecord>(_entities[1].properties[14]);
+
+  /// See [GroupExpenseRecord.categoryName].
+  static final categoryName = obx.QueryStringProperty<GroupExpenseRecord>(_entities[1].properties[15]);
+
+  /// See [GroupExpenseRecord.categoryBuiltIn].
+  static final categoryBuiltIn = obx.QueryBooleanProperty<GroupExpenseRecord>(_entities[1].properties[16]);
 }
 
 /// [ExpenseCategoryRecord] entity fields to define ObjectBox queries.

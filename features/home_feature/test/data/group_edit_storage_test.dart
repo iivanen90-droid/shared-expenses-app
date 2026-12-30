@@ -97,7 +97,8 @@ void main() {
     expect(updated.participantIndexOf(1), -1);
     expect(updated.adminParticipantKey, 0);
 
-    final records = await operations.load(original);
+    await expectLater(operations.load(original), throwsStateError);
+    final records = await operations.load(updated);
     final expense = records.singleWhere((record) => record.stableId == 'expense');
     expect(expense.payerIndex, 1);
     expect(expense.splitParticipantIndices, [2]);

@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:core/core.dart';
+import 'package:home_feature/src/data/repository/group_sync.dart';
+import 'package:home_feature/src/data/source/group_sync_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:home_feature/objectbox.g.dart';
 import 'package:home_feature/src/data/mapper/group_expense_mapper.dart';
@@ -32,6 +34,7 @@ void main() {
     late GroupExpensesRepositoryImpl expenses;
     late BoxExpenseCategoriesRepository categories;
     late AuthSessionStore session;
+    late _Database remote;
     String? account;
     var failNextOpen = false;
 
@@ -46,7 +49,7 @@ void main() {
         },
         currentAccount: () => account,
       );
-      final remote = _Database();
+      remote = _Database();
       when(() => remote.currentUserId).thenAnswer((_) => account);
       when(() => remote.call(function: 'list_shared_groups', parameters: {})).thenAnswer((_) async => const Right([]));
       categories = BoxExpenseCategoriesRepository(groupsSource: source);
@@ -308,6 +311,216 @@ void main() {
       open();
       final reopened = await source.pendingGroups('a');
       expect(reopened, isEmpty);
+    });
+
+    group('server reconciliation', () {
+      late List<DatabaseRow> rows;
+      late List<DatabaseRow> uploads;
+      late Future<Either<DatabaseFailure, Object?>> Function(DatabaseRow) reply;
+
+      GroupSync worker() => GroupSync(GroupSyncSource(source), remote, categories);
+
+      void connect() {
+        when(() => remote.call(function: 'list_personal_groups', parameters: {'p_account': 'a'}))
+            .thenAnswer((_) async => Right(rows));
+        when(
+          () => remote.call(
+            function: 'sync_personal_group',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((call) {
+          final request = call.namedArguments[#parameters] as DatabaseRow;
+          uploads.add(request);
+          return reply(request);
+        });
+      }
+
+      setUp(() {
+        account = 'a';
+        rows = [];
+        uploads = [];
+        reply = (_) async => const Right(1);
+        connect();
+      });
+
+      test('opening Home after sign-in delivers guest history automatically', () async {
+        account = null;
+        final guest = await create();
+        final added = await expenses.add(guest, expense);
+        expect(added.isRight(), isTrue);
+        expect(uploads, isEmpty);
+
+        account = 'a';
+        final repository = HomeGroupsRepositoryImpl(
+          source: source,
+          mapper: const HomeGroupMapper(),
+          sharing: sharingFixture(remote, source, categories),
+          session: session,
+          sync: worker(),
+        );
+        final events = repository.watchGroups();
+        final visible = events.map((result) => result.getOrElse((_) => throw StateError('Read failed')));
+        final acknowledged = visible.firstWhere((list) {
+          if (list.isEmpty) return false;
+          return list.single.remoteState == GroupRemoteState.uploaded;
+        });
+        final saved = await acknowledged.timeout(const Duration(seconds: 5));
+        expect(saved.single.stableId, guest.stableId);
+        final request = uploads.single;
+        expect(request['p_account'], 'a');
+        final snapshot = request['p_snapshot'] as DatabaseRow;
+        expect(snapshot['operations'], hasLength(1));
+      });
+
+      test('a lost response replays the same snapshot after restart', () async {
+        final group = await create();
+        await addCategorizedExpense(group);
+        reply = (_) async => const Left(DatabaseFailure(DatabaseFailureKind.connection));
+        final first = await worker().synchronize('a');
+        expect(first, isFalse);
+
+        await source.close();
+        open();
+        connect();
+        reply = (_) async => const Right(1);
+        final retry = await worker().synchronize('a');
+        expect(retry, isTrue);
+        expect(uploads, hasLength(2));
+        expect(uploads.last, uploads.first);
+        final queue = await source.pendingGroups('a');
+        expect(queue, isEmpty);
+      });
+
+      test('a lost acknowledgement followed by an edit advances only the confirmed revision', () async {
+        final group = await create();
+        reply = (_) async => const Left(DatabaseFailure(DatabaseFailureKind.connection));
+        await worker().synchronize('a');
+        final request = uploads.single;
+        rows.add({
+          ...request['p_snapshot'] as DatabaseRow,
+          'id': group.stableId,
+          'revision': 1,
+          'change_id': request['p_change'],
+          'deleted': false,
+        });
+        await expenses.add(group, expense);
+        reply = (_) async => const Right(2);
+        final complete = await worker().synchronize('a');
+        expect(complete, isTrue);
+        expect(uploads.last['p_revision'], 1);
+        final snapshot = uploads.last['p_snapshot'] as DatabaseRow;
+        expect(snapshot['operations'], hasLength(1));
+        final pending = await source.pendingGroups('a');
+        expect(pending, isEmpty);
+      });
+
+      test('an edit during upload keeps the next change on the acknowledged revision', () async {
+        final group = await create();
+        reply = (_) async {
+          await expenses.add(group, expense);
+          return const Right(1);
+        };
+        await worker().synchronize('a');
+        final pending = await singlePendingGroup('a');
+        expect(pending.syncRevision, 1);
+        expect(pending.pendingChangeId, isNot(uploads.single['p_change']));
+      });
+
+      test('a late response after switching accounts cannot acknowledge or download', () async {
+        await create();
+        reply = (_) async {
+          account = 'b';
+          return const Right(1);
+        };
+        final complete = await worker().synchronize('a');
+        expect(complete, isFalse);
+        account = 'a';
+        final pending = await singlePendingGroup('a');
+        expect(pending.syncRevision, 0);
+      });
+
+      test('a version conflict keeps local operations even when the server returns a tombstone', () async {
+        final group = await create();
+        await expenses.add(group, expense);
+        rows.add({'id': group.stableId, 'revision': 2, 'deleted': true});
+        reply = (_) async => const Left(DatabaseFailure(DatabaseFailureKind.conflict));
+        final complete = await worker().synchronize('a');
+        expect(complete, isFalse);
+        final loaded = await expenses.load(group);
+        final records = loaded.getOrElse((_) => throw StateError('Read failed'));
+        expect(records.single.stableId, 'bus');
+        final pending = await singlePendingGroup('a');
+        expect(pending.syncRevision, 0);
+      });
+
+      test('pull restores participant keys, operations and categories then applies remote removals', () async {
+        final group = await create();
+        final categoryId = await addCategorizedExpense(group);
+        await worker().synchronize('a');
+        final payload = uploads.single['p_snapshot'] as DatabaseRow;
+        final operations = payload['operations'] as List;
+        final operation = operations.single as DatabaseRow;
+        operation['id'] = 'another-operation';
+        final row = <String, dynamic>{...payload, 'id': 'another-device', 'revision': 1, 'deleted': false};
+        rows.add(row);
+        final restored = await worker().synchronize('a');
+        expect(restored, isTrue);
+        final result = await groups.watchGroups().first;
+        final visible = result.getOrElse((_) => throw StateError('Read failed'));
+        final imported = visible.firstWhere((item) => item.stableId == 'another-device');
+        expect(imported.participantKeys, [0, 1]);
+        final loaded = await expenses.load(imported);
+        final records = loaded.getOrElse((_) => throw StateError('Read failed'));
+        expect(records.single.categoryId, categoryId);
+        expect(records.single.amountInMinorUnits, 321);
+
+        rows[0] = {...row, 'revision': 2, 'operations': []};
+        await worker().synchronize('a');
+        final cleared = await expenses.load(imported);
+        expect(cleared.toNullable(), isEmpty);
+
+        rows[0] = {'id': imported.stableId, 'revision': 3, 'deleted': true};
+        await worker().synchronize('a');
+        final lookup = await groups.getGroupById(imported.id);
+        expect(lookup.isRight(), isTrue);
+        expect(lookup.toNullable(), isNull);
+      });
+
+      test('updating and removing a personal operation sends the new snapshot with its original identity', () async {
+        final group = await create();
+        await expenses.add(group, expense);
+        await worker().synchronize('a');
+        final storage = BoxGroupExpensesSource(groups: source);
+        final records = await storage.load(group);
+        final operation = records.single;
+        operation.amountInMinorUnits = 999;
+        await storage.update(group, operation);
+
+        reply = (_) async => const Right(2);
+        await worker().synchronize('a');
+        final changed = uploads.last['p_snapshot'] as DatabaseRow;
+        final operations = changed['operations'] as List;
+        final updated = operations.single as DatabaseRow;
+        expect(updated['id'], 'bus');
+        expect(updated['amount'], 999);
+
+        await storage.remove(group, operation);
+        reply = (_) async => const Right(3);
+        await worker().synchronize('a');
+        final cleared = uploads.last['p_snapshot'] as DatabaseRow;
+        expect(cleared['operations'], isEmpty);
+      });
+
+      test('local deletion sends a tombstone and hides the group', () async {
+        final group = await create();
+        await GroupSyncSource(source).deletePersonalGroup(group);
+        await worker().synchronize('a');
+        expect(uploads.single['p_snapshot'], isNull);
+        final visible = await groups.watchGroups().first;
+        expect(visible.toNullable(), isEmpty);
+        final queue = await source.pendingGroups('a');
+        expect(queue, isEmpty);
+      });
     });
 
     test('a legacy owned group is queued once and retains its identity', () async {

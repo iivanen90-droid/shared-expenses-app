@@ -1,0 +1,77 @@
+import 'package:core/core.dart';
+import 'package:home_feature/src/data/mapper/home_group_mapper.dart';
+import 'package:home_feature/src/data/mapper/shared_group_mapper.dart';
+import 'package:home_feature/src/data/model/group_expense_record.dart';
+import 'package:home_feature/src/data/model/home_group_record.dart';
+import 'package:home_feature/src/domain/entity/expense_category.dart';
+import 'package:home_feature/src/domain/entity/home_group.dart';
+
+typedef GroupSnapshot = ({HomeGroupRecord group, List<GroupExpenseRecord> operations});
+
+final class GroupSyncMapper {
+  const GroupSyncMapper();
+
+  static const _groups = HomeGroupMapper();
+  static const _shared = SharedGroupMapper();
+
+  DatabaseRow encode(GroupSnapshot snapshot, Map<int, ExpenseCategory> categories) {
+    final record = snapshot.group;
+    final group = _groups.toDomain(record);
+    final operations = _shared.operationsPayload(
+      group: group,
+      operations: snapshot.operations,
+      categories: categories,
+      account: record.ownerId,
+    );
+    return {'group': _shared.groupPayload(record), 'operations': operations};
+  }
+
+  GroupSnapshot decode(DatabaseRow row, String account, Map<String, int> categoryIds) {
+    final revision = row['revision'] as int;
+    final id = row['id'] as String;
+    final details = row['group'] as DatabaseRow;
+    final group = _shared.fromGroup({
+      ...details,
+      'id': id,
+      'owner_id': account,
+      'revision': 0,
+      'is_admin': false,
+    }, account);
+    group.sharedAccountId = '';
+    group.isShared = false;
+    group.syncRevision = revision;
+
+    final domain = _groups.toDomain(group);
+    final rows = row['operations'] as List;
+    final operations = <GroupExpenseRecord>[];
+    for (final item in rows) {
+      final operation = _operation(domain, item as DatabaseRow, categoryIds);
+      operations.add(operation);
+    }
+    return (group: group, operations: operations);
+  }
+
+  GroupExpenseRecord _operation(HomeGroup group, DatabaseRow row, Map<String, int> categoryIds) {
+    final expense = _shared.fromOperation(group, row);
+    final day = expense.occurredAt;
+    final key = row['category_key'] as String?;
+    return GroupExpenseRecord(
+      stableId: expense.stableId,
+      groupStableId: group.stableId,
+      categoryId: categoryIds[key],
+      categoryKey: key,
+      categoryName: row['category_name'] as String?,
+      categoryBuiltIn: row['category_builtin'] as bool?,
+      categoryEmoji: expense.categoryEmoji,
+      title: expense.title,
+      payerIndex: expense.payerIndex,
+      payerName: expense.payer,
+      day: DateTime.utc(day.year, day.month, day.day),
+      amountInMinorUnits: expense.amountInMinorUnits,
+      currencyCode: expense.currencyCode,
+      splitParticipantIndices: expense.splitParticipantIndices,
+      transferRecipientIndex: expense.transferRecipientIndex,
+      transferRecipientName: expense.transferRecipientName,
+    );
+  }
+}

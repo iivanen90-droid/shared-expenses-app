@@ -5,7 +5,7 @@
   "entities": [
     {
       "id": "1:6336814861840697651",
-      "lastPropertyId": "17:5630754132029135561",
+      "lastPropertyId": "22:6224454720741030595",
       "name": "HomeGroupRecord",
       "properties": [
         {
@@ -93,13 +93,38 @@
           "id": "17:5630754132029135561",
           "name": "pendingChangeId",
           "type": 9
+        },
+        {
+          "id": "18:1525211780017040304",
+          "name": "syncRevision",
+          "type": 6
+        },
+        {
+          "id": "19:6813745336374571466",
+          "name": "deleted",
+          "type": 1
+        },
+        {
+          "id": "20:5428471404912165706",
+          "name": "inFlightChangeId",
+          "type": 9
+        },
+        {
+          "id": "21:3799879512892106082",
+          "name": "sharedOperations",
+          "type": 9
+        },
+        {
+          "id": "22:6224454720741030595",
+          "name": "queuedOperations",
+          "type": 9
         }
       ],
       "relations": []
     },
     {
       "id": "2:7076545015424803779",
-      "lastPropertyId": "14:1161381339632990161",
+      "lastPropertyId": "17:3169141405446382146",
       "name": "GroupExpenseRecord",
       "properties": [
         {
@@ -178,6 +203,21 @@
           "id": "14:1161381339632990161",
           "name": "transferRecipientName",
           "type": 9
+        },
+        {
+          "id": "15:58805953680283897",
+          "name": "categoryKey",
+          "type": 9
+        },
+        {
+          "id": "16:8333654679859843806",
+          "name": "categoryName",
+          "type": 9
+        },
+        {
+          "id": "17:3169141405446382146",
+          "name": "categoryBuiltIn",
+          "type": 1
         }
       ],
       "relations": []

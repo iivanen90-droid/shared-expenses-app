@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:core/core.dart';
+import 'package:home_feature/src/data/repository/group_sync.dart';
 import 'package:home_feature/src/data/repository/group_sharing_repository_impl.dart';
 import 'package:home_feature/src/domain/entity/group_edit.dart';
 import 'package:home_feature/src/data/mapper/home_group_mapper.dart';
@@ -17,6 +18,7 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
     this._remote,
     this._sharing,
     this._session,
+    this._sync,
   });
 
   final HomeGroupsSource _source;
@@ -24,6 +26,7 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
   final HomeGroupsRemoteSource? _remote;
   final GroupSharingRepositoryImpl? _sharing;
   final AuthSessionSource? _session;
+  final GroupSync? _sync;
 
   String? get _account => _sharing?.currentUserId ?? _remote?.currentUserId;
 
@@ -78,7 +81,16 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
       }
 
       final groups = _source.watchGroups();
-      final visible = groups.map(_visibleGroups);
+      final requested = <int, String>{};
+      var initial = true;
+      final visible = groups.map((records) {
+        if (account != _account) return const <HomeGroup>[];
+        if (account != null && _sync != null) {
+          _sync.requestForChanges(account, records, requested, initial: initial);
+          initial = false;
+        }
+        return _visibleGroups(records);
+      });
       yield* visible.transform(
         StreamTransformer.fromHandlers(
           handleData: (groups, sink) => sink.add(Right(groups)),
@@ -104,6 +116,8 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
     } on Object {
       return const Left(GroupsStorageFailure());
     }
+    // The sync worker sends the full snapshot. The legacy create RPC cannot acknowledge operations.
+    if (_sync != null) return Right(_mapper.toDomain(record));
     final remoteSource = _remote;
     if (record.ownerId.isNotEmpty && remoteSource != null) {
       try {

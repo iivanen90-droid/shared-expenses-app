@@ -27,8 +27,8 @@ final class GroupExpensesRepositoryImpl implements GroupExpensesRepository {
     try {
       final records = await _source.load(group);
       if (!group.belongsTo(sharing?.currentUserId)) return const Left(ExpensesStorageFailure());
-      final expenses = records.map((record) => _mapper.toDomain(group, record));
-      return Right(List<GroupExpense>.unmodifiable(expenses));
+      final expenses = _mapper.toDomainList(group, records);
+      return Right(expenses);
     } on Object {
       return const Left(ExpensesStorageFailure());
     }
