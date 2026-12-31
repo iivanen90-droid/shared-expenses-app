@@ -102,7 +102,9 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     if (currentUserId != account) return;
     final rows = result.toNullable();
     if (rows == null) {
-      pass.reportFailure(result.swap().toNullable());
+      final failureResult = result.swap();
+      final failure = failureResult.toNullable();
+      pass.reportFailure(failure);
       return;
     }
 
@@ -111,7 +113,9 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     if (currentUserId != account) return;
     final row = latest.toNullable();
     if (row == null) {
-      pass.reportFailure(latest.swap().toNullable());
+      final failureResult = latest.swap();
+      final failure = failureResult.toNullable();
+      pass.reportFailure(failure);
       return;
     }
     if (row['id'] != id) return;
@@ -144,7 +148,9 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     final result = await _remote.groups();
     final rows = result.toNullable();
     if (rows == null) {
-      pass?.reportFailure(result.swap().toNullable());
+      final failureResult = result.swap();
+      final failure = failureResult.toNullable();
+      pass?.reportFailure(failure);
       return;
     }
     if (account != currentUserId) return;
@@ -389,7 +395,9 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
       if (currentUserId != account) return null;
       final remote = latest.toNullable();
       if (remote == null) {
-        pass?.reportFailure(latest.swap().toNullable());
+        final latestFailureResult = latest.swap();
+        final latestFailure = latestFailureResult.toNullable();
+        pass?.reportFailure(latestFailure);
         return null;
       }
       final expectedRevision = stored.sharedRevision + 1;

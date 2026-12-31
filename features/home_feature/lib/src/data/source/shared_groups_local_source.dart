@@ -127,7 +127,10 @@ final class SharedGroupsLocalSource {
           if (queued.isNotEmpty) throw StateError('Queued operations');
         }
         if (existing != null) {
-          if (existing.deleted && !existing.isShared) throw StateError('Group deleted');
+          final deletedPersonal = existing.deleted && !existing.isShared;
+          if (deletedPersonal && personalChange == null) {
+            throw StateError('Group deleted');
+          }
           if (existing.ownerId.isEmpty) {
             throw StateError('Group identity conflict');
           }

@@ -536,52 +536,114 @@ void main() {
         detach();
       });
 
+      Completer<void> publishOnOtherDevice(HomeGroup group, String scenario) {
+        final row = <String, dynamic>{
+          'id': group.stableId,
+          'owner_id': 'a',
+          'is_admin': true,
+          'revision': 2,
+          'name': 'Published',
+          'emoji': 'T',
+          'currency_code': 'UAH',
+          'next_key': 2,
+          'participants': [
+            {'key': 0, 'name': 'A'},
+            {'key': 1, 'name': 'B'},
+          ],
+        };
+        final operation = <String, dynamic>{
+          'id': 'coffee',
+          'title': 'Coffee',
+          'category_emoji': 'Cup',
+          'payer_key': 0,
+          'split_keys': [1],
+          'day': '2026-12-01',
+          'amount': 250,
+          'currency_code': 'UAH',
+        };
+        reply = (_) async => const Left(DatabaseFailure(DatabaseFailureKind.conflict));
+        when(() => remote.call(function: 'list_shared_groups', parameters: {})).thenAnswer((_) async => Right([row]));
+        final switched = Completer<void>();
+        final parameters = {'p_group_id': group.stableId};
+        when(() => remote.call(function: 'get_shared_group', parameters: parameters)).thenAnswer((_) async {
+          if (scenario == 'stale revision') return Right({...row, 'revision': 1});
+          if (scenario == 'revoked') return const Left(DatabaseFailure(DatabaseFailureKind.permission));
+          return Right(row);
+        });
+        when(() => remote.call(function: 'load_shared_operations', parameters: parameters)).thenAnswer((_) async {
+          if (scenario == 'offline') return const Left(DatabaseFailure(DatabaseFailureKind.connection));
+          if (scenario == 'new edit') await addExpense(group);
+          if (scenario == 'account switch') {
+            account = 'b';
+            switched.complete();
+          }
+          return Right([operation]);
+        });
+        return switched;
+      }
+
+      for (final stale in [false, true]) {
+        final outcome = stale ? 'rejects the earlier edit' : 'restores the confirmed deletion as shared';
+        test('published tombstone: $outcome', () async {
+          final group = await create();
+          await addExpense(group);
+          publishOnOtherDevice(group, 'confirmed');
+          if (!stale) await local.deletePersonalGroup(group);
+
+          final sync = liveSync();
+          final detach = sync.attach('a');
+          addTearDown(detach);
+          final initial = nextPhase(sync, SyncPhase.conflict);
+          sync.retry();
+          await initial;
+          final choice = sync.conflict;
+          expect(choice, isNotNull);
+
+          if (stale) await local.deletePersonalGroup(group);
+          final tombstone = await singlePendingGroup('a');
+          expect(tombstone.deleted, isTrue);
+          expect(tombstone.belongsTo('a'), isFalse);
+          final changeId = tombstone.pendingChangeId;
+          expect(changeId, isNotEmpty);
+          final confirmation = choice!;
+          if (stale) {
+            expect(confirmation.changeId, isNot(changeId));
+          } else {
+            expect(confirmation.changeId, changeId);
+          }
+
+          final completed = sync.updates.firstWhere((phase) => phase != SyncPhase.syncing);
+          sync.acceptServer(confirmation);
+          final phase = await completed.timeout(const Duration(seconds: 3));
+          final stored = await source.getGroupById(group.id);
+          expect(stored, isNotNull);
+          final record = stored!;
+          if (stale) {
+            expect(phase, SyncPhase.conflict);
+            expect(record.deleted, isTrue);
+            expect(record.pendingChangeId, changeId);
+            expect(record.isShared, isFalse);
+            expect(record.sharedOperations, isNull);
+            return;
+          }
+
+          expect(phase, SyncPhase.synced);
+          expect(record.deleted, isFalse);
+          expect(record.isShared, isTrue);
+          expect(record.belongsTo('a'), isTrue);
+          expect(record.pendingChangeId, isEmpty);
+          final shared = const HomeGroupMapper().toDomain(record);
+          final result = await expenses.load(shared, localOnly: true);
+          final operations = result.getOrElse((_) => throw StateError('Shared cache unavailable'));
+          expect(operations.single.stableId, 'coffee');
+        });
+      }
+
       for (final scenario in ['confirmed', 'new edit', 'offline', 'revoked', 'stale revision', 'account switch']) {
         test('personal group published elsewhere: $scenario', () async {
           final group = await create();
           if (scenario != 'new edit') await addExpense(group);
-          final row = <String, dynamic>{
-            'id': group.stableId,
-            'owner_id': 'a',
-            'is_admin': true,
-            'revision': 2,
-            'name': 'Published',
-            'emoji': 'T',
-            'currency_code': 'UAH',
-            'next_key': 2,
-            'participants': [
-              {'key': 0, 'name': 'A'},
-              {'key': 1, 'name': 'B'},
-            ],
-          };
-          final operation = <String, dynamic>{
-            'id': 'coffee',
-            'title': 'Coffee',
-            'category_emoji': 'Cup',
-            'payer_key': 0,
-            'split_keys': [1],
-            'day': '2026-12-01',
-            'amount': 250,
-            'currency_code': 'UAH',
-          };
-          reply = (_) async => const Left(DatabaseFailure(DatabaseFailureKind.conflict));
-          when(() => remote.call(function: 'list_shared_groups', parameters: {})).thenAnswer((_) async => Right([row]));
-          final switched = Completer<void>();
-          final parameters = {'p_group_id': group.stableId};
-          when(() => remote.call(function: 'get_shared_group', parameters: parameters)).thenAnswer((_) async {
-            if (scenario == 'stale revision') return Right({...row, 'revision': 1});
-            if (scenario == 'revoked') return const Left(DatabaseFailure(DatabaseFailureKind.permission));
-            return Right(row);
-          });
-          when(() => remote.call(function: 'load_shared_operations', parameters: parameters)).thenAnswer((_) async {
-            if (scenario == 'offline') return const Left(DatabaseFailure(DatabaseFailureKind.connection));
-            if (scenario == 'new edit') await addExpense(group);
-            if (scenario == 'account switch') {
-              account = 'b';
-              switched.complete();
-            }
-            return Right([operation]);
-          });
+          final switched = publishOnOtherDevice(group, scenario);
           final sync = liveSync();
           final detach = sync.attach('a');
           final initial = nextPhase(sync, SyncPhase.conflict);
