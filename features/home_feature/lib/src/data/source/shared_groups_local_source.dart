@@ -92,6 +92,8 @@ final class SharedGroupsLocalSource {
     required int request,
     String? acknowledgedEdit,
     String? replaceChange,
+    String? personalChange,
+    List<DatabaseRow>? publishedOperations,
   }) async {
     final database = await _groups.openDatabase();
     final account = remoteGroup.sharedAccountId;
@@ -101,7 +103,7 @@ final class SharedGroupsLocalSource {
       final staleRequest = isStale(account, id, request);
       if (staleRequest) throw const PublicationPermissionFailure();
       final box = database.box<HomeGroupRecord>();
-      final condition = HomeGroupRecord_.stableId.equals(remoteGroup.stableId);
+      final condition = HomeGroupRecord_.stableId.equals(remoteGroup.stableId, caseSensitive: true);
       final queryBuilder = box.query(condition);
       final query = queryBuilder.build();
       try {
@@ -111,6 +113,19 @@ final class SharedGroupsLocalSource {
           return candidate.sharedAccountId == remoteGroup.sharedAccountId;
         }).toList();
         final existing = candidates.isEmpty ? null : candidates.single;
+        if (personalChange != null) {
+          if (existing == null) throw StateError('Personal group missing');
+          if (existing.isShared) throw StateError('Already shared');
+          if (personalChange.isEmpty) throw StateError('Missing change identity');
+          if (existing.sharedAccountId.isNotEmpty) throw StateError('Publication in progress');
+          if (existing.pendingChangeId != personalChange) throw StateError('Local edit changed');
+          if (account != _groups.currentAccount) throw const PublicationPermissionFailure();
+          if (remoteGroup.ownerId != account) throw const PublicationPermissionFailure();
+          if (!remoteGroup.sharedAdmin) throw const PublicationPermissionFailure();
+          if (publishedOperations == null) throw StateError('Missing operations');
+          final queued = operations(existing.queuedOperations);
+          if (queued.isNotEmpty) throw StateError('Queued operations');
+        }
         if (existing != null) {
           if (existing.deleted && !existing.isShared) throw StateError('Group deleted');
           if (existing.ownerId.isEmpty) {
@@ -128,13 +143,29 @@ final class SharedGroupsLocalSource {
           final isPersonal = existing.sharedAccountId.isEmpty;
           final hasPendingChanges = pending != null && pending.isNotEmpty;
           if (isPersonal && hasPendingChanges) {
-            throw StateError('Local changes pending');
+            if (personalChange == null) throw StateError('Local changes pending');
+            remoteGroup.sharedOperations = jsonEncode(publishedOperations);
+            final expenses = database.box<GroupExpenseRecord>();
+            final byGroup = GroupExpenseRecord_.groupStableId.equals(id, caseSensitive: true);
+            final builder = expenses.query(byGroup);
+            final personalExpenses = builder.build();
+            try {
+              personalExpenses.remove();
+            } finally {
+              personalExpenses.close();
+            }
           }
           if (existing.isShared) {
             // Queued operations can refer to participants that exist only in the local edit.
             final confirmed = replaceChange != null && pending == replaceChange;
-            final approved = confirmed && operations(existing.queuedOperations).isEmpty;
-            if (hasPendingChanges && pending != acknowledgedEdit && !approved) {
+            var approved = false;
+            if (confirmed) {
+              final queuedOperations = operations(existing.queuedOperations);
+              approved = queuedOperations.isEmpty;
+            }
+            final isUnacknowledged = pending != acknowledgedEdit;
+            final shouldKeepPending = hasPendingChanges && isUnacknowledged && !approved;
+            if (shouldKeepPending) {
               if (existing.deleted) {
                 existing.deleted = false;
                 box.put(existing, mode: PutMode.update);

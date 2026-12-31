@@ -20,9 +20,17 @@ final class LiveGroupSync implements SyncMonitor {
   @override
   Stream<SyncPhase> get updates => _updates.stream;
   @override
-  SyncPhase get phase => _session?.phase ?? SyncPhase.idle;
+  SyncPhase get phase {
+    final session = _session;
+    if (session == null || !_current(session)) return SyncPhase.idle;
+    return session.phase;
+  }
+
   @override
-  SyncConflict? get conflict => _session?.conflict;
+  SyncConflict? get conflict {
+    if (phase != SyncPhase.conflict) return null;
+    return _session?.conflict;
+  }
 
   bool _current(_Session session) {
     if (_session != session) return false;
@@ -95,21 +103,25 @@ final class LiveGroupSync implements SyncMonitor {
 
   void requestForChanges(String account, List<HomeGroupRecord> records, {required bool initial}) {
     final session = _session;
-    if (session == null || session.account != account) return;
+    if (session == null) return;
+    if (session.account != account) return;
     var changed = initial;
     final pending = <int, String>{};
     for (final record in records) {
       if (record.sharedAccountId.isEmpty) {
         if (record.ownerId != account) continue;
       } else {
-        if (!record.isShared || !record.belongsTo(account)) continue;
+        if (!record.isShared) continue;
+        final hasAccess = record.belongsTo(account);
+        if (!hasAccess) continue;
       }
       final change = record.pendingChangeId ?? '';
       final queue = record.queuedOperations ?? '[]';
       if (change.isEmpty && queue == '[]') continue;
       final token = '$change:$queue';
       pending[record.id] = token;
-      if (session.pending[record.id] != token) changed = true;
+      final previousToken = session.pending[record.id];
+      if (previousToken != token) changed = true;
     }
     session.pending = pending;
     if (!changed) return;
@@ -129,7 +141,8 @@ final class LiveGroupSync implements SyncMonitor {
   @override
   void acceptServer(SyncConflict conflict) {
     final session = _session;
-    if (session == null || conflict != session.conflict) return;
+    if (session == null) return;
+    if (conflict != this.conflict) return;
     session.confirmed = conflict;
     _request(session);
   }
@@ -154,7 +167,7 @@ final class LiveGroupSync implements SyncMonitor {
         _publish(session, SyncPhase.syncing);
         final pass = SyncPass(confirmed: session.confirmed);
         session.confirmed = null;
-        final complete = await _worker.synchronize(session.account, pass: pass);
+        await _worker.synchronize(session.account, pass: pass);
         if (!_current(session)) return;
         try {
           await _sharing.refreshGroups(pass: pass);
@@ -162,15 +175,17 @@ final class LiveGroupSync implements SyncMonitor {
           pass.incomplete = true;
         }
         if (!_current(session)) return;
+        session.retryable = pass.retryable;
+        if (!pass.retryable) session.failures = 0;
         session.conflict = pass.conflict;
         if (pass.conflict != null) {
           _publish(session, SyncPhase.conflict);
         } else if (pass.blocked) {
           _publish(session, SyncPhase.blocked);
-        } else if (!complete || pass.incomplete) {
-          _publish(session, SyncPhase.waiting);
+        } else if (pass.incomplete) {
+          final phase = pass.retryable ? SyncPhase.waiting : SyncPhase.failed;
+          _publish(session, phase);
         } else {
-          session.failures = 0;
           _publish(session, SyncPhase.synced);
         }
       }
@@ -181,9 +196,10 @@ final class LiveGroupSync implements SyncMonitor {
   }
 
   void _scheduleRetry(_Session session) {
-    if (session.timer != null || session.running) return;
+    if (session.timer != null) return;
+    if (session.running) return;
     const delays = [5, 10, 20, 40, 60];
-    final failed = session.phase == SyncPhase.waiting;
+    final failed = session.retryable;
     if (session.connected && !failed) return;
     final seconds = failed ? delays[session.failures] : delays.last;
     if (failed && session.failures < delays.length - 1) session.failures++;
@@ -200,6 +216,7 @@ final class _Session {
   Timer? burst;
   int listeners = 0;
   int failures = 0;
+  bool retryable = false;
   bool connected = false;
   bool running = false;
   bool requested = false;

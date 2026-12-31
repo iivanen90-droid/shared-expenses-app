@@ -4,6 +4,7 @@ import 'package:home_feature/src/data/mapper/shared_group_mapper.dart';
 import 'package:home_feature/src/data/repository/sync_pass.dart';
 import 'package:home_feature/src/data/source/group_sync_source.dart';
 import 'package:home_feature/src/domain/entity/expense_category.dart';
+import 'package:home_feature/src/domain/entity/sync_conflict.dart';
 import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
 
 final class GroupSync {
@@ -37,9 +38,11 @@ final class GroupSync {
       if (_database.currentUserId != account) return false;
       final pushed = await _push(account, categories, pass);
       if (_database.currentUserId != account) return false;
+      if (!pulled) pass?.incomplete = true;
       return pulled && pushed;
     } on Object {
       // A failed pass never invalidates a committed local save.
+      pass?.incomplete = true;
       return false;
     }
   }
@@ -70,25 +73,37 @@ final class GroupSync {
           },
         );
         if (_database.currentUserId != account) return false;
-        final failure = result.swap().toNullable();
-        if (failure?.kind == DatabaseFailureKind.conflict && pass != null) {
-          pass.conflict ??= (
+        final failures = result.swap();
+        final failure = failures.toNullable();
+        final hasConflict = failure?.kind == DatabaseFailureKind.conflict;
+        final pendingChangeId = group.pendingChangeId;
+        if (hasConflict) {
+          if (pendingChangeId == null || pendingChangeId.isEmpty) {
+            throw StateError('Missing change identity');
+          }
+          final conflict = SyncConflict(
             account: account,
             id: group.stableId,
             name: group.name,
-            changeId: group.pendingChangeId!,
+            changeId: pendingChangeId,
             shared: false,
           );
+          pass?.conflicts.add(conflict);
+          complete = false;
+          continue;
         }
+        if (failure?.kind == DatabaseFailureKind.connection) pass?.retryable = true;
         final revision = result.toNullable();
         final expectedRevision = group.syncRevision + 1;
         if (revision is! int || revision != expectedRevision) {
+          pass?.incomplete = true;
           complete = false;
           continue;
         }
         await _local.acknowledge(group, revision);
       } on Object {
         // Keep this entry pending without blocking unrelated groups.
+        pass?.incomplete = true;
         complete = false;
       }
       if (_database.currentUserId != account) return false;
@@ -100,6 +115,9 @@ final class GroupSync {
     if (_database.currentUserId != account) return false;
     final result = await _database.call(function: 'list_personal_groups', parameters: {'p_account': account});
     if (_database.currentUserId != account) return false;
+    final failures = result.swap();
+    final failure = failures.toNullable();
+    if (failure?.kind == DatabaseFailureKind.connection) pass?.retryable = true;
     final rows = result.toNullable();
     if (rows is! List) throw StateError('Group list unavailable');
 

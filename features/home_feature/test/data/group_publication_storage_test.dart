@@ -147,7 +147,8 @@ void main() {
         online = true;
         final first = SyncPass();
         await sharing.refreshGroups(pass: first);
-        expect(first.conflict, isNotNull);
+        final conflict = first.conflict;
+        expect(conflict, isNotNull);
 
         if (enqueue) {
           final expense = _coffeeExpense(100);
@@ -155,19 +156,20 @@ void main() {
           expect(added.isRight(), isTrue);
         }
 
-        final confirmation = SyncPass(confirmed: first.conflict);
+        final confirmation = SyncPass(confirmed: conflict!);
         await sharing.refreshGroups(pass: confirmation);
         final stored = await source.getGroupById(sharedGroup.id);
         expect(stored, isNotNull);
+        final storedGroup = stored!;
         if (enqueue) {
           expect(confirmation.blocked, isTrue);
-          expect(stored!.name, 'Trip');
-          expect(stored.pendingChangeId, first.conflict!.changeId);
-          expect(stored.queuedOperations, contains('Coffee'));
+          expect(storedGroup.name, 'Trip');
+          expect(storedGroup.pendingChangeId, conflict.changeId);
+          expect(storedGroup.queuedOperations, contains('Coffee'));
         } else {
           expect(confirmation.incomplete, isFalse);
-          expect(stored!.name, 'Remote');
-          expect(stored.pendingChangeId, anyOf(isNull, isEmpty));
+          expect(storedGroup.name, 'Remote');
+          expect(storedGroup.pendingChangeId, anyOf(isNull, isEmpty));
         }
       });
     }

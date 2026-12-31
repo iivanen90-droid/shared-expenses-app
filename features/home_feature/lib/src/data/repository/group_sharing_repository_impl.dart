@@ -14,6 +14,7 @@ import 'package:home_feature/src/domain/entity/group_expense.dart';
 import 'package:home_feature/src/domain/entity/group_invitation.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/domain/entity/new_group_expense.dart';
+import 'package:home_feature/src/domain/entity/sync_conflict.dart';
 import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
 import 'package:home_feature/src/domain/repository/group_expenses_repository.dart';
 import 'package:home_feature/src/domain/repository/group_sharing_repository.dart';
@@ -94,11 +95,48 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     return _groupsMapper.toDomain(stored);
   }
 
+  Future<void> _acceptPublishedGroup(SyncConflict choice, int listedRevision, int request, SyncPass pass) async {
+    final account = choice.account;
+    final id = choice.id;
+    final result = await _remote.operations(id);
+    if (currentUserId != account) return;
+    final rows = result.toNullable();
+    if (rows == null) {
+      pass.reportFailure(result.swap().toNullable());
+      return;
+    }
+
+    // Recheck membership after fetching the operations, before replacing personal data.
+    final latest = await _remote.group(id);
+    if (currentUserId != account) return;
+    final row = latest.toNullable();
+    if (row == null) {
+      pass.reportFailure(latest.swap().toNullable());
+      return;
+    }
+    if (row['id'] != id) return;
+    final record = _mapper.fromGroup(row, account);
+    if (record.sharedRevision != listedRevision) return;
+    final group = _groupsMapper.toDomain(record);
+    for (final operation in rows) {
+      _mapper.fromOperation(group, operation);
+    }
+    await _local.cache(
+      record,
+      request: request,
+      isCurrentAccount: () => currentUserId == account,
+      personalChange: choice.changeId,
+      publishedOperations: rows,
+    );
+    pass.conflicts.remove(choice);
+  }
+
   Future<void> refreshGroups({SyncPass? pass}) async {
     final account = currentUserId;
     if (account == null) return;
     // A background list must not supersede the response of a direct edit or join.
     if (_activeWrites > 0) {
+      pass?.retryable = true;
       pass?.incomplete = true;
       return;
     }
@@ -106,7 +144,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     final result = await _remote.groups();
     final rows = result.toNullable();
     if (rows == null) {
-      pass?.incomplete = true;
+      pass?.reportFailure(result.swap().toNullable());
       return;
     }
     if (account != currentUserId) return;
@@ -123,6 +161,12 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
       if (account != currentUserId) return;
       try {
         final id = row['id'] as String;
+        final choice = pass?.publicationFor(account, id);
+        if (pass != null && choice != null) {
+          final revision = row['revision'] as int;
+          await _acceptPublishedGroup(choice, revision, request, pass);
+          continue;
+        }
         final replaceChange = pass?.replacementFor(account, id, shared: true);
         final group = await _cache(row, account, request: request, replaceChange: replaceChange);
         final refreshed = await _flushShared(group, request, pass: pass);
@@ -335,13 +379,19 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     } else {
       final failureResult = result.swap();
       final failure = failureResult.toNullable();
-      if (failure != GroupSharingFailure.conflict) return null;
+      if (failure != GroupSharingFailure.conflict) {
+        pass?.reportFailure(failure);
+        return null;
+      }
 
       // A lost response can look like a conflict. Only acknowledge an exact match.
       final latest = await _remote.group(stored.stableId);
       if (currentUserId != account) return null;
       final remote = latest.toNullable();
-      if (remote == null) return null;
+      if (remote == null) {
+        pass?.reportFailure(latest.swap().toNullable());
+        return null;
+      }
       final expectedRevision = stored.sharedRevision + 1;
       final revisionMatches = remote['revision'] == expectedRevision;
 
@@ -356,7 +406,14 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
           return null;
         }
         if (pass != null) {
-          pass.conflict ??= (account: account, id: stored.stableId, name: stored.name, changeId: editId, shared: true);
+          final conflict = SyncConflict(
+            account: account,
+            id: stored.stableId,
+            name: stored.name,
+            changeId: editId,
+            shared: true,
+          );
+          pass.conflicts.add(conflict);
         }
         return null;
       }
@@ -379,7 +436,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         final failures = result.swap();
         final failure = failures.toNullable();
         if (failure == GroupSharingFailure.conflict) pass?.blocked = true;
-        pass?.incomplete = true;
+        pass?.reportFailure(failure);
         continue;
       }
       await _local.finishOperation(group, operation, accepted: true);
@@ -402,7 +459,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         final failureResult = result.swap();
         final failure = failureResult.toNullable();
         if (failure != null) {
-          pass?.incomplete = true;
+          pass?.reportFailure(failure);
           if (failure != GroupSharingFailure.connection) return const Left(ExpensesStorageFailure());
         }
         rows = result.toNullable();

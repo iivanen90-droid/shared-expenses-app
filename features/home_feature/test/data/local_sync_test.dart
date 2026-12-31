@@ -1,22 +1,22 @@
-import 'package:home_feature/src/data/repository/live_group_sync.dart';
-
 import 'dart:async';
 import 'dart:io';
 
 import 'package:core/core.dart';
-import 'package:home_feature/src/data/repository/group_sync.dart';
-import 'package:home_feature/src/data/source/group_sync_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:home_feature/objectbox.g.dart';
 import 'package:home_feature/src/data/mapper/group_expense_mapper.dart';
-import 'package:home_feature/src/data/mapper/home_group_mapper.dart';
 import 'package:home_feature/src/data/mapper/group_sync_mapper.dart';
+import 'package:home_feature/src/data/mapper/home_group_mapper.dart';
 import 'package:home_feature/src/data/mapper/shared_group_mapper.dart';
+import 'package:home_feature/src/data/model/group_expense_record.dart';
 import 'package:home_feature/src/data/model/home_group_record.dart';
 import 'package:home_feature/src/data/repository/box_expense_categories_repository.dart';
 import 'package:home_feature/src/data/repository/group_expenses_repository_impl.dart';
+import 'package:home_feature/src/data/repository/group_sync.dart';
 import 'package:home_feature/src/data/repository/home_groups_repository_impl.dart';
+import 'package:home_feature/src/data/repository/live_group_sync.dart';
 import 'package:home_feature/src/data/source/group_expenses_source.dart';
+import 'package:home_feature/src/data/source/group_sync_source.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/domain/entity/new_group_expense.dart';
@@ -469,7 +469,9 @@ void main() {
         final conflict = nextPhase(sync, SyncPhase.conflict);
         sync.retry();
         await conflict;
-        final originalChoice = sync.conflict!;
+        final firstConflict = sync.conflict;
+        expect(firstConflict, isNotNull);
+        final originalChoice = firstConflict!;
         final request = uploads.single;
         final payload = request['p_snapshot'] as DatabaseRow;
         final details = payload['group'] as DatabaseRow;
@@ -491,14 +493,131 @@ void main() {
         expect(pending.pendingChangeId, isNot(originalChoice.changeId));
 
         final completed = nextPhase(sync, SyncPhase.synced);
-        sync.acceptServer(sync.conflict!);
+        final latest = sync.conflict;
+        expect(latest, isNotNull);
+        sync.acceptServer(latest!);
         await completed;
         final restored = await source.getGroupById(group.id);
-        expect(restored?.name, 'Other device');
-        expect(restored?.pendingChangeId, '');
+        expect(restored, isNotNull);
+        final restoredGroup = restored!;
+        expect(restoredGroup.name, 'Other device');
+        expect(restoredGroup.pendingChangeId, '');
         expect(sync.conflict, isNull);
         detach();
       });
+
+      test('connected retry continues for another group despite a conflict', () async {
+        final first = await create();
+        final second = await create();
+        final feed = StreamController<bool>.broadcast();
+        addTearDown(feed.close);
+        when(() => remote.watchSyncSignals('a')).thenAnswer((_) => feed.stream);
+        var attempts = 0;
+        reply = (request) async {
+          if (request['p_id'] == first.stableId) {
+            return const Left(DatabaseFailure(DatabaseFailureKind.conflict));
+          }
+          expect(request['p_id'], second.stableId);
+          attempts++;
+          if (attempts == 1) return const Left(DatabaseFailure(DatabaseFailureKind.connection));
+          return const Right(1);
+        };
+        final sync = liveSync();
+        final detach = sync.attach('a');
+        final initial = nextPhase(sync, SyncPhase.conflict);
+        feed.add(true);
+        await initial;
+        expect(attempts, 1);
+
+        await nextPhase(sync, SyncPhase.conflict);
+        expect(attempts, 2);
+        final pending = await singlePendingGroup('a');
+        expect(pending.stableId, first.stableId);
+        detach();
+      });
+
+      for (final scenario in ['confirmed', 'new edit', 'offline', 'revoked', 'stale revision', 'account switch']) {
+        test('personal group published elsewhere: $scenario', () async {
+          final group = await create();
+          if (scenario != 'new edit') await addExpense(group);
+          final row = <String, dynamic>{
+            'id': group.stableId,
+            'owner_id': 'a',
+            'is_admin': true,
+            'revision': 2,
+            'name': 'Published',
+            'emoji': 'T',
+            'currency_code': 'UAH',
+            'next_key': 2,
+            'participants': [
+              {'key': 0, 'name': 'A'},
+              {'key': 1, 'name': 'B'},
+            ],
+          };
+          final operation = <String, dynamic>{
+            'id': 'coffee',
+            'title': 'Coffee',
+            'category_emoji': 'Cup',
+            'payer_key': 0,
+            'split_keys': [1],
+            'day': '2026-12-01',
+            'amount': 250,
+            'currency_code': 'UAH',
+          };
+          reply = (_) async => const Left(DatabaseFailure(DatabaseFailureKind.conflict));
+          when(() => remote.call(function: 'list_shared_groups', parameters: {})).thenAnswer((_) async => Right([row]));
+          final switched = Completer<void>();
+          final parameters = {'p_group_id': group.stableId};
+          when(() => remote.call(function: 'get_shared_group', parameters: parameters)).thenAnswer((_) async {
+            if (scenario == 'stale revision') return Right({...row, 'revision': 1});
+            if (scenario == 'revoked') return const Left(DatabaseFailure(DatabaseFailureKind.permission));
+            return Right(row);
+          });
+          when(() => remote.call(function: 'load_shared_operations', parameters: parameters)).thenAnswer((_) async {
+            if (scenario == 'offline') return const Left(DatabaseFailure(DatabaseFailureKind.connection));
+            if (scenario == 'new edit') await addExpense(group);
+            if (scenario == 'account switch') {
+              account = 'b';
+              switched.complete();
+            }
+            return Right([operation]);
+          });
+          final sync = liveSync();
+          final detach = sync.attach('a');
+          final initial = nextPhase(sync, SyncPhase.conflict);
+          sync.retry();
+          await initial;
+          final choice = sync.conflict;
+          expect(choice, isNotNull);
+          final completed = sync.updates.firstWhere((phase) => phase != SyncPhase.syncing);
+          sync.acceptServer(choice!);
+          if (scenario == 'account switch') {
+            await switched.future.timeout(const Duration(seconds: 3));
+            await Future<void>.delayed(Duration.zero);
+            expect(account, 'b');
+            account = 'a';
+          } else {
+            final phase = await completed.timeout(const Duration(seconds: 3));
+            if (scenario == 'confirmed') expect(phase, SyncPhase.synced);
+          }
+          detach();
+          final stored = await source.getGroupById(group.id);
+          expect(stored, isNotNull);
+          final restored = stored!;
+          final database = await source.openDatabase();
+          final records = database.box<GroupExpenseRecord>();
+          if (scenario == 'confirmed') {
+            expect(restored.isShared, isTrue);
+            expect(restored.sharedOperations, contains('coffee'));
+            expect(records.count(), 0);
+          } else {
+            expect(restored.isShared, isFalse);
+            expect(restored.pendingChangeId, isNotEmpty);
+            if (scenario == 'new edit') expect(restored.pendingChangeId, isNot(choice.changeId));
+            expect(records.count(), 1);
+          }
+        });
+      }
 
       test('opening Home after sign-in delivers guest history automatically', () async {
         account = null;

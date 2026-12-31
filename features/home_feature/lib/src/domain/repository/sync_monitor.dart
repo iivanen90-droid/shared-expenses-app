@@ -1,6 +1,8 @@
-enum SyncPhase { idle, syncing, waiting, synced, conflict, blocked }
+import 'package:home_feature/src/domain/entity/sync_conflict.dart';
 
-typedef SyncConflict = ({String account, String id, String name, String changeId, bool shared});
+export 'package:home_feature/src/domain/entity/sync_conflict.dart';
+
+enum SyncPhase { idle, syncing, waiting, failed, synced, conflict, blocked }
 
 abstract interface class SyncMonitor {
   SyncPhase get phase;
