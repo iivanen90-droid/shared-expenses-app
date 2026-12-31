@@ -5,7 +5,8 @@ import 'dart:convert';
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart' show CachingAssetBundle, rootBundle, SystemChannels, MethodCall;
+import 'package:flutter/services.dart'
+    show StandardMethodCodec, CachingAssetBundle, rootBundle, SystemChannels, MethodCall, MethodChannel;
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:common/common.dart';
 import 'package:core/core.dart';
@@ -227,7 +228,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(joinButton);
       await tester.pumpAndSettle();
-      expect(find.text('Приєднання буде доступне пізніше'), findsOneWidget);
+      expect(find.text('Недійсне посилання-запрошення'), findsOneWidget);
       expect(find.text('invite text'), findsOneWidget);
 
       await tester.element(linkField).setLocale(const Locale('en'));
@@ -235,12 +236,12 @@ void main() {
       expect(find.text('Join a group'), findsOneWidget);
       expect(find.text('Paste your link here'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Join'), findsOneWidget);
-      expect(find.text('Joining will be available later'), findsOneWidget);
+      expect(find.text('Invalid invitation link'), findsOneWidget);
 
       await tester.enterText(linkField, '');
       await tester.pumpAndSettle();
       expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Join')).onPressed, isNull);
-      expect(find.text('Joining will be available later'), findsNothing);
+      expect(find.text('Invalid invitation link'), findsNothing);
 
       await tester.tap(find.byType(CloseButton));
       await tester.pumpAndSettle();
@@ -250,9 +251,8 @@ void main() {
 
       await openJoin();
       expect(find.text('invite text'), findsNothing);
-      expect(find.text('Joining will be available later'), findsNothing);
-      expect(await tester.binding.handlePopRoute(), isTrue);
-      await tester.pumpAndSettle();
+      expect(find.text('Invalid invitation link'), findsNothing);
+      await _goBack(tester);
       expect(tester.element(home), same(homeElement));
       expect(linkField, findsNothing);
     });
@@ -299,11 +299,7 @@ void main() {
       tester,
       translations,
       () async {
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Long trip'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Додати витрату'));
-        await tester.pumpAndSettle();
+        await _openExpenseForm(tester, 'Long trip');
 
         final title = find.bySemanticsIdentifier('expense_title');
         final amount = find.bySemanticsIdentifier('expense_amount');
@@ -348,9 +344,7 @@ void main() {
       tester,
       translations,
       () async {
-        await tester.pumpAndSettle();
-        await _tapVisibleAndSettle(tester, find.text('City trip'));
-        await _tapVisibleAndSettle(tester, find.text('Додати витрату'));
+        await _openExpenseForm(tester, 'City trip');
         final submit = find.bySemanticsIdentifier('expense_submit');
         await _tapVisibleAndSettle(tester, submit);
         expect(find.text('Введіть назву.'), findsOneWidget);
@@ -431,16 +425,14 @@ void main() {
         await tapText('У тебе немає боргу');
         expect(find.text('Alex → Sam').hitTestable(), findsOneWidget);
         expect(find.text('50,01 UAH').hitTestable(), findsOneWidget);
-        expect(await tester.binding.handlePopRoute(), isTrue);
-        await tester.pumpAndSettle();
+        await _goBack(tester);
 
         await tapText('Змінити свого учасника');
         await tester.tap(find.widgetWithText(SimpleDialogOption, 'Sam'));
         await tester.pumpAndSettle();
         expect(find.text('Тобі винні 50,01 UAH').hitTestable(), findsOneWidget);
         expect(find.text('Я').hitTestable(), findsOneWidget);
-        expect(await tester.binding.handlePopRoute(), isTrue);
-        await tester.pumpAndSettle();
+        await _goBack(tester);
         await tapText('Balance trip');
         await tapText('Баланси');
         expect(find.text('Тобі винні 50,01 UAH').hitTestable(), findsOneWidget);
@@ -601,6 +593,184 @@ void main() {
       },
       repository: groups,
       expensesRepository: expenses,
+    );
+  });
+
+  testWidgets('a changed retry opens the original shared operation without saving twice', (tester) async {
+    const group = HomeGroup(
+      id: 41,
+      stableId: 'shared-trip',
+      name: 'Trip',
+      emoji: 'T',
+      currencyCode: 'UAH',
+      participants: ['Alex', 'Sam'],
+      isShared: true,
+      sharedAccountId: 'owner',
+    );
+    final groups = _GroupsRepository()..groups.add(group);
+    final expenses = _LostResponseExpenses();
+
+    await _withApp(
+      tester,
+      translations,
+      () async {
+        await _openExpenseForm(tester, 'Trip');
+        final amount = find.bySemanticsIdentifier('expense_amount');
+        final submit = find.bySemanticsIdentifier('expense_submit');
+        await tester.enterText(find.bySemanticsIdentifier('expense_title'), 'Coffee');
+        await tester.enterText(amount, '100');
+        await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('expense_payer'));
+        await _tapVisibleAndSettle(tester, find.text('Alex').last);
+        await _tapVisibleAndSettle(tester, submit);
+        expect(find.text('Не вдалося зберегти витрату. Спробуйте ще раз.'), findsOneWidget);
+
+        await tester.ensureVisible(amount);
+        await tester.enterText(amount, '150');
+        await _tapVisibleAndSettle(tester, submit);
+
+        expect(expenses.saved?.operationId, isNotNull);
+        expect(expenses.retry?.operationId, expenses.saved?.operationId);
+        expect(expenses.retry?.amountInMinorUnits, 15000);
+
+        expect(find.textContaining('Цю операцію вже збережено'), findsOneWidget);
+        expect(submit, findsNothing);
+
+        await _tapVisibleAndSettle(tester, find.text('Переглянути операції'));
+
+        expect(find.text('Coffee'), findsOneWidget);
+        expect(find.text('100,00 UAH'), findsOneWidget);
+        expect(expenses.attempts, 2);
+      },
+      repository: groups,
+      expensesRepository: expenses,
+    );
+  });
+
+  testWidgets('Share creates a link and Join previews before adding a group', (tester) async {
+    final groups = _GroupsRepository();
+    groups.groups.add(
+      const HomeGroup(id: 72, name: 'Owner trip', emoji: 'T', currencyCode: 'UAH', participants: ['Alex']),
+    );
+    final sharing = _SharingRepository(groups);
+
+    await _withApp(
+      tester,
+      translations,
+      () async {
+        await tester.pumpAndSettle();
+        await _tapVisibleAndSettle(tester, find.text('Owner trip'));
+        await _tapVisibleAndSettle(tester, find.byTooltip('Дії з групою'));
+        await _tapVisibleAndSettle(tester, find.text('Поділитися'));
+        final readsBeforeInvitation = groups.groupReads;
+        await _tapVisibleAndSettle(tester, find.text('Створити запрошення'));
+        expect(groups.groupReads, readsBeforeInvitation);
+        expect(sharing.created, 1);
+        expect(find.text(sharing.link), findsOneWidget);
+        expect(find.text('Копіювати посилання'), findsOneWidget);
+
+        await _goBack(tester);
+        await _goBack(tester);
+        await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('home_new_tricount'));
+        await _tapVisibleAndSettle(tester, find.bySemanticsIdentifier('add_tricount_join'));
+        await tester.enterText(find.byType(TextField), sharing.link);
+        await _tapVisibleAndSettle(tester, find.text('Приєднатися'));
+        expect(find.text('Прив’язати акаунт до учасника Sam'), findsOneWidget);
+        await _confirmJoining(tester, sharing);
+      },
+      repository: groups,
+      expensesRepository: _ExpensesRepository(),
+      sharingRepository: sharing,
+    );
+  });
+
+  testWidgets('initial and stream delivery before one frame open the invitation once', (tester) async {
+    final groups = _GroupsRepository();
+    final sharing = _SharingRepository(groups);
+    const links = GroupInviteLink(
+      AuthConfiguration(
+        url: 'https://project.supabase.co',
+        publishableKey: 'sb_publishable_test',
+        environment: EnvironmentType.dev,
+      ),
+    );
+    final initial = Completer<String>();
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const events = 'com.llfbandit.app_links/events';
+    messenger.setMockMethodCallHandler(const MethodChannel(events), (_) async => null);
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('com.llfbandit.app_links/messages'),
+      (call) async => call.method == 'getInitialLink' ? initial.future : null,
+    );
+    await _withApp(
+      tester,
+      translations,
+      () async {
+        await tester.pumpAndSettle();
+        final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+        final provider = app.routerConfig!.routeInformationProvider!;
+        var transitions = 0;
+        void countJoin() {
+          final uri = provider.value.uri;
+          if (uri.queryParameters['link'] == sharing.link) transitions++;
+        }
+
+        provider.addListener(countJoin);
+        final event = const StandardMethodCodec().encodeSuccessEnvelope(sharing.link);
+        await messenger.handlePlatformMessage(events, event, null);
+        initial.complete(sharing.link);
+        await tester.pumpAndSettle();
+        provider.removeListener(countJoin);
+        expect(find.text(sharing.link), findsOneWidget);
+        expect(transitions, 1);
+      },
+      repository: groups,
+      sharingRepository: sharing,
+      inviteLinks: links,
+    );
+  });
+
+  testWidgets('An invitation received on startup survives sign-in and requires confirmation', (tester) async {
+    final groups = _GroupsRepository();
+    final sharing = _SharingRepository(groups)..isSignedIn = false;
+    final auth = _AuthService();
+    addTearDown(auth.updates.close);
+    const links = GroupInviteLink(
+      AuthConfiguration(
+        url: 'https://project.supabase.co',
+        publishableKey: 'sb_publishable_test',
+        environment: EnvironmentType.dev,
+      ),
+    );
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('com.llfbandit.app_links/messages'),
+      (call) async => call.method == 'getInitialLink' ? sharing.link : null,
+    );
+    messenger.setMockMethodCallHandler(const MethodChannel('com.llfbandit.app_links/events'), (_) async => null);
+
+    await _withApp(
+      tester,
+      translations,
+      () async {
+        await tester.pumpAndSettle();
+        expect(find.text(sharing.link), findsOneWidget);
+        await _tapVisibleAndSettle(tester, find.text('Приєднатися'));
+        await tester.tap(find.bySemanticsIdentifier('auth_google'));
+        await tester.pump();
+        expect(auth.lastSource, AuthSource.google);
+
+        sharing.isSignedIn = true;
+        auth.emitSession(AuthenticationStatus.signedIn);
+        await tester.pumpAndSettle();
+        expect(find.text(sharing.link), findsOneWidget);
+        await _tapVisibleAndSettle(tester, find.text('Приєднатися'));
+        await _confirmJoining(tester, sharing);
+      },
+      repository: groups,
+      expensesRepository: _ExpensesRepository(),
+      sharingRepository: sharing,
+      authService: auth,
+      inviteLinks: links,
     );
   });
 
@@ -958,8 +1128,7 @@ void main() {
       expect(find.text('Вхід'), findsOneWidget);
       expect(find.bySemanticsIdentifier('auth_google'), findsNothing);
       expect(find.text('Вхід зараз недоступний. Ви можете користуватися локальними групами.'), findsOneWidget);
-      expect(await tester.binding.handlePopRoute(), isTrue);
-      await tester.pumpAndSettle();
+      await _goBack(tester);
       await tester.tap(find.bySemanticsIdentifier('tab_home').hitTestable());
       await tester.pumpAndSettle();
       expect(tester.element(find.bySemanticsIdentifier('home_title')), same(homeElement));
@@ -1092,8 +1261,7 @@ void main() {
       await _openAccount(tester);
       await tester.tap(find.bySemanticsIdentifier('auth_google'));
       await tester.pump();
-      expect(await tester.binding.handlePopRoute(), isTrue);
-      await tester.pumpAndSettle();
+      await _goBack(tester);
       expect(auth.signOuts, 1);
       await tester.tap(find.bySemanticsIdentifier('profile_account'));
       await tester.pumpAndSettle();
@@ -1180,6 +1348,13 @@ Future<void> _disposeBootstrapApp(WidgetTester tester) async {
   }
 }
 
+Future<void> _goBack(WidgetTester tester) async {
+  final didPop = await tester.binding.handlePopRoute();
+
+  expect(didPop, isTrue);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _tapVisibleAndSettle(WidgetTester tester, Finder target) async {
   await tester.ensureVisible(target);
   await tester.pumpAndSettle();
@@ -1187,11 +1362,25 @@ Future<void> _tapVisibleAndSettle(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _openTransferForm(WidgetTester tester, String groupName) async {
+Future<void> _confirmJoining(WidgetTester tester, _SharingRepository sharing) async {
+  expect(sharing.joined, 0);
+
+  final confirmButton = find.text('Підтвердити приєднання');
+  await _tapVisibleAndSettle(tester, confirmButton);
+
+  expect(sharing.joined, 1);
+  expect(find.text('Shared trip'), findsOneWidget);
+}
+
+Future<void> _openExpenseForm(WidgetTester tester, String groupName) async {
   await tester.pumpAndSettle();
-  for (final label in [groupName, 'Додати витрату', 'Переказ']) {
-    await _tapVisibleAndSettle(tester, find.text(label));
-  }
+  await _tapVisibleAndSettle(tester, find.text(groupName));
+  await _tapVisibleAndSettle(tester, find.text('Додати витрату'));
+}
+
+Future<void> _openTransferForm(WidgetTester tester, String groupName) async {
+  await _openExpenseForm(tester, groupName);
+  await _tapVisibleAndSettle(tester, find.text('Переказ'));
 }
 
 Future<void> _withApp(
@@ -1203,6 +1392,8 @@ Future<void> _withApp(
   GroupExpensesRepository? expensesRepository,
   AuthService? authService,
   ExpenseCategoriesRepository? categoriesRepository,
+  GroupSharingRepository? sharingRepository,
+  GroupInviteLink? inviteLinks,
 }) async {
   final groups = repository ?? _GroupsRepository();
   try {
@@ -1214,6 +1405,14 @@ Future<void> _withApp(
     if (categoriesRepository != null) {
       await GetIt.instance.unregister<ExpenseCategoriesRepository>();
       DependencyProvider.registerLazySingleton<ExpenseCategoriesRepository>(() => categoriesRepository);
+    }
+    if (sharingRepository != null) {
+      await GetIt.instance.unregister<GroupSharingRepository>();
+      DependencyProvider.registerLazySingleton<GroupSharingRepository>(() => sharingRepository);
+    }
+    if (inviteLinks != null) {
+      await GetIt.instance.unregister<GroupInviteLink>();
+      DependencyProvider.registerLazySingleton<GroupInviteLink>(() => inviteLinks);
     }
     if (authService != null) {
       await GetIt.instance.unregister<AuthService>();
@@ -1247,6 +1446,44 @@ Future<void> _disposeApp(WidgetTester tester) async {
   }
 }
 
+class _SharingRepository implements GroupSharingRepository {
+  _SharingRepository(this.groups);
+  final _GroupsRepository groups;
+  final link = 'sharedexpenses-dev://join#${'a' * 64}';
+  int created = 0;
+  int joined = 0;
+
+  @override
+  bool isSignedIn = true;
+
+  @override
+  String? get currentUserId => isSignedIn ? 'owner' : null;
+
+  @override
+  SharingResult<CreatedGroupInvitation> createInvitation(HomeGroup group, int? targetKey) async {
+    created++;
+    final invitation = GroupInvitation(link: Uri.parse(link), expiresAt: DateTime(2027, 1, 1));
+    return Right(CreatedGroupInvitation(group: group, invitation: invitation));
+  }
+
+  @override
+  Future<Either<GroupSharingFailure, Unit>> revokeInvitations(HomeGroup group) async => const Right(unit);
+
+  @override
+  Future<Either<GroupSharingFailure, GroupInvitationPreview>> preview(String token) async => const Right(
+    GroupInvitationPreview(name: 'Shared trip', emoji: 'T', participantName: 'Sam', alreadyMember: false),
+  );
+
+  @override
+  Future<Either<GroupSharingFailure, HomeGroup>> join(String token, String name) async {
+    joined++;
+    const group = HomeGroup(id: 73, name: 'Shared trip', emoji: 'T', currencyCode: 'UAH', participants: ['Sam']);
+    groups.groups.add(group);
+    groups._updates.add(Right(List.of(groups.groups)));
+    return const Right(group);
+  }
+}
+
 class _InsightsCategoriesRepository implements ExpenseCategoriesRepository {
   @override
   Future<Either<ExpenseCategoriesFailure, List<ExpenseCategory>>> load() async =>
@@ -1262,6 +1499,22 @@ class _InsightsCategoriesRepository implements ExpenseCategoriesRepository {
   @override
   Future<Either<ExpenseCategoriesFailure, CategoryRemovalResult>> remove(int id, {required bool confirmUsed}) =>
       throw UnimplementedError();
+}
+
+class _LostResponseExpenses extends _ExpensesRepository {
+  NewGroupExpense? retry;
+
+  @override
+  Future<Either<ExpensesStorageFailure, Unit>> add(HomeGroup group, NewGroupExpense expense) async {
+    attempts++;
+    if (saved == null) {
+      // The server committed the operation before the response was lost.
+      saved = expense;
+      return const Left(ExpensesStorageFailure());
+    }
+    retry = expense;
+    return const Left(ExpensesStorageFailure.operationConflict());
+  }
 }
 
 class _ExpensesRepository implements GroupExpensesRepository {
@@ -1308,6 +1561,7 @@ class _ExpensesRepository implements GroupExpensesRepository {
 }
 
 class _GroupsRepository implements HomeGroupsRepository {
+  int groupReads = 0;
   final groups = <HomeGroup>[];
   final _updates = StreamController<Either<GroupsStorageFailure, List<HomeGroup>>>.broadcast();
   bool failNextSave = false;
@@ -1342,6 +1596,7 @@ class _GroupsRepository implements HomeGroupsRepository {
 
   @override
   Future<Either<GroupsStorageFailure, HomeGroup?>> getGroupById(int id) async {
+    groupReads++;
     for (final group in groups) {
       if (group.id == id) return Right(group);
     }

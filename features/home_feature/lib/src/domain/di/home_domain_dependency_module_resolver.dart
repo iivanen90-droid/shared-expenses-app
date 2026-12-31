@@ -1,4 +1,6 @@
 import 'package:core/core.dart';
+import 'package:home_feature/src/domain/interactor/group_sharing_interactor.dart';
+import 'package:home_feature/src/domain/repository/group_sharing_repository.dart';
 import 'package:home_feature/src/domain/interactor/expense_categories_interactor.dart';
 import 'package:home_feature/src/domain/interactor/group_balances_interactor.dart';
 import 'package:home_feature/src/domain/interactor/group_expenses_interactor.dart';
@@ -11,6 +13,11 @@ import 'package:home_feature/src/domain/repository/home_groups_repository.dart';
 
 abstract interface class HomeDomainDependencyModuleResolver {
   static void register() {
+    DependencyProvider.registerLazySingleton<GroupSharingInteractor>(() {
+      final repository = DependencyProvider.get<GroupSharingRepository>();
+      final links = DependencyProvider.get<GroupInviteLink>();
+      return GroupSharingInteractor(repository: repository, links: links);
+    });
     DependencyProvider.registerLazySingleton<ExpenseCategoriesInteractor>(
       () => ExpenseCategoriesInteractor(repository: DependencyProvider.get<ExpenseCategoriesRepository>()),
     );

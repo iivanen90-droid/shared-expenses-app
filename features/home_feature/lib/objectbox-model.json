@@ -5,7 +5,7 @@
   "entities": [
     {
       "id": "1:6336814861840697651",
-      "lastPropertyId": "11:8243139503185231268",
+      "lastPropertyId": "16:2106899652140065315",
       "name": "HomeGroupRecord",
       "properties": [
         {
@@ -62,6 +62,31 @@
         {
           "id": "11:8243139503185231268",
           "name": "adminParticipantKey",
+          "type": 6
+        },
+        {
+          "id": "12:1680689926062882128",
+          "name": "sharedAccountId",
+          "type": 9
+        },
+        {
+          "id": "13:4027910463109733165",
+          "name": "isShared",
+          "type": 1
+        },
+        {
+          "id": "14:4157374657376472697",
+          "name": "sharedRevision",
+          "type": 6
+        },
+        {
+          "id": "15:1020673789435546488",
+          "name": "sharedAdmin",
+          "type": 1
+        },
+        {
+          "id": "16:2106899652140065315",
+          "name": "sharedParticipantKey",
           "type": 6
         }
       ],

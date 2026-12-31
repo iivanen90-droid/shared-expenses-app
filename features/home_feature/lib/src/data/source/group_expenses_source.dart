@@ -42,7 +42,7 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
       final groups = database.box<HomeGroupRecord>();
       final group = groups.get(expectedGroup.id);
 
-      if (group == null) {
+      if (group == null || group.sharedAccountId.isNotEmpty) {
         throw StateError('Expense group changed');
       }
 

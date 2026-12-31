@@ -13,12 +13,17 @@ part 'routes_generator.g.dart';
 @TypedGoRoute<AuthRoute>(path: AuthRoute.path)
 @immutable
 class AuthRoute extends GoRouteData with $AuthRoute implements RouteModel {
-  const AuthRoute();
+  const AuthRoute({this.inviteLink, this.shareGroupId});
+  final String? inviteLink;
+  final int? shareGroupId;
   static const path = '/auth';
 
   @override
-  Page<void> buildPage(BuildContext context, GoRouterState state) =>
-      buildPlatformPage(context: context, state: state, child: const AuthPage());
+  Page<void> buildPage(BuildContext context, GoRouterState state) => buildPlatformPage(
+    context: context,
+    state: state,
+    child: AuthPage(inviteLink: inviteLink, shareGroupId: shareGroupId),
+  );
 }
 
 Page<T> buildPlatformPage<T>({required BuildContext context, required GoRouterState state, required Widget child}) {
@@ -54,6 +59,7 @@ class SplashRoute extends GoRouteData with $SplashRoute implements RouteModel {
                 TypedGoRoute<AddExpenseRoute>(path: 'expenses/new'),
                 TypedGoRoute<EditGroupRoute>(path: 'edit'),
                 TypedGoRoute<GroupInsightsRoute>(path: 'insights'),
+                TypedGoRoute<GroupShareRoute>(path: 'share'),
               ],
             ),
           ],
@@ -173,14 +179,32 @@ class GroupInsightsRoute extends GoRouteData with $GroupInsightsRoute implements
 }
 
 @immutable
+class GroupShareRoute extends GoRouteData with $GroupShareRoute implements RouteModel {
+  const GroupShareRoute({required this.groupId});
+  static final GlobalKey<NavigatorState> $parentNavigatorKey = GoRouterConfig.rootNavigatorKey;
+  final int groupId;
+
+  @override
+  Page<void> buildPage(BuildContext context, GoRouterState state) => buildPlatformPage(
+    context: context,
+    state: state,
+    child: GroupSharePage(groupId: groupId),
+  );
+}
+
+@immutable
 class JoinGroupRoute extends GoRouteData with $JoinGroupRoute implements RouteModel {
-  const JoinGroupRoute();
+  const JoinGroupRoute({this.link});
+  final String? link;
 
   static final GlobalKey<NavigatorState> $parentNavigatorKey = GoRouterConfig.rootNavigatorKey;
 
   @override
-  Page<void> buildPage(BuildContext context, GoRouterState state) =>
-      buildPlatformPage(context: context, state: state, child: const JoinGroupPage());
+  Page<void> buildPage(BuildContext context, GoRouterState state) => buildPlatformPage(
+    context: context,
+    state: state,
+    child: JoinGroupPage(link: link),
+  );
 }
 
 @immutable

@@ -23,7 +23,7 @@ final _entities = <obx_int.ModelEntity>[
   obx_int.ModelEntity(
     id: const obx_int.IdUid(1, 6336814861840697651),
     name: 'HomeGroupRecord',
-    lastPropertyId: const obx_int.IdUid(11, 8243139503185231268),
+    lastPropertyId: const obx_int.IdUid(16, 2106899652140065315),
     flags: 0,
     properties: <obx_int.ModelProperty>[
       obx_int.ModelProperty(id: const obx_int.IdUid(1, 6004446118698529974), name: 'id', type: 6, flags: 1),
@@ -49,6 +49,26 @@ final _entities = <obx_int.ModelEntity>[
       obx_int.ModelProperty(
         id: const obx_int.IdUid(11, 8243139503185231268),
         name: 'adminParticipantKey',
+        type: 6,
+        flags: 0,
+      ),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(12, 1680689926062882128),
+        name: 'sharedAccountId',
+        type: 9,
+        flags: 0,
+      ),
+      obx_int.ModelProperty(id: const obx_int.IdUid(13, 4027910463109733165), name: 'isShared', type: 1, flags: 0),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(14, 4157374657376472697),
+        name: 'sharedRevision',
+        type: 6,
+        flags: 0,
+      ),
+      obx_int.ModelProperty(id: const obx_int.IdUid(15, 1020673789435546488), name: 'sharedAdmin', type: 1, flags: 0),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(16, 2106899652140065315),
+        name: 'sharedParticipantKey',
         type: 6,
         flags: 0,
       ),
@@ -210,7 +230,8 @@ obx_int.ModelDefinition getObjectBoxModel() {
         final ownerIdOffset = fbb.writeString(object.ownerId);
         final remoteStateOffset = fbb.writeString(object.remoteState);
         final participantKeysOffset = fbb.writeListInt32(object.participantKeys);
-        fbb.startTable(12);
+        final sharedAccountIdOffset = fbb.writeString(object.sharedAccountId);
+        fbb.startTable(17);
         fbb.addInt64(0, object.id);
         fbb.addOffset(1, nameOffset);
         fbb.addOffset(2, emojiOffset);
@@ -222,6 +243,11 @@ obx_int.ModelDefinition getObjectBoxModel() {
         fbb.addOffset(8, participantKeysOffset);
         fbb.addInt64(9, object.nextParticipantKey);
         fbb.addInt64(10, object.adminParticipantKey);
+        fbb.addOffset(11, sharedAccountIdOffset);
+        fbb.addBool(12, object.isShared);
+        fbb.addInt64(13, object.sharedRevision);
+        fbb.addBool(14, object.sharedAdmin);
+        fbb.addInt64(15, object.sharedParticipantKey);
         fbb.finish(fbb.endTable());
         return object.id;
       },
@@ -245,6 +271,12 @@ obx_int.ModelDefinition getObjectBoxModel() {
         ).vTableGet(buffer, rootOffset, 20, []);
         final nextParticipantKeyParam = const fb.Int64Reader().vTableGet(buffer, rootOffset, 22, 0);
         final adminParticipantKeyParam = const fb.Int64Reader().vTableGetNullable(buffer, rootOffset, 24);
+        final sharedAccountIdParam = const fb.StringReader(asciiOptimization: true)
+            .vTableGet(buffer, rootOffset, 26, '');
+        final isSharedParam = const fb.BoolReader().vTableGet(buffer, rootOffset, 28, false);
+        final sharedRevisionParam = const fb.Int64Reader().vTableGet(buffer, rootOffset, 30, 0);
+        final sharedAdminParam = const fb.BoolReader().vTableGet(buffer, rootOffset, 32, false);
+        final sharedParticipantKeyParam = const fb.Int64Reader().vTableGetNullable(buffer, rootOffset, 34);
         final object = HomeGroupRecord(
           id: idParam,
           name: nameParam,
@@ -257,6 +289,11 @@ obx_int.ModelDefinition getObjectBoxModel() {
           participantKeys: participantKeysParam,
           nextParticipantKey: nextParticipantKeyParam,
           adminParticipantKey: adminParticipantKeyParam,
+          sharedAccountId: sharedAccountIdParam,
+          isShared: isSharedParam,
+          sharedRevision: sharedRevisionParam,
+          sharedAdmin: sharedAdminParam,
+          sharedParticipantKey: sharedParticipantKeyParam,
         );
 
         return object;
@@ -423,6 +460,21 @@ class HomeGroupRecord_ {
 
   /// See [HomeGroupRecord.adminParticipantKey].
   static final adminParticipantKey = obx.QueryIntegerProperty<HomeGroupRecord>(_entities[0].properties[10]);
+
+  /// See [HomeGroupRecord.sharedAccountId].
+  static final sharedAccountId = obx.QueryStringProperty<HomeGroupRecord>(_entities[0].properties[11]);
+
+  /// See [HomeGroupRecord.isShared].
+  static final isShared = obx.QueryBooleanProperty<HomeGroupRecord>(_entities[0].properties[12]);
+
+  /// See [HomeGroupRecord.sharedRevision].
+  static final sharedRevision = obx.QueryIntegerProperty<HomeGroupRecord>(_entities[0].properties[13]);
+
+  /// See [HomeGroupRecord.sharedAdmin].
+  static final sharedAdmin = obx.QueryBooleanProperty<HomeGroupRecord>(_entities[0].properties[14]);
+
+  /// See [HomeGroupRecord.sharedParticipantKey].
+  static final sharedParticipantKey = obx.QueryIntegerProperty<HomeGroupRecord>(_entities[0].properties[15]);
 }
 
 /// [GroupExpenseRecord] entity fields to define ObjectBox queries.

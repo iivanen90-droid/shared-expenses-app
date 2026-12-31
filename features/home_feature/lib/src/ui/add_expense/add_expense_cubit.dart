@@ -1,4 +1,5 @@
 import 'package:common/common.dart';
+import 'package:uuid/uuid.dart';
 import 'package:home_feature/src/domain/entity/expense_category.dart';
 import 'package:home_feature/src/domain/interactor/group_expenses_interactor.dart';
 import 'package:home_feature/src/domain/interactor/home_groups_interactor.dart';
@@ -9,12 +10,14 @@ final class AddExpenseCubit extends SafeCubitWrapper<AddExpenseState> {
 
   final HomeGroupsInteractor _groups;
   final GroupExpensesInteractor _expenses;
+  String? _operationId;
 
   Future<void> initialize(int groupId) async {
+    _operationId = null;
     emit(state.copyWith(status: AddExpenseStatus.loading));
     final result = await _groups.getGroupById(groupId);
     final group = result.getOrElse((_) => null);
-    if (group == null) {
+    if (group == null || group.sharingPending) {
       emit(state.copyWith(status: AddExpenseStatus.groupUnavailable));
       return;
     }
@@ -88,7 +91,12 @@ final class AddExpenseCubit extends SafeCubitWrapper<AddExpenseState> {
   Future<void> submit(int fractionDigits) async {
     final group = state.group;
     if (group == null || state.status != AddExpenseStatus.editing) return;
-    final draft = state.draft;
+
+    if (group.isShared && _operationId == null) {
+      _operationId = const Uuid().v4();
+    }
+
+    final draft = state.draftForOperation(_operationId);
     final prepared = switch (state.mode) {
       AddExpenseMode.expense => _expenses.prepare(group, draft, fractionDigits),
       AddExpenseMode.transfer => _expenses.prepareTransfer(
@@ -107,12 +115,13 @@ final class AddExpenseCubit extends SafeCubitWrapper<AddExpenseState> {
         emit(state.copyWith(status: AddExpenseStatus.saving, errors: const {}, saveFailed: false));
         final result = await _expenses.add(group, expense);
 
-        if (result.isRight()) {
-          emit(state.copyWith(status: AddExpenseStatus.saved));
-          return;
-        }
-
-        emit(state.copyWith(status: AddExpenseStatus.editing, saveFailed: true));
+        final nextState = result.match((failure) {
+          if (failure.operationConflict) {
+            return state.copyWith(status: AddExpenseStatus.operationConflict);
+          }
+          return state.copyWith(status: AddExpenseStatus.editing, saveFailed: true);
+        }, (_) => state.copyWith(status: AddExpenseStatus.saved));
+        emit(nextState);
       },
     );
   }

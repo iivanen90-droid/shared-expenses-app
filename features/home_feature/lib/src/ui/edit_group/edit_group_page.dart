@@ -292,5 +292,6 @@ String _failureKey(GroupEditFailure failure) => switch (failure) {
   GroupEditFailure.conflict => LocaleKeys.editGroupConflict,
   GroupEditFailure.invalid => LocaleKeys.editGroupSaveFailed,
   GroupEditFailure.ownParticipant => LocaleKeys.editGroupOwnParticipant,
+  GroupEditFailure.participantOccupied => LocaleKeys.inviteOccupied,
   GroupEditFailure.participantHasHistory => LocaleKeys.editGroupHasHistory,
 };

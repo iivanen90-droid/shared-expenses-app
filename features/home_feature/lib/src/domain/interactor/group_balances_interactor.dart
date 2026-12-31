@@ -10,6 +10,12 @@ final class GroupBalancesInteractor {
   final GroupParticipantRepository _participants;
 
   Future<int?> currentParticipant(HomeGroup group) async {
+    if (group.isShared) {
+      final key = group.sharedParticipantKey;
+      if (key == null) return null;
+      final index = group.participantIndexOf(key);
+      return index < 0 ? null : index;
+    }
     final index = await _participants.readCurrentParticipant(group);
     if (index == null) return null;
 
@@ -19,6 +25,7 @@ final class GroupBalancesInteractor {
   }
 
   Future<bool> selectParticipant(HomeGroup group, int index) {
+    if (group.isShared) return Future.value(false);
     final participantCount = group.participants.length;
 
     if (!_validIndex(index, participantCount)) {

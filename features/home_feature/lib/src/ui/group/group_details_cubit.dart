@@ -48,6 +48,10 @@ final class GroupDetailsCubit extends SafeCubitWrapper<GroupDetailsState> {
   Future<void> refreshExpenses() async {
     final group = state.group;
     if (group == null) return;
+    if (group.isShared || group.sharingPending) {
+      await initialize(group.id);
+      return;
+    }
     final result = await _expenses.load(group);
     if (state.group != group) return;
     final nextState = result.match(

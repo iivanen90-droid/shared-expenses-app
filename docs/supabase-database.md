@@ -1,6 +1,6 @@
 # Supabase database and offline support
 
-Task: [Trello card 32](https://trello.com/c/W1fh5dpL).
+Tasks: [initial database support](https://trello.com/c/W1fh5dpL), [group sharing](https://trello.com/c/RaRjk0vK).
 Research checked on 2026-11-18 for the locked `supabase_flutter` 2.18.3 SDK.
 
 ## Offline decision
@@ -38,7 +38,7 @@ Official references:
   architecture/service assessment, including cost and data access. Neither Brick
   nor PowerSync is installed or enabled by this change.
 
-## Current data flow
+## Initial data flow (before group sharing)
 
 `RemoteDatabase` in core provides filtered reads, inserts, filtered updates/deletes,
 and RPC calls. It uses the same initialized Supabase client/session as auth; it
@@ -73,7 +73,7 @@ Local groups remain device-wide as before: signing out does not delete them or
 hide their names from another person using the same device. Server records are
 owner-only. Local account isolation is a separate product/security decision.
 
-## Server deployment
+## Initial server migration
 
 This branch includes the current authentication implementation from PR #28 and
 uses its single initialized client. PR #29 must be merged after #28, but its
@@ -99,6 +99,48 @@ This test uses isolated PostgreSQL WASM with mocked Auth roles/UIDs, not a live
 Supabase project. It validates RLS for two users and anon, atomicity and replay.
 Live deployment, PostgREST schema exposure, and end-to-end tests with two real
 development users still require a configured development project.
+
+## Group sharing (Trello card 44)
+
+After the initial migration, deploy
+`supabase/migrations/20261220114000_group_sharing.sql` to the development project.
+Deploy the public, redirect-only Edge Function with `supabase functions deploy group-invite`.
+Its configuration disables gateway JWT verification for the redirect endpoint only.
+It never reads or writes database data. Invitation tokens remain in the URL fragment,
+so the redirect request contains only the application flavor. The mobile app accepts
+its own project and flavor; the Join form also accepts the generated link.
+
+On first Share, the application explicitly claims an unowned local group for the
+signed-in account, freezes local mutations during publication, and uploads the latest
+group, stable participant keys and existing operations in one server transaction.
+The same group UUID and operation UUIDs make retries safe. A previously owned group
+cannot be claimed by a different account. A failed or uncertain publication can be
+retried from Share. Local records are retained. The shared group metadata is cached
+only for the authorized account and is hidden at sign-out.
+
+Shared groups use online authoritative operations; the Home list initially fetches
+memberships and the group screen refreshes data from the server when opened or using
+Refresh. Members can record expenses and transfers online, while only the owner can
+edit shared group metadata and manage invitations. Balances and Insights use shared
+operations and stable participant keys. Category labels are captured on the server;
+the local category catalog is not a shared configuration. Full offline writes for
+shared groups, durable outboxes, background reconciliation and real-time refresh
+are a later stage.
+
+The owner may create a general link that appends a new participant, or target an
+unclaimed existing participant key. The recipient previews the group and explicitly
+confirms. A target is never chosen by name. Invitation tokens expire after seven
+days and all active invitations can be revoked. Membership is unique by account and
+participant key. Existing membership remains valid after token expiry or revocation.
+Server reads are restricted to members; direct shared writes are restricted to RPCs.
+
+Test both Android and iOS with separate signed-in development accounts after
+deploying the migration and function. Confirm that opening the HTTPS redirect in
+a messenger launches the installed flavor; copying the link into Join is also
+supported. Test a local-only group with prior expenses, a targeted invitation,
+a new participant, a revoked/expired link, and refresh after another member adds
+an expense. Run `node tools/test_supabase_schema.cjs` using the temporary PGlite
+module as described above to verify both migrations and sharing rules.
 
 ## Next synchronization stage
 

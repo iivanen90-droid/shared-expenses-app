@@ -12,10 +12,21 @@ RouteBase get $authRoute =>
     GoRouteData.$route(path: '/auth', hasOverriddenOnExit: false, factory: $AuthRoute._fromState);
 
 mixin $AuthRoute on GoRouteData {
-  static AuthRoute _fromState(GoRouterState state) => const AuthRoute();
+  static AuthRoute _fromState(GoRouterState state) => AuthRoute(
+    inviteLink: state.uri.queryParameters['invite-link'],
+    shareGroupId: _$convertMapValue('share-group-id', state.uri.queryParameters, int.tryParse),
+  );
+
+  AuthRoute get _self => this as AuthRoute;
 
   @override
-  String get location => GoRouteData.$location('/auth');
+  String get location => GoRouteData.$location(
+    '/auth',
+    queryParams: {
+      if (_self.inviteLink != null) 'invite-link': _self.inviteLink,
+      if (_self.shareGroupId != null) 'share-group-id': _self.shareGroupId!.toString(),
+    },
+  );
 
   @override
   void go(BuildContext context) => context.go(location);
@@ -28,6 +39,11 @@ mixin $AuthRoute on GoRouteData {
 
   @override
   void replace(BuildContext context) => context.replace(location);
+}
+
+T? _$convertMapValue<T>(String key, Map<String, String> map, T? Function(String) converter) {
+  final value = map[key];
+  return value == null ? null : converter(value);
 }
 
 RouteBase get $splashRoute =>
@@ -105,6 +121,12 @@ RouteBase get $mainShellRoute => StatefulShellRouteData.$route(
                   parentNavigatorKey: GroupInsightsRoute.$parentNavigatorKey,
                   factory: $GroupInsightsRoute._fromState,
                 ),
+                GoRouteData.$route(
+                  path: 'share',
+                  hasOverriddenOnExit: false,
+                  parentNavigatorKey: GroupShareRoute.$parentNavigatorKey,
+                  factory: $GroupShareRoute._fromState,
+                ),
               ],
             ),
           ],
@@ -161,10 +183,12 @@ mixin $CreateGroupRoute on GoRouteData {
 }
 
 mixin $JoinGroupRoute on GoRouteData {
-  static JoinGroupRoute _fromState(GoRouterState state) => const JoinGroupRoute();
+  static JoinGroupRoute _fromState(GoRouterState state) => JoinGroupRoute(link: state.uri.queryParameters['link']);
+
+  JoinGroupRoute get _self => this as JoinGroupRoute;
 
   @override
-  String get location => GoRouteData.$location('/home/join');
+  String get location => GoRouteData.$location('/home/join', queryParams: {if (_self.link != null) 'link': _self.link});
 
   @override
   void go(BuildContext context) => context.go(location);
@@ -277,6 +301,28 @@ mixin $GroupInsightsRoute on GoRouteData {
   @override
   String get location =>
       GoRouteData.$location('/home/groups/${Uri.encodeComponent(_self.groupId.toString())}/insights');
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) => context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
+
+mixin $GroupShareRoute on GoRouteData {
+  static GroupShareRoute _fromState(GoRouterState state) =>
+      GroupShareRoute(groupId: int.parse(state.pathParameters['groupId']!));
+
+  GroupShareRoute get _self => this as GroupShareRoute;
+
+  @override
+  String get location => GoRouteData.$location('/home/groups/${Uri.encodeComponent(_self.groupId.toString())}/share');
 
   @override
   void go(BuildContext context) => context.go(location);

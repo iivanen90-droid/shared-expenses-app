@@ -18,4 +18,4 @@ final class PreparedGroupEdit {
   final Map<int, int> updatedIndices;
 }
 
-enum GroupEditFailure { unavailable, conflict, invalid, ownParticipant, participantHasHistory }
+enum GroupEditFailure { unavailable, conflict, invalid, ownParticipant, participantOccupied, participantHasHistory }

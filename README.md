@@ -2,9 +2,10 @@
 
 Flutter application for Android/iOS. The implemented shell includes splash with readiness checks
 and retry after failure, a home screen, two tabs with independent stacks, and Ukrainian/English localization.
-Groups can be created and listed locally. New signed-in groups can also be uploaded
-to Supabase after deploying the database migration. Full synchronization, expense
-tracking and balances remain planned. See [database setup and offline findings](docs/supabase-database.md).
+Groups, expenses, transfers, balances and insights work with local ObjectBox data.
+After deploying the sharing backend, signed-in users can share groups by invitation,
+join from another device and read or record shared expenses online. Full offline
+synchronization remains a separate stage. See [database setup and offline findings](docs/supabase-database.md).
 
 ## Structure
 

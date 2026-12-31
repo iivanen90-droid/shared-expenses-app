@@ -14,6 +14,11 @@ class HomeGroupRecord {
     this.participantKeys = const [],
     this.nextParticipantKey = 0,
     this.adminParticipantKey,
+    this.sharedAccountId = '',
+    this.isShared = false,
+    this.sharedRevision = 0,
+    this.sharedAdmin = false,
+    this.sharedParticipantKey,
   });
 
   @Id()
@@ -30,4 +35,9 @@ class HomeGroupRecord {
   List<int> participantKeys;
   int nextParticipantKey;
   int? adminParticipantKey;
+  String sharedAccountId;
+  bool isShared;
+  int sharedRevision;
+  bool sharedAdmin;
+  int? sharedParticipantKey;
 }

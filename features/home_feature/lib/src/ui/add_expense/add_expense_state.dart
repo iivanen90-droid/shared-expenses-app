@@ -6,7 +6,7 @@ import 'package:home_feature/src/domain/interactor/group_expenses_interactor.dar
 
 part 'add_expense_state.freezed.dart';
 
-enum AddExpenseStatus { loading, groupUnavailable, editing, saving, saved }
+enum AddExpenseStatus { loading, groupUnavailable, editing, saving, saved, operationConflict }
 
 enum AddExpenseMode { expense, transfer }
 
@@ -32,7 +32,8 @@ abstract class AddExpenseState with _$AddExpenseState {
 
   String get categoryEmoji => category?.emoji ?? uncategorizedExpenseEmoji;
 
-  ExpenseDraft get draft => ExpenseDraft(
+  ExpenseDraft draftForOperation(String? operationId) => ExpenseDraft(
+    operationId: operationId,
     title: title,
     categoryEmoji: categoryEmoji,
     categoryId: category?.id,

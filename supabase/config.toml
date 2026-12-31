@@ -1,0 +1,4 @@
+project_id = "shared-expenses-app"
+
+[functions.group-invite]
+verify_jwt = false

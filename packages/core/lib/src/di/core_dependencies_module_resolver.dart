@@ -8,6 +8,7 @@ import 'package:core/src/preferences_storage/preferences_storage.dart';
 import 'package:core/src/startup/startup_status.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:core/src/auth/auth_configuration.dart';
+import 'package:core/src/auth/group_invite_link.dart';
 import 'package:core/src/auth/auth_service.dart';
 import 'package:core/src/auth/auth_session_source.dart';
 import 'package:core/src/secure_storage/secure_storage.dart';
@@ -17,6 +18,9 @@ import 'package:core/src/database/supabase_database.dart';
 
 abstract interface class CoreDependenciesModuleResolver {
   static void register({required EnvironmentType environment}) {
+    DependencyProvider.registerLazySingleton<GroupInviteLink>(
+      () => GroupInviteLink(AuthConfiguration.fromDefines(environment)),
+    );
     DependencyProvider.registerLazySingleton<SecureStorage>(SecureStorageImpl.new);
     DependencyProvider.registerLazySingleton<AuthSessionStore>(AuthSessionStore.new);
     DependencyProvider.registerLazySingleton<AuthSessionSource>(() => DependencyProvider.get<AuthSessionStore>());

@@ -4,7 +4,10 @@ import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/domain/entity/new_group_expense.dart';
 
 final class ExpensesStorageFailure extends Failure {
-  const ExpensesStorageFailure();
+  const ExpensesStorageFailure() : operationConflict = false;
+  const ExpensesStorageFailure.operationConflict() : operationConflict = true;
+
+  final bool operationConflict;
 }
 
 abstract interface class GroupExpensesRepository {
