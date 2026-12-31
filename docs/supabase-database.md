@@ -184,10 +184,23 @@ membership list that no longer includes the group hides it and clears its
 downloaded operation cache. An operation UUID prevents replay duplicates.
 Existing shared permissions remain in force. Shared operations remain append-only.
 
-### Follow-up and verification
+### Realtime and verification
 
-Part 3 covers Realtime, reconnect triggers, retry scheduling, conflict feedback
-and refreshing open views. Test in a development project on two devices with
+Apply `20261230071847_group_sync_signals.sql` after the personal sync migration.
+The project must have a `supabase_realtime` publication. Subscribers receive
+account-scoped invalidations and reload through the existing authenticated RPCs.
+No group names or amounts are sent through the signal table.
+
+Home reconciles on startup, resume, reconnect and local changes. Failed passes
+retry after 5, 10, 20, 40 and then 60 seconds. While the feed is unavailable,
+a successful HTTP pass schedules another check in one minute. Accepting a
+server version replaces only the confirmed pending edit. A shared edit with
+queued operations stays local to avoid discarding participant references.
+
+Run `node tools/test_supabase_schema.cjs` with PGlite to check trigger delivery
+to the correct rows and RLS. This does not exercise WebSocket delivery.
+
+Test in a development project on two devices with
 different accounts and with one account on both devices. Include airplane mode,
 restart, account switching, revoked membership and simultaneous changes.
 Full snapshot transfers should be measured on large groups before rollout.
