@@ -83,6 +83,9 @@ async function main() {
     await db.exec('reset role');
     await executeSqlFile('migrations/20261220114000_group_sharing.sql');
     await executeSqlFile('migrations/20261230071846_group_sync.sql');
+    await executeSqlFile('migrations/20261230071848_operation_validation.sql');
+    await executeSqlFile('tests/operation_validation.sql');
+    console.log('Passed paired personal and shared operation validation.');
     await executeSqlFile('tests/group_sync.sql');
     console.log('Passed personal sync integration scenarios.');
     await executeSqlFile('tests/group_sharing.sql');
