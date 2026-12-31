@@ -16,13 +16,15 @@ final class SupabaseDatabase implements RemoteDatabase {
   @override
   Stream<bool> watchSyncSignals(String account) {
     final client = _client();
-    if (client == null || currentUserId != account) return const Stream.empty();
+    if (client == null) return const Stream.empty();
+    if (currentUserId != account) return const Stream.empty();
 
     final events = StreamController<bool>();
     _channelId++;
     final channel = client.channel('sync-signals:$_channelId');
     void notify(bool available) {
-      if (events.isClosed || currentUserId != account) return;
+      if (events.isClosed) return;
+      if (currentUserId != account) return;
       events.add(available);
     }
 

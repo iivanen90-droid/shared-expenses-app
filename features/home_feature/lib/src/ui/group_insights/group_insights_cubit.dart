@@ -32,11 +32,16 @@ final class GroupInsightsCubit extends SafeCubitWrapper<GroupInsightsState> {
   }
 
   Future<void> initialize(int groupId) {
-    _subscription ??= _sync?.updates.listen((phase) {
-      if (phase == SyncPhase.syncing) return;
-      final reset = phase == SyncPhase.idle;
-      unawaited(_load(groupId, reset: reset));
-    });
+    final sync = _sync;
+    if (_subscription == null && sync != null) {
+      final updates = sync.updates;
+      _subscription = updates.listen((phase) {
+        if (phase == SyncPhase.syncing) return;
+        final reset = phase == SyncPhase.idle;
+        final loading = _load(groupId, reset: reset);
+        unawaited(loading);
+      });
+    }
     return _load(groupId, reset: true);
   }
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:common/common.dart';
+import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/domain/interactor/group_balances_interactor.dart';
 import 'package:home_feature/src/domain/interactor/group_expenses_interactor.dart';
 import 'package:home_feature/src/domain/interactor/home_groups_interactor.dart';
@@ -18,26 +19,43 @@ final class GroupDetailsCubit extends SafeCubitWrapper<GroupDetailsState> {
   final SyncMonitor? _sync;
   StreamSubscription<SyncPhase>? _subscription;
   int _generation = 0;
+  int _selectionGeneration = 0;
+
+  bool _sameGroup(HomeGroup? current, HomeGroup expected) {
+    if (current == null || current.id != expected.id) return false;
+    if (current.stableId != expected.stableId) return false;
+    if (current.ownerId != expected.ownerId) return false;
+    return current.sharedAccountId == expected.sharedAccountId;
+  }
 
   @override
   Future<void> close() async {
     _generation++;
+    _selectionGeneration++;
     await _subscription?.cancel();
     await super.close();
   }
 
   Future<void> initialize(int groupId) {
-    _subscription ??= _sync?.updates.listen((phase) {
-      if (phase == SyncPhase.syncing) return;
-      final reset = phase == SyncPhase.idle;
-      unawaited(_load(groupId, reset: reset));
-    });
+    final sync = _sync;
+    if (_subscription == null && sync != null) {
+      final updates = sync.updates;
+      _subscription = updates.listen((phase) {
+        if (phase == SyncPhase.syncing) return;
+        final reset = phase == SyncPhase.idle;
+        final loading = _load(groupId, reset: reset);
+        unawaited(loading);
+      });
+    }
     return _load(groupId, reset: true);
   }
 
   Future<void> _load(int groupId, {required bool reset}) async {
     final generation = ++_generation;
-    if (reset) emit(const GroupDetailsState());
+    if (reset) {
+      _selectionGeneration++;
+      emit(const GroupDetailsState());
+    }
     final result = await _interactor.getGroupById(groupId, localOnly: !reset);
     if (_generation != generation) return;
 
@@ -54,8 +72,16 @@ final class GroupDetailsCubit extends SafeCubitWrapper<GroupDetailsState> {
 
     final expenses = await _expenses.load(group, localOnly: !reset);
     if (_generation != generation) return;
-    final currentParticipant = await _balances.currentParticipant(group);
+    final selection = _selectionGeneration;
+    var currentParticipant = await _balances.currentParticipant(group);
     if (_generation != generation) return;
+    // A save can finish while this snapshot is reading the previous preference.
+    if (selection != _selectionGeneration) {
+      currentParticipant = await _balances.currentParticipant(group);
+    }
+    if (_generation != generation) return;
+    final sameGroup = _sameGroup(state.group, group);
+    if (!sameGroup) _selectionGeneration++;
     final loadedExpenses = expenses.getOrElse((_) => const []);
     final expensesFailed = expenses.isLeft();
     final balances = expensesFailed ? null : _balances.calculate(group, loadedExpenses);
@@ -68,6 +94,7 @@ final class GroupDetailsCubit extends SafeCubitWrapper<GroupDetailsState> {
         expensesFailed: expensesFailed,
         balances: balances,
         currentParticipant: currentParticipant,
+        savingParticipant: sameGroup && state.savingParticipant,
       ),
     );
   }
@@ -101,17 +128,30 @@ final class GroupDetailsCubit extends SafeCubitWrapper<GroupDetailsState> {
     if (group == null) return false;
     if (state.savingParticipant) return false;
 
+    final selection = ++_selectionGeneration;
     emit(state.copyWith(savingParticipant: true));
-
     try {
       final saved = await _balances.selectParticipant(group, index);
-      if (saved && state.group == group) {
-        emit(state.copyWith(currentParticipant: index));
+      if (!saved) return false;
+
+      // A refresh may have reordered participants while the key was being saved.
+      while (selection == _selectionGeneration) {
+        final snapshot = state.group;
+        if (snapshot == null || !_sameGroup(snapshot, group)) return false;
+        final generation = _generation;
+        final current = await _balances.currentParticipant(snapshot);
+        if (selection != _selectionGeneration) return false;
+        if (generation != _generation || snapshot != state.group) continue;
+        emit(state.copyWith(currentParticipant: current));
+        return true;
       }
-      return saved;
+      return false;
     } finally {
-      if (state.group == group) {
-        emit(state.copyWith(savingParticipant: false));
+      if (selection == _selectionGeneration) {
+        _selectionGeneration++;
+        if (_sameGroup(state.group, group)) {
+          emit(state.copyWith(savingParticipant: false));
+        }
       }
     }
   }
