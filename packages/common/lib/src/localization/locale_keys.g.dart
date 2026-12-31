@@ -9,6 +9,7 @@ abstract class LocaleKeys {
   static const retry = 'retry';
   static const syncRunning = 'syncRunning';
   static const syncComplete = 'syncComplete';
+  static const syncFailed = 'syncFailed';
   static const syncWaiting = 'syncWaiting';
   static const syncConflict = 'syncConflict';
   static const syncBlocked = 'syncBlocked';

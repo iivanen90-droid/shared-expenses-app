@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:common/common.dart';
@@ -8,8 +9,9 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:home_feature/src/domain/entity/group_edit.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
-import 'package:home_feature/src/domain/repository/home_groups_repository.dart';
 import 'package:home_feature/src/domain/interactor/home_groups_interactor.dart';
+import 'package:home_feature/src/domain/interactor/sync_interactor.dart';
+import 'package:home_feature/src/domain/repository/home_groups_repository.dart';
 import 'package:home_feature/src/domain/repository/sync_monitor.dart';
 import 'package:home_feature/src/ui/home/home_analytics.dart';
 import 'package:home_feature/src/ui/home/home_page.dart';
@@ -74,11 +76,12 @@ void main() {
     verify(analytics.onOpened).called(1);
   });
 
-  Future<void> pumpHome(WidgetTester tester) async {
+  Future<void> pumpHome(WidgetTester tester, {SyncMonitor? monitor}) async {
+    final sync = monitor == null ? null : SyncInteractor(monitor: monitor);
     SharedPreferences.setMockInitialValues({});
     await EasyLocalization.ensureInitialized();
     DependencyProvider.registerFactory<HomeCubit>(
-      () => HomeCubit(analytics: _Analytics(), interactor: const _Groups([])),
+      () => HomeCubit(sync: sync, analytics: _Analytics(), interactor: const _Groups([])),
     );
     final theme = AppTheme.main();
     await tester.pumpWidget(
@@ -103,14 +106,13 @@ void main() {
   }
 
   testWidgets('Home replaces a pending edit only after explicit confirmation', (tester) async {
-    const conflict = (account: 'owner', id: 'trip', name: 'Trip', changeId: 'edit', shared: false);
+    const conflict = SyncConflict(account: 'owner', id: 'trip', name: 'Trip', changeId: 'edit', shared: false);
     final monitor = _Monitor();
     when(() => monitor.phase).thenReturn(SyncPhase.conflict);
     when(() => monitor.conflict).thenReturn(conflict);
     when(() => monitor.updates).thenAnswer((_) => const Stream.empty());
-    DependencyProvider.registerFactory<SyncMonitor>(() => monitor);
     try {
-      await pumpHome(tester);
+      await pumpHome(tester, monitor: monitor);
       final review = find.text('Переглянути');
       await tester.tap(review);
       await tester.pumpAndSettle();
@@ -127,6 +129,34 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await DependencyProvider.reset();
     }
+  });
+
+  testWidgets('signing out dismisses the conflict dialog and releases the monitor', (tester) async {
+    const conflict = SyncConflict(account: 'a', id: 'trip', name: 'Private', changeId: 'one', shared: false);
+    final monitor = _Monitor();
+    final events = StreamController<SyncPhase>.broadcast();
+    addTearDown(events.close);
+    var phase = SyncPhase.conflict;
+    when(() => monitor.phase).thenAnswer((_) => phase);
+    when(() => monitor.conflict).thenReturn(conflict);
+    when(() => monitor.updates).thenAnswer((_) => events.stream);
+    try {
+      await pumpHome(tester, monitor: monitor);
+      await tester.tap(find.text('Переглянути'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+
+      phase = SyncPhase.idle;
+      events.add(phase);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.textContaining('Private'), findsNothing);
+      verifyNever(() => monitor.acceptServer(conflict));
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await DependencyProvider.reset();
+    }
+    expect(events.hasListener, isFalse);
   });
 
   testWidgets('Home shows the localized empty state and keeps creation available', (tester) async {

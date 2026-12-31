@@ -1,23 +1,26 @@
 import 'package:core/core.dart';
-import 'package:home_feature/src/domain/interactor/group_sharing_interactor.dart';
-import 'package:home_feature/src/domain/repository/sync_monitor.dart';
-import 'package:home_feature/src/ui/group_share/group_share_cubit.dart';
 import 'package:home_feature/src/domain/interactor/expense_categories_interactor.dart';
 import 'package:home_feature/src/domain/interactor/group_balances_interactor.dart';
 import 'package:home_feature/src/domain/interactor/group_expenses_interactor.dart';
 import 'package:home_feature/src/domain/interactor/group_insights_interactor.dart';
+import 'package:home_feature/src/domain/interactor/group_sharing_interactor.dart';
+import 'package:home_feature/src/domain/interactor/home_groups_interactor.dart';
+import 'package:home_feature/src/domain/interactor/sync_interactor.dart';
+import 'package:home_feature/src/domain/repository/sync_monitor.dart';
 import 'package:home_feature/src/ui/add_expense/add_expense_cubit.dart';
 import 'package:home_feature/src/ui/add_expense/expense_categories_cubit.dart';
-import 'package:home_feature/src/domain/interactor/home_groups_interactor.dart';
 import 'package:home_feature/src/ui/create_group/create_group_cubit.dart';
 import 'package:home_feature/src/ui/edit_group/edit_group_cubit.dart';
 import 'package:home_feature/src/ui/group/group_details_cubit.dart';
 import 'package:home_feature/src/ui/group_insights/group_insights_cubit.dart';
+import 'package:home_feature/src/ui/group_share/group_share_cubit.dart';
 import 'package:home_feature/src/ui/home/home_analytics.dart';
 import 'package:home_feature/src/ui/home/state/home_cubit.dart';
 import 'package:home_feature/src/ui/join_group/join_group_cubit.dart';
 
 abstract interface class HomeUiDependencyModuleResolver {
+  static HomeCubit createHomeCubit() => DependencyProvider.get<HomeCubit>();
+
   static void register() {
     DependencyProvider.registerFactory<ExpenseCategoriesCubit>(
       () => ExpenseCategoriesCubit(interactor: DependencyProvider.get<ExpenseCategoriesInteractor>()),
@@ -64,6 +67,7 @@ abstract interface class HomeUiDependencyModuleResolver {
     );
     DependencyProvider.registerFactory<HomeCubit>(
       () => HomeCubit(
+        sync: DependencyProvider.get<SyncInteractor>(),
         analytics: DependencyProvider.get<HomeAnalytics>(),
         interactor: DependencyProvider.get<HomeGroupsInteractor>(),
       ),

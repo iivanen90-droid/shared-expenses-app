@@ -5,6 +5,7 @@
   "retry": "Retry",
   "syncRunning": "Syncing…",
   "syncComplete": "Synced",
+  "syncFailed": "Some groups could not be synced.",
   "syncWaiting": "Sync incomplete. We’ll retry automatically.",
   "syncConflict": "Conflicting changes in “{}”",
   "syncBlocked": "Shared group conflict. Pending operations are kept on this device to avoid losing data.",

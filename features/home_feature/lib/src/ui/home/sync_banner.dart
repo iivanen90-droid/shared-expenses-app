@@ -1,12 +1,12 @@
 import 'package:common/common.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:home_feature/src/domain/repository/sync_monitor.dart';
+import 'package:home_feature/src/ui/home/state/home_cubit.dart';
 
 class SyncBanner extends StatefulWidget {
-  const SyncBanner({required this.monitor, super.key});
-
-  final SyncMonitor monitor;
+  const SyncBanner({super.key});
 
   @override
   State<SyncBanner> createState() => _SyncBannerState();
@@ -14,11 +14,13 @@ class SyncBanner extends StatefulWidget {
 
 class _SyncBannerState extends State<SyncBanner> {
   late final AppLifecycleListener _lifecycle;
+  DialogRoute<bool>? _dialog;
 
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onResume: () => widget.monitor.retry());
+    final cubit = context.read<HomeCubit>();
+    _lifecycle = AppLifecycleListener(onResume: cubit.retrySync);
   }
 
   @override
@@ -29,7 +31,7 @@ class _SyncBannerState extends State<SyncBanner> {
 
   Future<void> _review(SyncConflict conflict) async {
     final title = LocaleKeys.syncConflict.tr(context: context, args: [conflict.name]);
-    final accepted = await showDialog<bool>(
+    final dialog = DialogRoute<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
@@ -46,19 +48,26 @@ class _SyncBannerState extends State<SyncBanner> {
         ],
       ),
     );
+    _dialog = dialog;
+    final accepted = await Navigator.of(context, rootNavigator: true).push(dialog);
+    _dialog = null;
     if (!mounted || accepted != true) return;
-    widget.monitor.acceptServer(conflict);
+    context.read<HomeCubit>().acceptServer(conflict);
   }
 
   @override
   Widget build(BuildContext context) {
-    final monitor = widget.monitor;
-    return StreamBuilder<SyncPhase>(
-      stream: monitor.updates,
-      initialData: monitor.phase,
-      builder: (context, snapshot) {
-        final conflict = monitor.conflict;
-        final phase = monitor.phase;
+    return BlocConsumer<HomeCubit, HomeState>(
+      listenWhen: (previous, current) => previous.sync != current.sync,
+      listener: (context, state) {
+        final dialog = _dialog;
+        if (dialog == null || !dialog.isActive) return;
+        if (state.sync?.phase == SyncPhase.idle) dialog.navigator?.removeRoute(dialog);
+      },
+      buildWhen: (previous, current) => previous.sync != current.sync,
+      builder: (context, state) {
+        final conflict = state.sync?.conflict;
+        final phase = state.sync?.phase ?? SyncPhase.idle;
         if (phase == SyncPhase.idle) return const SizedBox.shrink();
 
         final label = switch (phase) {
@@ -66,7 +75,12 @@ class _SyncBannerState extends State<SyncBanner> {
           SyncPhase.synced => LocaleKeys.syncComplete,
           SyncPhase.conflict => LocaleKeys.syncConflict,
           SyncPhase.blocked => LocaleKeys.syncBlocked,
+          SyncPhase.failed => LocaleKeys.syncFailed,
           _ => LocaleKeys.syncWaiting,
+        };
+        final canRetry = switch (phase) {
+          SyncPhase.waiting || SyncPhase.failed || SyncPhase.blocked => true,
+          _ => false,
         };
         final names = [if (conflict != null) conflict.name];
         final message = label.tr(context: context, args: names);
@@ -78,9 +92,9 @@ class _SyncBannerState extends State<SyncBanner> {
               Icon(_icon(phase), size: 18),
               const SizedBox(width: 8),
               Expanded(child: Text(message, style: Theme.of(context).textTheme.bodySmall)),
-              if (phase == SyncPhase.waiting || phase == SyncPhase.blocked)
+              if (canRetry)
                 TextButton(
-                  onPressed: monitor.retry,
+                  onPressed: context.read<HomeCubit>().retrySync,
                   child: Text(LocaleKeys.retry.tr(context: context)),
                 ),
               if (phase == SyncPhase.conflict && conflict != null)
@@ -98,7 +112,7 @@ class _SyncBannerState extends State<SyncBanner> {
   IconData _icon(SyncPhase phase) => switch (phase) {
     SyncPhase.synced => Icons.cloud_done_outlined,
     SyncPhase.waiting => Icons.cloud_off_outlined,
-    SyncPhase.conflict || SyncPhase.blocked => Icons.warning_amber,
+    SyncPhase.conflict || SyncPhase.blocked || SyncPhase.failed => Icons.warning_amber,
     _ => Icons.sync,
   };
 }
