@@ -13,6 +13,10 @@ import 'package:home_feature/src/data/repository/group_sharing_repository_impl.d
 import 'package:home_feature/src/data/repository/home_groups_repository_impl.dart';
 import 'package:home_feature/src/data/source/group_expenses_source.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
+import 'package:home_feature/src/domain/entity/expense_category.dart';
+import 'package:home_feature/src/domain/entity/group_insights.dart';
+import 'package:home_feature/src/domain/entity/group_insights_period.dart';
+import 'package:home_feature/src/domain/interactor/group_insights_interactor.dart';
 import 'package:home_feature/src/domain/entity/group_edit.dart';
 import 'package:home_feature/src/domain/entity/group_invitation.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
@@ -26,9 +30,10 @@ class _Database extends Mock implements RemoteDatabase {}
 
 class _Categories extends Mock implements ExpenseCategoriesRepository {}
 
-NewGroupExpense _coffeeExpense(int amount) {
+NewGroupExpense _coffeeExpense(int amount, {int? categoryId}) {
   return NewGroupExpense(
     title: 'Coffee',
+    categoryId: categoryId,
     categoryEmoji: 'Cup',
     amountInMinorUnits: amount,
     payerIndex: 0,
@@ -53,16 +58,202 @@ void main() {
   group('shared group requests', () {
     late _Database database;
     late _Categories categories;
+    late BoxHomeGroupsSource source;
     late GroupSharingRepositoryImpl sharing;
 
-    setUp(() {
-      database = _Database();
-      when(() => database.currentUserId).thenReturn('owner');
-      categories = _Categories();
-      final source = BoxHomeGroupsSource();
-      addTearDown(source.close);
+    late Directory directory;
+    late String account;
+
+    void open() {
+      source = BoxHomeGroupsSource(
+        currentAccount: () => account,
+        storeOpener: () => Store(getObjectBoxModel(), directory: directory.path),
+      );
       sharing = sharingFixture(database, source, categories);
+    }
+
+    setUp(() async {
+      database = _Database();
+      account = 'owner';
+      when(() => database.currentUserId).thenAnswer((_) => account);
+      categories = _Categories();
+      directory = await Directory.systemTemp.createTemp('shared-outbox-');
+      open();
+      addTearDown(() async {
+        await source.close();
+        Store.removeDbFiles(directory.path);
+        await directory.delete();
+      });
+      final record = HomeGroupRecord(
+        name: 'Trip',
+        emoji: 'T',
+        currencyCode: 'UAH',
+        participants: ['Alex', 'Sam'],
+        stableId: 'trip',
+        sharedAccountId: 'owner',
+        ownerId: 'owner',
+        sharedAdmin: true,
+        isShared: true,
+      );
+      record.sharedOperations = '[]';
+      await source.insert(record);
     });
+
+    DatabaseRow membership(int revision) => {
+      'id': 'trip',
+      'owner_id': 'owner',
+      'is_admin': true,
+      'revision': revision,
+      'name': 'Trip',
+      'emoji': 'T',
+      'currency_code': 'UAH',
+      'next_key': 2,
+      'participants': [
+        {'key': 0, 'name': 'Alex'},
+        {'key': 1, 'name': 'Sam'},
+      ],
+    };
+
+    const offline = Left<DatabaseFailure, Object?>(DatabaseFailure(DatabaseFailureKind.connection));
+    const edit = PreparedGroupEdit(updatedGroup: sharedGroup, updatedIndices: {});
+
+    test('an offline edit cannot return a group after an account switch', () async {
+      final started = Completer<void>();
+      final response = Completer<void>();
+      when(
+        () => database.call(
+          function: 'edit_shared_group',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((_) async {
+        started.complete();
+        await response.future;
+        return offline;
+      });
+
+      final saving = sharing.saveEdit(sharedGroup, edit);
+      await started.future;
+      account = 'other';
+      response.complete();
+
+      final result = await saving;
+      expect(result, const Left<GroupEditFailure, HomeGroup>(GroupEditFailure.unavailable));
+    });
+
+    test('switching accounts during replay stops conflict lookup and hides the old group', () async {
+      final started = Completer<void>();
+      final response = Completer<void>();
+      var retrying = false;
+      when(
+        () => database.call(
+          function: 'get_shared_group',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((_) async => Right(membership(0)));
+      when(
+        () => database.call(
+          function: 'edit_shared_group',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((_) async {
+        if (!retrying) return offline;
+        started.complete();
+        await response.future;
+        return const Right({'status': 'conflict'});
+      });
+      final saved = await sharing.saveEdit(sharedGroup, edit);
+      expect(saved.isRight(), isTrue);
+      final pending = await source.getGroupById(sharedGroup.id);
+      retrying = true;
+      final refreshing = sharing.refreshGroup(pending!);
+      await started.future;
+      account = 'other';
+      response.complete();
+
+      final refreshed = await refreshing;
+      expect(refreshed, isNull);
+      verify(
+        () => database.call(
+          function: 'get_shared_group',
+          parameters: any(named: 'parameters'),
+        ),
+      ).called(1);
+    });
+
+    for (final single in [false, true]) {
+      final request = single ? 'group' : 'membership list';
+      test('a delayed $request cannot undo revocation, but a fresh membership restores access', () async {
+        final started = Completer<void>();
+        final response = Completer<void>();
+        final row = membership(1);
+        final memberships = <DatabaseRow>[];
+        when(() => database.call(function: 'list_shared_groups', parameters: {})).thenAnswer((_) async {
+          if (single || started.isCompleted) return Right(memberships);
+          started.complete();
+          await response.future;
+          return Right([row]);
+        });
+        when(
+          () => database.call(
+            function: 'get_shared_group',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async {
+          started.complete();
+          await response.future;
+          return Right(row);
+        });
+        when(
+          () => database.call(
+            function: 'load_shared_operations',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async => const Right([]));
+        when(
+          () => database.call(
+            function: 'add_shared_operation',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async => offline);
+        final expense = _coffeeExpense(101);
+        final added = await sharing.addExpense(sharedGroup, expense);
+        expect(added.isRight(), isTrue);
+        final original = await source.getGroupById(sharedGroup.id);
+        final queued = original!.queuedOperations;
+        expect(queued, isNotEmpty);
+
+        Future<HomeGroup?> delayedRefresh() async {
+          if (single) return sharing.refreshGroup(original);
+          await sharing.refreshGroups();
+          return null;
+        }
+
+        final stale = delayedRefresh();
+        await started.future;
+        await sharing.refreshGroups();
+        final revoked = await source.getGroupById(sharedGroup.id);
+        expect(revoked, isNotNull);
+        final hasAccessAfterRevocation = revoked!.belongsTo(account);
+        expect(hasAccessAfterRevocation, isFalse);
+
+        response.complete();
+        final result = await stale;
+        final hidden = await source.getGroupById(sharedGroup.id);
+        expect(hidden, isNotNull);
+        final hasAccessAfterResponse = hidden!.belongsTo(account);
+        expect(hasAccessAfterResponse, isFalse);
+        expect(result, isNull);
+        expect(hidden.queuedOperations, queued);
+
+        memberships.add(row);
+        await sharing.refreshGroups();
+        final restored = await source.getGroupById(sharedGroup.id);
+        expect(restored, isNotNull);
+        final hasRestoredAccess = restored!.belongsTo(account);
+        expect(hasRestoredAccess, isTrue);
+        expect(restored.queuedOperations, queued);
+      });
+    }
 
     test('revocation rejects a foreign group and ignores a late success after sign-out', () async {
       String? account = 'other';
@@ -100,7 +291,6 @@ void main() {
             parameters: any(named: 'parameters'),
           ),
         ).thenAnswer((_) async => Right({'status': entry.key}));
-        const edit = PreparedGroupEdit(updatedGroup: sharedGroup, updatedIndices: {});
 
         final result = await sharing.saveEdit(sharedGroup, edit);
 
@@ -119,12 +309,231 @@ void main() {
         final expense = _coffeeExpense(100);
 
         final result = await sharing.addExpense(sharedGroup, expense);
-        final failure = result.swap().toNullable();
-        final expectsConflict = kind == DatabaseFailureKind.conflict;
+        if (kind == DatabaseFailureKind.conflict) {
+          final failureResult = result.swap();
+          final failure = failureResult.toNullable();
+          expect(failure?.operationConflict, isTrue);
+          return;
+        }
 
-        expect(failure?.operationConflict, expectsConflict);
+        expect(result.isRight(), isTrue);
+        when(
+          () => database.call(
+            function: 'load_shared_operations',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async => const Left(DatabaseFailure(DatabaseFailureKind.connection)));
+        final loaded = await sharing.loadExpenses(sharedGroup);
+        final cached = loaded.getOrElse((_) => throw StateError('Missing offline operation'));
+        expect(cached.single.amountInMinorUnits, 100);
       });
     }
+
+    for (final initialCache in [null, '[]']) {
+      final scenario = initialCache == null ? 'first load' : 'refresh';
+      test('a delayed $scenario preserves a concurrently confirmed operation offline', () async {
+        if (initialCache == null) {
+          final database = await source.openDatabase();
+          final groups = database.box<HomeGroupRecord>();
+          final stored = groups.get(sharedGroup.id)!;
+          stored.sharedOperations = null;
+          groups.put(stored, mode: PutMode.update);
+        }
+
+        final started = Completer<void>();
+        final response = Completer<void>();
+        when(
+          () => database.call(
+            function: 'load_shared_operations',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async {
+          if (started.isCompleted) return offline;
+          started.complete();
+          await response.future;
+          return const Right([]);
+        });
+        when(
+          () => database.call(
+            function: 'add_shared_operation',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async => const Right({'status': 'ok'}));
+
+        final loading = sharing.loadExpenses(sharedGroup);
+        await started.future;
+        final expense = _coffeeExpense(101);
+        final added = await sharing.addExpense(sharedGroup, expense);
+        expect(added.isRight(), isTrue);
+        response.complete();
+        final loaded = await loading;
+        final visible = loaded.getOrElse((_) => throw StateError('Missing operation'));
+        expect(visible.single.amountInMinorUnits, 101);
+
+        await source.close();
+        open();
+        final result = await sharing.loadExpenses(sharedGroup);
+        final cached = result.getOrElse((_) => throw StateError('Missing offline cache'));
+        expect(cached.single.amountInMinorUnits, 101);
+      });
+    }
+
+    test('offline and confirmed expenses share one Insights category after restart', () async {
+      const category = ExpenseCategory(id: 7, name: 'Coffee', emoji: 'Cup', isBuiltIn: false);
+      when(categories.load).thenAnswer((_) async => const Right([category]));
+      final uploads = <DatabaseRow>[];
+      var online = false;
+      when(
+        () => database.call(
+          function: 'add_shared_operation',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((call) async {
+        final parameters = call.namedArguments[#parameters] as DatabaseRow;
+        uploads.add(parameters['p_operation'] as DatabaseRow);
+        if (!online) return offline;
+        return const Right({'status': 'ok'});
+      });
+      final server = <DatabaseRow>[];
+      when(
+        () => database.call(
+          function: 'load_shared_operations',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((_) async => server.isEmpty ? offline : Right(server));
+
+      Future<void> checkInsights(int amount, {int? serverId}) async {
+        final result = await sharing.loadExpenses(sharedGroup);
+        final loaded = result.getOrElse((_) => throw StateError('Missing expenses'));
+        final groups = HomeGroupsRepositoryImpl(source: source, mapper: const HomeGroupMapper(), sharing: sharing);
+        final expenses = GroupExpensesRepositoryImpl(
+          source: BoxGroupExpensesSource(groups: source),
+          mapper: const GroupExpenseMapper(),
+          sharing: sharing,
+        );
+        final insights = GroupInsightsInteractorImpl(groups: groups, expenses: expenses, categories: categories);
+        final data = GroupInsightsData(currencyCode: 'UAH', expenses: loaded, categories: const []);
+        final calculated = insights.calculate(data, const GroupInsightsPeriod.all());
+        final summary = calculated.getOrElse((_) => throw StateError('Missing Insights'));
+        final bucket = summary.categories.single;
+        expect(bucket.category?.name, 'Coffee');
+        expect(bucket.amount, amount);
+        if (serverId != null) expect(bucket.category?.id, serverId);
+      }
+
+      final first = await sharing.addExpense(sharedGroup, _coffeeExpense(101, categoryId: 7));
+      expect(first.isRight(), isTrue);
+      await source.close();
+      open();
+      await checkInsights(101);
+
+      online = true;
+      final second = await sharing.addExpense(sharedGroup, _coffeeExpense(102, categoryId: 7));
+      expect(second.isRight(), isTrue);
+      await checkInsights(203);
+      for (final operation in uploads) {
+        server.add({
+          ...operation,
+          'category': {'id': 90, 'name': 'Coffee', 'emoji': 'Cup', 'is_built_in': false},
+        });
+        await checkInsights(203, serverId: 90);
+      }
+    });
+
+    test('a queued shared operation survives restart, is replayed once and disappears on revocation', () async {
+      final attempts = <DatabaseRow>[];
+      when(
+        () => database.call(
+          function: 'add_shared_operation',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((call) async {
+        final parameters = call.namedArguments[#parameters] as DatabaseRow;
+        attempts.add(parameters['p_operation'] as DatabaseRow);
+        if (attempts.length == 1) return offline;
+        return const Right({'status': 'ok'});
+      });
+      final expense = _coffeeExpense(101);
+      final added = await sharing.addExpense(sharedGroup, expense);
+      expect(added.isRight(), isTrue);
+      await source.close();
+      open();
+
+      final row = membership(1);
+      final memberships = [row];
+      when(() => database.call(function: 'list_shared_groups', parameters: {}))
+          .thenAnswer((_) async => Right(memberships));
+      when(
+        () => database.call(
+          function: 'load_shared_operations',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((_) async => Right([attempts.first]));
+      await sharing.refreshGroups();
+      await sharing.refreshGroups();
+      expect(attempts, hasLength(2));
+      expect(attempts.last, attempts.first);
+      final stored = await source.getGroupById(1);
+      expect(stored?.queuedOperations, '[]');
+
+      memberships.clear();
+      await sharing.refreshGroups();
+      final revoked = await source.getGroupById(1);
+      expect(revoked, isNotNull);
+      final hasAccess = revoked!.belongsTo('owner');
+      expect(hasAccess, isFalse);
+      expect(revoked.sharedOperations, isNull);
+    });
+
+    test('an offline owner edit is saved locally and retried before loading operations', () async {
+      final row = membership(0);
+      var connected = false;
+      when(
+        () => database.call(
+          function: 'get_shared_group',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((_) async => Right(row));
+      when(
+        () => database.call(
+          function: 'edit_shared_group',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((call) async {
+        if (!connected) return offline;
+        final request = call.namedArguments[#parameters] as DatabaseRow;
+        final details = request['p_group'] as DatabaseRow;
+        return Right({
+          'status': 'ok',
+          'group': {...row, ...details, 'revision': 1},
+        });
+      });
+      const updated = HomeGroup(
+        id: 1,
+        stableId: 'trip',
+        name: 'Updated',
+        emoji: 'T',
+        currencyCode: 'UAH',
+        participants: ['Alex', 'Sam'],
+        isShared: true,
+        sharedAccountId: 'owner',
+      );
+      const edit = PreparedGroupEdit(updatedGroup: updated, updatedIndices: {});
+      final result = await sharing.saveEdit(sharedGroup, edit);
+      final savedGroup = result.getOrElse((_) => throw StateError('Edit failed'));
+      expect(savedGroup.name, 'Updated');
+      await source.close();
+      open();
+      final pending = await source.getGroupById(1);
+      expect(pending?.pendingChangeId, isNotEmpty);
+
+      connected = true;
+      final refreshed = await sharing.refreshGroup(pending!);
+      expect(refreshed?.name, 'Updated');
+      expect(refreshed?.sharedRevision, 1);
+      final stored = await source.getGroupById(1);
+      expect(stored?.pendingChangeId, '');
+    });
 
     test('uncategorized expenses and transfers skip the category catalog', () async {
       when(
@@ -149,7 +558,7 @@ void main() {
       }
       verifyNever(categories.load);
     });
-  });
+  }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
 
   for (final stage in ['categories', 'database']) {
     test('account switch during $stage leaves the guest group unchanged', () async {
@@ -238,7 +647,8 @@ void main() {
 
     final database = _Database();
     when(() => database.currentUserId).thenAnswer((_) => account);
-    when(() => database.call(function: 'list_shared_groups', parameters: {})).thenAnswer((_) async => const Right([]));
+    when(() => database.call(function: 'list_shared_groups', parameters: {}))
+        .thenAnswer((_) async => const Left(DatabaseFailure(DatabaseFailureKind.connection)));
 
     var attempts = 0;
     List<DatabaseRow>? publishedOperations;
@@ -285,6 +695,8 @@ void main() {
     expect(storedPending?.isShared, isFalse);
     final blocked = await expenses.add(group, expense);
     expect(blocked.isLeft(), isTrue);
+    final history = await expenseSource.load(group);
+    expect(history.single.amountInMinorUnits, 101);
     final firstOperations = publishedOperations;
 
     final retried = await sharing.createInvitation(group, 1);
@@ -301,6 +713,69 @@ void main() {
     final stored = await source.getGroupById(group.id);
     expect(stored?.id, group.id);
     expect(stored?.isShared, isTrue);
+
+    final rows = <DatabaseRow>[];
+    final delayed = Completer<Either<DatabaseFailure, Object?>>();
+    var delayNext = true;
+    when(
+      () => database.call(
+        function: 'load_shared_operations',
+        parameters: any(named: 'parameters'),
+      ),
+    ).thenAnswer((_) async {
+      if (delayNext) {
+        delayNext = false;
+        return delayed.future;
+      }
+      return Right(rows);
+    });
+    final shared = published.group;
+    final older = sharing.loadExpenses(shared);
+    final partial = await sharing.loadExpenses(shared);
+    expect(partial.isRight(), isTrue);
+    final retained = await expenseSource.load(shared);
+    expect(retained.single.stableId, history.single.stableId);
+
+    final publishedRow = publishedOperations!.single;
+    rows.add({...publishedRow, 'amount': 999});
+    final different = await sharing.loadExpenses(shared);
+    expect(different.isRight(), isTrue);
+    final mismatched = await expenseSource.load(shared);
+    expect(mismatched.single.amountInMinorUnits, 101);
+    delayed.complete(Right([publishedRow]));
+    final stale = await older;
+    expect(stale.isRight(), isTrue);
+    final afterStale = await expenseSource.load(shared);
+    expect(afterStale, hasLength(1));
+
+    rows[0] = {...publishedRow, 'payer_key': 1};
+    final changedPayer = await sharing.loadExpenses(shared);
+    expect(changedPayer.isRight(), isTrue);
+    final afterMismatch = await expenseSource.load(shared);
+    expect(afterMismatch, hasLength(1));
+
+    rows[0] = publishedRow;
+    account = 'another-account';
+    final denied = await sharing.loadExpenses(shared);
+    expect(denied.isLeft(), isTrue);
+    account = 'owner';
+    final beforeLoad = await expenseSource.load(shared);
+    expect(beforeLoad, hasLength(1));
+
+    final loaded = await sharing.loadExpenses(shared);
+    final confirmed = loaded.getOrElse((_) => throw StateError('History unavailable'));
+    expect(confirmed.single.amountInMinorUnits, 101);
+    final remaining = await expenseSource.load(shared);
+    expect(remaining, isEmpty);
+    when(
+      () => database.call(
+        function: 'load_shared_operations',
+        parameters: any(named: 'parameters'),
+      ),
+    ).thenAnswer((_) async => const Left(DatabaseFailure(DatabaseFailureKind.connection)));
+    final cached = await sharing.loadExpenses(shared);
+    final offlineExpenses = cached.getOrElse((_) => throw StateError('Missing cache'));
+    expect(offlineExpenses.single.stableId, history.single.stableId);
 
     Future<List<HomeGroup>> loadVisibleGroups() async {
       final result = await groups.watchGroups().first;

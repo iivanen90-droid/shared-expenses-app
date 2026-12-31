@@ -1,5 +1,6 @@
 import 'package:home_feature/src/data/model/group_expense_record.dart';
 import 'package:home_feature/src/domain/entity/group_expense.dart';
+import 'package:home_feature/src/domain/entity/expense_category.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/domain/entity/new_group_expense.dart';
 import 'package:uuid/uuid.dart';
@@ -31,7 +32,36 @@ final class GroupExpenseMapper {
     );
   }
 
-  GroupExpense toDomain(HomeGroup group, GroupExpenseRecord expense) {
+  List<GroupExpense> toDomainList(HomeGroup group, List<GroupExpenseRecord> records) {
+    // A category from another device may have no entry in the local catalog.
+    final imported = <String, ExpenseCategory>{};
+    final expenses = <GroupExpense>[];
+    for (final record in records) {
+      final category = _importedCategory(record, imported);
+      final expense = toDomain(group, record, category: category);
+      expenses.add(expense);
+    }
+    return List.unmodifiable(expenses);
+  }
+
+  ExpenseCategory? _importedCategory(GroupExpenseRecord record, Map<String, ExpenseCategory> imported) {
+    if (record.categoryId != null) return null;
+    final key = record.categoryKey;
+    if (key == null) return null;
+    final name = record.categoryName;
+    if (name == null) return null;
+
+    ExpenseCategory createCategory() => ExpenseCategory(
+      id: -record.id,
+      name: name,
+      emoji: record.categoryEmoji,
+      isBuiltIn: record.categoryBuiltIn ?? false,
+    );
+
+    return imported.putIfAbsent(key, createCategory);
+  }
+
+  GroupExpense toDomain(HomeGroup group, GroupExpenseRecord expense, {ExpenseCategory? category}) {
     final day = expense.day.toUtc();
     final participants = group.participants.asMap();
 
@@ -41,7 +71,8 @@ final class GroupExpenseMapper {
     return GroupExpense(
       stableId: expense.stableId,
       categoryEmoji: expense.categoryEmoji,
-      categoryId: expense.categoryId,
+      categoryId: category?.id ?? expense.categoryId,
+      sharedCategory: category,
       title: expense.title,
       payer: payerName,
       payerIndex: expense.payerIndex,

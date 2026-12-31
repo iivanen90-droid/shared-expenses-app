@@ -35,8 +35,7 @@ final class GroupExpensesRepositoryImpl implements GroupExpensesRepository {
       if (!stillHasAccess) {
         return const Left(ExpensesStorageFailure());
       }
-      final mappedExpenses = records.map((record) => _mapper.toDomain(group, record));
-      final expenses = List<GroupExpense>.unmodifiable(mappedExpenses);
+      final expenses = _mapper.toDomainList(group, records);
       return Right(expenses);
     } on Object {
       return const Left(ExpensesStorageFailure());

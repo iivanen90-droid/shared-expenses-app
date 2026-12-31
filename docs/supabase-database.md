@@ -20,8 +20,8 @@ that is not a durable cache and does not survive process restart.
 | Live row updates | `stream()` combines an initial query with Realtime | Not enabled here |
 | Durable local database/cache | Not supplied by the database API | ObjectBox retained |
 | Writes with no connection | No durable SDK database queue | Save locally; mark remote write unconfirmed |
-| Queue restored after app restart | Not supplied by the database API | Personal group changes persist in ObjectBox |
-| Automatic local/remote reconciliation | Not supplied by the database API | Separate future stage |
+| Queue restored after app restart | Not supplied by the database API | Personal snapshots and shared changes persist in ObjectBox |
+| Automatic local/remote reconciliation | Not supplied by the database API | On Home subscription and local personal changes |
 
 Official references:
 
@@ -134,8 +134,7 @@ memberships and the group screen refreshes data from the server when opened or u
 Refresh. Members can record expenses and transfers online, while only the owner can
 edit shared group metadata and manage invitations. Balances and Insights use shared
 operations and stable participant keys. Category labels are captured on the server;
-the local category catalog is not a shared configuration. Full offline writes for
-shared groups, background reconciliation and real-time refresh are a later stage.
+the local category catalog is not a shared configuration. See part 2 below for offline writes and replay.
 
 The owner may create a general link that appends a new participant, or target an
 unclaimed existing participant key. The recipient previews the group and explicitly
@@ -152,11 +151,44 @@ a new participant, a revoked/expired link, and refresh after another member adds
 an expense. Run `node tools/test_supabase_schema.cjs` using the temporary PGlite
 module as described above to verify both migrations and sharing rules.
 
-## Next synchronization stage
+## Server reconciliation ([Trello #45](https://trello.com/c/P7qu9ESd), part 2)
 
-Add delivery of queued changes with project scoping, retry/backoff and
-surfaced permanent failures. Reuse the
-stable UUIDs for idempotent delivery. Add server versions/tombstones, an explicit
-conflict policy, remote download checkpoints and permission-revocation handling.
-Verify offline create/restart/reconnect, lost acknowledgements, concurrent edits,
-account switches and deletion before claiming complete offline synchronization.
+Apply `20261230071846_group_sync.sql` after the two previous migrations before
+using this client. Keep `group_sharing_private` out of the Data API exposed
+schemas. Run `node tools/test_supabase_schema.cjs` with PGlite as described above.
+Apply `20261230071848_operation_validation.sql` after the preceding migrations.
+The script runs the migrations and the sharing and synchronization fixtures
+in an isolated database. It never connects to a live project.
+
+The Home subscription starts a pass for the signed-in account after guest
+adoption and requests another pass on new personal change IDs. The production
+client uses `list_personal_groups` and `sync_personal_group` instead of the
+original creation-only RPC. Each pass reads full personal snapshots. Only newer
+revisions replace clean local state. The group, participant keys and ordered
+operations are applied in one ObjectBox transaction. Operation omissions
+represent deletions. A null snapshot is an explicit group deletion, and the
+server retains a tombstone. Local update/delete methods are data-layer entry
+points. This change adds no new editing or deletion screens.
+
+The server checks the account, group owner, group type and base revision under
+the same lock as publication. A change UUID identifies a retry. The client
+records the in-flight UUID so a lost response can be recognized even after
+another offline edit. If two devices change the same revision, the first
+accepted snapshot remains authoritative. An incompatible local change stays
+pending for explicit reconciliation. Never resolve this by clearing ObjectBox.
+Publishing a stale personal version is rejected.
+
+Membership refresh replays pending owner edits before shared operations.
+The client stores the last downloaded operation list and queued additions
+per membership. Cached values are available on connection failure. A successful
+membership list that no longer includes the group hides it and clears its
+downloaded operation cache. An operation UUID prevents replay duplicates.
+Existing shared permissions remain in force. Shared operations remain append-only.
+
+### Follow-up and verification
+
+Part 3 covers Realtime, reconnect triggers, retry scheduling, conflict feedback
+and refreshing open views. Test in a development project on two devices with
+different accounts and with one account on both devices. Include airplane mode,
+restart, account switching, revoked membership and simultaneous changes.
+Full snapshot transfers should be measured on large groups before rollout.

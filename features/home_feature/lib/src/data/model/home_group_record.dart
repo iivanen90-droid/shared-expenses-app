@@ -19,6 +19,8 @@ class HomeGroupRecord {
     this.adminParticipantKey,
     this.sharedAccountId = '',
     this.pendingChangeId,
+    this.syncRevision = 0,
+    this.deleted = false,
     this.isShared = false,
     this.sharedRevision = 0,
     this.sharedAdmin = false,
@@ -42,12 +44,18 @@ class HomeGroupRecord {
   String sharedAccountId;
   // One outbox entry per group. Null marks a pre-sync record, empty means acknowledged.
   String? pendingChangeId;
+  int syncRevision;
+  bool deleted;
+  String? inFlightChangeId;
+  String? sharedOperations;
+  String? queuedOperations;
   bool isShared;
   int sharedRevision;
   bool sharedAdmin;
   int? sharedParticipantKey;
 
   bool belongsTo(String? account) {
+    if (deleted) return false;
     return canAccessGroup(ownerId: ownerId, sharedAccountId: sharedAccountId, account: account);
   }
 

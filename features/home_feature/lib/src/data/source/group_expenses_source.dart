@@ -31,7 +31,11 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
       throw StateError('Group unavailable');
     }
     if (group.ownerId != expectedGroup.ownerId) throw StateError('Group account changed');
+    if (group.isShared != expectedGroup.isShared) throw StateError('Group sharing changed');
 
+    if (!listEquals(group.participantKeys, expectedGroup.participantKeys)) {
+      throw StateError('Expense participants changed');
+    }
     final expenses = database.box<GroupExpenseRecord>();
     final condition = GroupExpenseRecord_.groupStableId.equals(group.stableId);
     final queryBuilder = expenses.query(condition);
@@ -46,37 +50,65 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
   }
 
   @override
-  Future<void> insert(HomeGroup expectedGroup, GroupExpenseRecord expense) async {
+  Future<void> insert(HomeGroup expectedGroup, GroupExpenseRecord expense) {
+    return _save(expectedGroup, expense, PutMode.insert);
+  }
+
+  Future<void> update(HomeGroup expectedGroup, GroupExpenseRecord expense) {
+    return _save(expectedGroup, expense, PutMode.update);
+  }
+
+  Future<void> remove(HomeGroup expected, GroupExpenseRecord expense) async {
+    final database = await _groups.openDatabase();
+    database.write(() {
+      final groups = database.box<HomeGroupRecord>();
+      final group = _personalGroup(groups, expected, expense);
+      final expenses = database.box<GroupExpenseRecord>();
+      _checkIdentity(expenses, expense);
+      expenses.remove(expense.id);
+      group.markPending();
+      groups.put(group, mode: PutMode.update);
+    });
+  }
+
+  void _checkIdentity(Box<GroupExpenseRecord> expenses, GroupExpenseRecord expense) {
+    final stored = expenses.get(expense.id);
+    if (stored == null) {
+      throw StateError('Expense changed');
+    }
+    if (stored.stableId != expense.stableId) {
+      throw StateError('Expense changed');
+    }
+    if (stored.groupStableId != expense.groupStableId) throw StateError('Expense moved');
+  }
+
+  HomeGroupRecord _personalGroup(Box<HomeGroupRecord> groups, HomeGroup expectedGroup, GroupExpenseRecord expense) {
+    final participants = expectedGroup.participants;
+    final group = groups.get(expectedGroup.id);
+    if (group == null) throw StateError('Expense group changed');
+    if (group.sharedAccountId.isNotEmpty) throw StateError('Expense group changed');
+    final accountId = _groups.currentAccount;
+    final hasAccess = group.belongsTo(accountId);
+    if (!hasAccess) {
+      throw StateError('Group unavailable');
+    }
+    if (group.ownerId != expectedGroup.ownerId) throw StateError('Group account changed');
+    if (group.stableId != expectedGroup.stableId) throw StateError('Expense group changed');
+    if (group.stableId != expense.groupStableId) throw StateError('Expense group changed');
+    if (group.currencyCode != expense.currencyCode) throw StateError('Expense group changed');
+    if (!listEquals(group.participants, participants)) throw StateError('Expense participants changed');
+    if (!listEquals(group.participantKeys, expectedGroup.participantKeys)) {
+      throw StateError('Expense participant identities changed');
+    }
+    return group;
+  }
+
+  Future<void> _save(HomeGroup expectedGroup, GroupExpenseRecord expense, PutMode mode) async {
     final database = await _groups.openDatabase();
     final participants = expectedGroup.participants;
     database.write(() {
       final groups = database.box<HomeGroupRecord>();
-      final group = groups.get(expectedGroup.id);
-
-      if (group == null) throw StateError('Expense group changed');
-      if (group.sharedAccountId.isNotEmpty) throw StateError('Expense group changed');
-
-      final accountId = _groups.currentAccount;
-      final hasAccess = group.belongsTo(accountId);
-      if (!hasAccess) {
-        throw StateError('Group unavailable');
-      }
-      if (group.ownerId != expectedGroup.ownerId) {
-        throw StateError('Group account changed');
-      }
-      if (group.stableId != expense.groupStableId) {
-        throw StateError('Expense group changed');
-      }
-
-      if (group.currencyCode != expense.currencyCode) {
-        throw StateError('Expense group changed');
-      }
-      if (!listEquals(group.participants, participants)) {
-        throw StateError('Expense participants changed');
-      }
-      if (!listEquals(group.participantKeys, expectedGroup.participantKeys)) {
-        throw StateError('Expense participant identities changed');
-      }
+      final group = _personalGroup(groups, expectedGroup, expense);
 
       final recipient = expense.transferRecipientIndex;
       if (recipient != null) {
@@ -125,7 +157,8 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
         }
       }
       final expenses = database.box<GroupExpenseRecord>();
-      expenses.put(expense, mode: PutMode.insert);
+      if (mode == PutMode.update) _checkIdentity(expenses, expense);
+      expenses.put(expense, mode: mode);
       if (group.ownerId.isNotEmpty) {
         group.markPending();
         groups.put(group, mode: PutMode.update);
