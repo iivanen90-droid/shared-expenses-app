@@ -9,6 +9,7 @@ final class GroupSharingInteractor {
   final GroupSharingRepository _repository;
   final GroupInviteLink _links;
 
+  String? get currentUserId => _repository.currentUserId;
   bool get isSignedIn => _repository.isSignedIn;
 
   String? tokenFromLink(String link) => _links.parse(link);

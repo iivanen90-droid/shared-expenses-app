@@ -5,7 +5,8 @@ import 'dart:convert';
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart' show CachingAssetBundle, rootBundle, SystemChannels, MethodCall, MethodChannel;
+import 'package:flutter/services.dart'
+    show StandardMethodCodec, CachingAssetBundle, rootBundle, SystemChannels, MethodCall, MethodChannel;
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:common/common.dart';
 import 'package:core/core.dart';
@@ -679,6 +680,52 @@ void main() {
       repository: groups,
       expensesRepository: _ExpensesRepository(),
       sharingRepository: sharing,
+    );
+  });
+
+  testWidgets('initial and stream delivery before one frame open the invitation once', (tester) async {
+    final groups = _GroupsRepository();
+    final sharing = _SharingRepository(groups);
+    const links = GroupInviteLink(
+      AuthConfiguration(
+        url: 'https://project.supabase.co',
+        publishableKey: 'sb_publishable_test',
+        environment: EnvironmentType.dev,
+      ),
+    );
+    final initial = Completer<String>();
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const events = 'com.llfbandit.app_links/events';
+    messenger.setMockMethodCallHandler(const MethodChannel(events), (_) async => null);
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('com.llfbandit.app_links/messages'),
+      (call) async => call.method == 'getInitialLink' ? initial.future : null,
+    );
+    await _withApp(
+      tester,
+      translations,
+      () async {
+        await tester.pumpAndSettle();
+        final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+        final provider = app.routerConfig!.routeInformationProvider!;
+        var transitions = 0;
+        void countJoin() {
+          final uri = provider.value.uri;
+          if (uri.queryParameters['link'] == sharing.link) transitions++;
+        }
+
+        provider.addListener(countJoin);
+        final event = const StandardMethodCodec().encodeSuccessEnvelope(sharing.link);
+        await messenger.handlePlatformMessage(events, event, null);
+        initial.complete(sharing.link);
+        await tester.pumpAndSettle();
+        provider.removeListener(countJoin);
+        expect(find.text(sharing.link), findsOneWidget);
+        expect(transitions, 1);
+      },
+      repository: groups,
+      sharingRepository: sharing,
+      inviteLinks: links,
     );
   });
 
@@ -1408,6 +1455,9 @@ class _SharingRepository implements GroupSharingRepository {
 
   @override
   bool isSignedIn = true;
+
+  @override
+  String? get currentUserId => isSignedIn ? 'owner' : null;
 
   @override
   SharingResult<CreatedGroupInvitation> createInvitation(HomeGroup group, int? targetKey) async {

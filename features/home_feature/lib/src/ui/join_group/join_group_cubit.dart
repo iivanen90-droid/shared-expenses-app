@@ -7,6 +7,17 @@ final class JoinGroupCubit extends SafeCubitWrapper<JoinGroupState> {
   JoinGroupCubit({required this._sharing}) : super(const JoinGroupState());
 
   final GroupSharingInteractor _sharing;
+  String? _previewAccount;
+
+  bool _checkAccount(String? account) {
+    final current = _sharing.currentUserId;
+    if (current != null && current == account) return true;
+
+    _previewAccount = null;
+    final status = current == null ? JoinGroupStatus.signInRequired : JoinGroupStatus.ready;
+    emit(JoinGroupState(status: status, link: state.link));
+    return false;
+  }
 
   void updateInviteLink(String value) {
     if (state.isBusy) return;
@@ -31,17 +42,17 @@ final class JoinGroupCubit extends SafeCubitWrapper<JoinGroupState> {
       emit(failedState);
       return;
     }
-    if (!_sharing.isSignedIn) {
-      emit(state.copyWith(status: JoinGroupStatus.signInRequired));
-      return;
-    }
+    final account = _sharing.currentUserId;
+    if (!_checkAccount(account)) return;
     emit(state.copyWith(status: JoinGroupStatus.loading, failure: null, preview: null));
     final result = await _sharing.preview(token);
+    if (!_checkAccount(account)) return;
     result.match(
       (failure) {
         emit(state.copyWith(status: JoinGroupStatus.failed, failure: failure));
       },
       (preview) {
+        _previewAccount = account;
         emit(state.copyWith(status: JoinGroupStatus.previewed, preview: preview));
       },
     );
@@ -51,12 +62,11 @@ final class JoinGroupCubit extends SafeCubitWrapper<JoinGroupState> {
     if (!state.canConfirm) return;
     final token = _sharing.tokenFromLink(state.link);
     if (token == null) return;
-    if (!_sharing.isSignedIn) {
-      emit(state.copyWith(status: JoinGroupStatus.signInRequired));
-      return;
-    }
+    final account = _previewAccount;
+    if (!_checkAccount(account)) return;
     emit(state.copyWith(status: JoinGroupStatus.joining, failure: null));
     final result = await _sharing.join(token, state.name);
+    if (!_checkAccount(account)) return;
     result.match(
       (failure) {
         emit(state.copyWith(status: JoinGroupStatus.failed, failure: failure));

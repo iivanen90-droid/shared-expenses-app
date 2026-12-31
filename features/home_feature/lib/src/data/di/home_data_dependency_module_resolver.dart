@@ -42,13 +42,12 @@ abstract interface class HomeDataDependencyModuleResolver {
       return BoxGroupExpensesSource(groups: groupsSource);
     });
     DependencyProvider.registerLazySingleton<GroupExpenseMapper>(GroupExpenseMapper.new);
-    DependencyProvider.registerLazySingleton<GroupExpensesRepository>(
-      () => GroupExpensesRepositoryImpl(
-        source: DependencyProvider.get<GroupExpensesSource>(),
-        mapper: DependencyProvider.get<GroupExpenseMapper>(),
-        sharing: DependencyProvider.get<GroupSharingRepositoryImpl>(),
-      ),
-    );
+    DependencyProvider.registerLazySingleton<GroupExpensesRepository>(() {
+      final source = DependencyProvider.get<GroupExpensesSource>();
+      final mapper = DependencyProvider.get<GroupExpenseMapper>();
+      final sharing = DependencyProvider.get<GroupSharingRepositoryImpl>();
+      return GroupExpensesRepositoryImpl(source: source, mapper: mapper, sharing: sharing);
+    });
 
     DependencyProvider.registerLazySingleton<HomeGroupMapper>(() => const HomeGroupMapper());
     DependencyProvider.registerLazySingleton<SharedGroupsLocalSource>(() {
@@ -60,17 +59,24 @@ abstract interface class HomeDataDependencyModuleResolver {
       return SharedGroupsRemoteSource(database: database);
     });
     DependencyProvider.registerLazySingleton<SharedGroupMapper>(SharedGroupMapper.new);
-    DependencyProvider.registerLazySingleton<GroupSharingRepositoryImpl>(
-      () => GroupSharingRepositoryImpl(
-        local: DependencyProvider.get<SharedGroupsLocalSource>(),
-        remote: DependencyProvider.get<SharedGroupsRemoteSource>(),
-        categories: DependencyProvider.get<ExpenseCategoriesRepository>(),
-        groupsMapper: DependencyProvider.get<HomeGroupMapper>(),
-        expensesMapper: DependencyProvider.get<GroupExpenseMapper>(),
-        mapper: DependencyProvider.get<SharedGroupMapper>(),
-        links: DependencyProvider.get<GroupInviteLink>(),
-      ),
-    );
+    DependencyProvider.registerLazySingleton<GroupSharingRepositoryImpl>(() {
+      final local = DependencyProvider.get<SharedGroupsLocalSource>();
+      final remote = DependencyProvider.get<SharedGroupsRemoteSource>();
+      final categories = DependencyProvider.get<ExpenseCategoriesRepository>();
+      final groupsMapper = DependencyProvider.get<HomeGroupMapper>();
+      final expensesMapper = DependencyProvider.get<GroupExpenseMapper>();
+      final mapper = DependencyProvider.get<SharedGroupMapper>();
+      final links = DependencyProvider.get<GroupInviteLink>();
+      return GroupSharingRepositoryImpl(
+        local: local,
+        remote: remote,
+        categories: categories,
+        groupsMapper: groupsMapper,
+        expensesMapper: expensesMapper,
+        mapper: mapper,
+        links: links,
+      );
+    });
     DependencyProvider.registerLazySingleton<GroupSharingRepository>(
       DependencyProvider.get<GroupSharingRepositoryImpl>,
     );

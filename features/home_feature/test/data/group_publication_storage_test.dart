@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:core/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:home_feature/objectbox.g.dart';
-import 'package:home_feature/src/data/model/home_group_record.dart';
 import 'package:home_feature/src/data/mapper/group_expense_mapper.dart';
+import 'package:home_feature/src/data/model/home_group_record.dart';
 import 'package:home_feature/src/data/mapper/home_group_mapper.dart';
 import 'package:home_feature/src/data/repository/box_expense_categories_repository.dart';
 import 'package:home_feature/src/data/repository/group_expenses_repository_impl.dart';
@@ -254,6 +254,29 @@ void main() {
         expect(restored.queuedOperations, queued);
       });
     }
+
+    test('revocation rejects a foreign group and ignores a late success after sign-out', () async {
+      String? account = 'other';
+      when(() => database.currentUserId).thenAnswer((_) => account);
+      var calls = 0;
+      when(
+        () => database.call(
+          function: 'revoke_group_invitations',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((_) async {
+        calls++;
+        account = null;
+        return const Right({'status': 'ok'});
+      });
+      final denied = await sharing.revokeInvitations(sharedGroup);
+      expect(denied.isLeft(), isTrue);
+      expect(calls, 0);
+      account = 'owner';
+      final late = await sharing.revokeInvitations(sharedGroup);
+      expect(late.isLeft(), isTrue);
+      expect(calls, 1);
+    });
 
     const failures = {
       'history': GroupEditFailure.participantHasHistory,
@@ -536,6 +559,76 @@ void main() {
       verifyNever(categories.load);
     });
   }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
+
+  for (final stage in ['categories', 'database']) {
+    test('account switch during $stage leaves the guest group unchanged', () async {
+      final directory = await Directory.systemTemp.createTemp('publication-switch-');
+      final store = Store(getObjectBoxModel(), directory: directory.path);
+      final box = store.box<HomeGroupRecord>();
+      final guest = HomeGroupRecord(
+        stableId: 'guest',
+        name: 'Trip',
+        emoji: 'T',
+        currencyCode: 'UAH',
+        participants: ['Alex'],
+        pendingChangeId: '',
+      );
+      final id = box.put(guest);
+      final group = const HomeGroupMapper().toDomain(guest);
+      final waiting = Completer<void>();
+      final resume = Completer<void>();
+      var account = 'owner';
+      var opened = false;
+      final source = BoxHomeGroupsSource(
+        currentAccount: () => account,
+        storeOpener: () async {
+          opened = true;
+          if (stage == 'database') {
+            waiting.complete();
+            await resume.future;
+          }
+          return store;
+        },
+      );
+      addTearDown(() async {
+        await source.close();
+        if (!opened) store.close();
+        Store.removeDbFiles(directory.path);
+        await directory.delete();
+      });
+      final database = _Database();
+      when(() => database.currentUserId).thenAnswer((_) => account);
+      final categories = _Categories();
+      when(() => categories.load()).thenAnswer((_) async {
+        if (stage == 'categories') {
+          waiting.complete();
+          await resume.future;
+        }
+        return const Right([]);
+      });
+      final sharing = sharingFixture(database, source, categories);
+
+      final publication = sharing.createInvitation(group, null);
+      await waiting.future;
+      account = 'other';
+      resume.complete();
+      final result = await publication;
+
+      expect(result.isLeft(), isTrue);
+      final stored = box.get(id)!;
+      expect(stored.ownerId, isEmpty);
+      expect(stored.sharedAccountId, isEmpty);
+      expect(stored.remoteState, guest.remoteState);
+      expect(stored.pendingChangeId, isEmpty);
+      expect(opened, stage == 'database');
+      verifyNever(
+        () => database.call(
+          function: 'create_group_invitation',
+          parameters: any(named: 'parameters'),
+        ),
+      );
+    }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
+  }
 
   test('publication preserves history and identity on retry and hides the shared group on account change', () async {
     final directory = await Directory.systemTemp.createTemp('tricount-sharing-test-');

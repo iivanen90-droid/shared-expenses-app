@@ -39,6 +39,9 @@ final class SharedGroupsLocalSource {
   Future<GroupPublication> beginPublication(int groupId, String account) async {
     final database = await _groups.openDatabase();
     return database.write(() {
+      final currentAccount = _groups.currentAccount;
+      if (currentAccount != account) throw const PublicationPermissionFailure();
+
       final box = database.box<HomeGroupRecord>();
       final group = box.get(groupId);
       if (group == null) throw StateError('Group missing');

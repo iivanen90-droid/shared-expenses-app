@@ -36,6 +36,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
   final SharedGroupMapper _mapper;
   final GroupInviteLink _links;
 
+  @override
   String? get currentUserId => _remote.currentUserId;
 
   @override
@@ -160,6 +161,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         categories = await _categoryCatalog();
       }
 
+      if (currentUserId != account) return const Left(GroupSharingFailure.signedOut);
       final publication = await _local.beginPublication(group.id, account);
       final snapshot = _groupsMapper.toDomain(publication.group);
       final payload = _mapper.groupPayload(publication.group);
@@ -183,6 +185,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         operations: operations,
         targetKey: targetKey,
       );
+      if (currentUserId != account) return const Left(GroupSharingFailure.signedOut);
       return await result.match(
         (failure) async {
           if (!snapshot.isShared && failure == GroupSharingFailure.conflict) {
@@ -218,8 +221,11 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
 
   @override
   SharingResult<Unit> revokeInvitations(HomeGroup group) async {
-    if (!isSignedIn) return const Left(GroupSharingFailure.signedOut);
+    final account = currentUserId;
+    if (account == null) return const Left(GroupSharingFailure.signedOut);
+    if (group.sharedAccountId != account) return const Left(GroupSharingFailure.permission);
     final result = await _remote.revoke(group.stableId);
+    if (currentUserId != account) return const Left(GroupSharingFailure.signedOut);
     return result.map((_) => unit);
   }
 
@@ -249,6 +255,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     try {
       final request = _local.beginRequest();
       final result = await _remote.join(token, name);
+      if (currentUserId != account) return const Left(GroupSharingFailure.signedOut);
       return await result.match(
         (failure) async {
           return Left(failure);

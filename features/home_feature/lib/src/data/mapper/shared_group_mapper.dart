@@ -111,7 +111,8 @@ final class SharedGroupMapper {
     }
 
     final utcDay = record.day.toUtc();
-    final day = utcDay.toIso8601String().substring(0, 10);
+    final isoDate = utcDay.toIso8601String();
+    final day = isoDate.substring(0, 10);
 
     final recipient = record.transferRecipientIndex;
     final expenseCategory = recipient == null ? category : null;
@@ -217,14 +218,17 @@ final class SharedGroupMapper {
       recipientName = group.participants[recipientIndex];
     }
 
-    final splitKeys = (row['split_keys'] as List).cast<int>();
+    final rawSplitKeys = row['split_keys'] as List;
+    final splitKeys = rawSplitKeys.cast<int>();
     final splits = <int>[];
     for (final key in splitKeys) {
       final index = participantIndex(key);
       splits.add(index);
     }
 
-    final date = DateTime.parse(row['day'] as String);
+    final rawDate = row['day'] as String;
+    final date = DateTime.parse(rawDate);
+    final occurredAt = DateTime(date.year, date.month, date.day);
     final category = recipientIndex == null ? _category(row, categories ?? {}) : null;
     return GroupExpense(
       stableId: row['id'] as String,
@@ -235,7 +239,7 @@ final class SharedGroupMapper {
       payer: group.participants[payerIndex],
       payerIndex: payerIndex,
       splitParticipantIndices: List.unmodifiable(splits),
-      occurredAt: DateTime(date.year, date.month, date.day),
+      occurredAt: occurredAt,
       amountInMinorUnits: row['amount'] as int,
       currencyCode: row['currency_code'] as String,
       transferRecipientIndex: recipientIndex,
