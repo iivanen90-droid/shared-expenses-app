@@ -150,7 +150,56 @@ final class SharedGroupMapper {
     return jsonEncode([account, category.id, category.name, category.emoji]);
   }
 
-  GroupExpense fromOperation(HomeGroup group, DatabaseRow row) {
+  // The server assigns positive IDs. Pending categories only need a unique
+  // identity within this group snapshot, including rows received out of order.
+  List<GroupExpense> fromOperations(HomeGroup group, List<DatabaseRow> rows, Map<String, ExpenseCategory> categories) {
+    for (final row in rows) {
+      if (row['recipient_key'] != null) continue;
+      final key = row['category_key'] as String?;
+      final data = row['category'] as DatabaseRow?;
+      if (key == null || data == null) continue;
+      categories.putIfAbsent(key, () => _serverCategory(data));
+    }
+
+    final expenses = <GroupExpense>[];
+    for (final row in rows) {
+      final expense = fromOperation(group, row, categories: categories);
+      expenses.add(expense);
+    }
+    return expenses;
+  }
+
+  ExpenseCategory _serverCategory(DatabaseRow data) => ExpenseCategory(
+    id: data['id'] as int,
+    name: data['name'] as String,
+    emoji: data['emoji'] as String,
+    isBuiltIn: data['is_built_in'] as bool,
+  );
+
+  ExpenseCategory? _category(DatabaseRow row, Map<String, ExpenseCategory> categories) {
+    final key = row['category_key'] as String?;
+    if (key != null) {
+      final known = categories[key];
+      if (known != null) return known;
+    }
+
+    final data = row['category'] as DatabaseRow?;
+    if (data != null) return _serverCategory(data);
+    if (key == null || key.isEmpty) return null;
+    final name = row['category_name'] as String?;
+    if (name == null || name.trim().isEmpty) return null;
+
+    final category = ExpenseCategory(
+      id: -categories.length - 1,
+      name: name,
+      emoji: row['category_emoji'] as String,
+      isBuiltIn: row['category_builtin'] as bool? ?? false,
+    );
+    categories[key] = category;
+    return category;
+  }
+
+  GroupExpense fromOperation(HomeGroup group, DatabaseRow row, {Map<String, ExpenseCategory>? categories}) {
     int participantIndex(int key) {
       final index = group.participantIndexOf(key);
       if (index < 0) throw const FormatException('Unknown participant key');
@@ -176,16 +225,7 @@ final class SharedGroupMapper {
     }
 
     final date = DateTime.parse(row['day'] as String);
-    final categoryData = row['category'] as Map<String, dynamic>?;
-    ExpenseCategory? category;
-    if (categoryData != null) {
-      category = ExpenseCategory(
-        id: categoryData['id'] as int,
-        name: categoryData['name'] as String,
-        emoji: categoryData['emoji'] as String,
-        isBuiltIn: categoryData['is_built_in'] as bool,
-      );
-    }
+    final category = recipientIndex == null ? _category(row, categories ?? {}) : null;
     return GroupExpense(
       stableId: row['id'] as String,
       categoryEmoji: row['category_emoji'] as String,

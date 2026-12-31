@@ -341,10 +341,12 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     if (account == null) return const Left(ExpensesStorageFailure());
 
     try {
+      final request = _local.beginRequest();
       final result = await _remote.operations(group.stableId);
       if (currentUserId != account) return const Left(ExpensesStorageFailure());
       final rows = result.toNullable();
       final List<DatabaseRow> localRows;
+      final categories = <String, ExpenseCategory>{};
       final received = <GroupExpense>[];
       if (rows == null) {
         final failureResult = result.swap();
@@ -357,20 +359,16 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         localRows = [...pending, ...cached];
       } else {
         // Validate the response before replacing a usable offline cache.
-        for (final row in rows) {
-          final expense = _mapper.fromOperation(group, row);
-          received.add(expense);
-        }
-        localRows = await _local.cacheOperations(group, rows);
+        final mapped = _mapper.fromOperations(group, rows, categories);
+        received.addAll(mapped);
+        localRows = await _local.cacheOperations(group, rows, request: request);
       }
       if (currentUserId != account) return const Left(ExpensesStorageFailure());
 
+      final localExpenses = _mapper.fromOperations(group, localRows, categories);
       final expenses = <String, GroupExpense>{};
-      for (final row in localRows) {
-        final expense = _mapper.fromOperation(group, row);
-        expenses[expense.stableId] = expense;
-      }
-      for (final expense in received) {
+      final combined = [...localExpenses, ...received];
+      for (final expense in combined) {
         expenses[expense.stableId] = expense;
       }
       final resultExpenses = List<GroupExpense>.unmodifiable(expenses.values);
