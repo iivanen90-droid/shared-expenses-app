@@ -880,13 +880,22 @@ void main() {
     expect(stored?.isShared, isTrue);
 
     final rows = <DatabaseRow>[];
+    final delayed = Completer<Either<DatabaseFailure, Object?>>();
+    var delayNext = true;
     when(
       () => database.call(
         function: 'load_shared_operations',
         parameters: any(named: 'parameters'),
       ),
-    ).thenAnswer((_) async => Right(rows));
+    ).thenAnswer((_) async {
+      if (delayNext) {
+        delayNext = false;
+        return delayed.future;
+      }
+      return Right(rows);
+    });
     final shared = published.group;
+    final older = sharing.loadExpenses(shared);
     final partial = await sharing.loadExpenses(shared);
     expect(partial.isRight(), isTrue);
     final retained = await expenseSource.load(shared);
@@ -898,6 +907,18 @@ void main() {
     expect(different.isRight(), isTrue);
     final mismatched = await expenseSource.load(shared);
     expect(mismatched.single.amountInMinorUnits, 101);
+    delayed.complete(Right([publishedRow]));
+    final stale = await older;
+    expect(stale.isRight(), isTrue);
+    final afterStale = await expenseSource.load(shared);
+    expect(afterStale, hasLength(1));
+
+    rows[0] = {...publishedRow, 'payer_key': 1};
+    final changedPayer = await sharing.loadExpenses(shared);
+    expect(changedPayer.isRight(), isTrue);
+    final afterMismatch = await expenseSource.load(shared);
+    expect(afterMismatch, hasLength(1));
+
     rows[0] = publishedRow;
     account = 'another-account';
     final denied = await sharing.loadExpenses(shared);
