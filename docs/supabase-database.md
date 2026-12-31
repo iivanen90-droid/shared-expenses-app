@@ -200,6 +200,12 @@ queued operations stays local to avoid discarding participant references.
 Run `node tools/test_supabase_schema.cjs` with PGlite to check trigger delivery
 to the correct rows and RLS. This does not exercise WebSocket delivery.
 
+For concurrent joins, run `python tools/test_concurrent_joins.py` as a non-root
+user with PostgreSQL 16 (`initdb`, `pg_ctl`) on PATH and Python 3.11 with
+`psycopg[binary]==3.2.13`. The test starts a disposable loopback cluster and
+uses two authenticated sessions to join each other's groups. It checks both
+memberships and signal versions for groups created before and after the migration.
+
 Test in a development project on two devices with
 different accounts and with one account on both devices. Include airplane mode,
 restart, account switching, revoked membership and simultaneous changes.

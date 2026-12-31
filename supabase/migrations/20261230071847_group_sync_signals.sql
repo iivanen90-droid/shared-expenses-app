@@ -26,6 +26,18 @@ begin
       recipient := new.user_id;
     end if;
   else
+    -- A generic invitation updates the group before inserting the joining member.
+    -- Lock the current members and the caller together before either trigger writes.
+    if tg_table_name = 'shared_groups' then
+      perform account_id from public.group_sync_signals
+        where account_id in (
+          select user_id from public.group_memberships where group_id = new.group_id
+          union all select auth.uid()
+        )
+        order by account_id
+        for no key update;
+    end if;
+
     insert into public.group_sync_signals as signals(account_id)
       select user_id from public.group_memberships where group_id = new.group_id order by user_id
       on conflict (account_id) do update set version = signals.version + 1;
@@ -47,6 +59,11 @@ create trigger group_signal after update on public.shared_groups
   for each row execute function group_sharing_private.notify_group_sync();
 create trigger operation_signal after insert on public.shared_group_operations
   for each row execute function group_sharing_private.notify_group_sync();
+
+-- Existing members also need a lockable row before their first simultaneous joins.
+insert into public.group_sync_signals(account_id, version)
+  select distinct user_id, 0 from public.group_memberships
+  on conflict (account_id) do nothing;
 
 alter publication supabase_realtime add table public.group_sync_signals;
 commit;
