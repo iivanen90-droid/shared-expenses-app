@@ -25,10 +25,12 @@ def initialize(db):
         grant usage on schema auth to anon, authenticated;
         create publication supabase_realtime;
     """)
-    for migration in sorted(MIGRATIONS.glob("*.sql")):
+    migrations = sorted(MIGRATIONS.glob("*.sql"))
+    for index, migration in enumerate(migrations):
         if migration.name == "20261230071847_group_sync_signals.sql":
-            return migration
-        db.execute(migration.read_text(encoding="utf-8"))
+            return migrations[index:]
+        sql = migration.read_text(encoding="utf-8")
+        db.execute(sql)
     raise RuntimeError("Missing sync signals migration")
 
 
@@ -37,18 +39,22 @@ def invite(db, owner):
     db.execute("set role authenticated")
     db.execute("select set_config('request.jwt.claim.sub', %s, false)", (str(owner),))
     group = uuid.uuid4()
-    result = db.execute("""
+    invitation = db.execute("""
         select public.create_group_invitation(%s, '{
           "name":"Trip","emoji":"T","currency_code":"UAH",
           "participants":[{"key":0,"name":"Owner"}],"next_key":1,"admin_key":0
         }'::jsonb, '[]'::jsonb, null)
-    """, (group,)).fetchone()[0]
+    """, (group,))
+    row = invitation.fetchone()
+    result = row[0]
     assert result["status"] == "ok", result["status"]
     return group, result["token"]
 
 
 def join(db, token):
-    return db.execute("select public.join_shared_group(%s, 'Guest')", (token,)).fetchone()[0]
+    response = db.execute("select public.join_shared_group(%s, 'Guest')", (token,))
+    row = response.fetchone()
+    return row[0]
 
 
 def wait_for_overlap(control, workers):
@@ -56,10 +62,12 @@ def wait_for_overlap(control, workers):
     # one waits for the table and the other waits for the first session.
     deadline = time.monotonic() + 8
     while time.monotonic() < deadline:
-        blocked = control.execute("""
+        waiting = control.execute("""
             select count(*) from pg_stat_activity
             where pid = any(%s) and cardinality(pg_blocking_pids(pid)) > 0
-        """, (workers,)).fetchone()[0]
+        """, (workers,))
+        row = waiting.fetchone()
+        blocked = row[0]
         if blocked == 2:
             return
         time.sleep(0.02)
@@ -71,11 +79,14 @@ def check(control, a, b, upgrade=None):
     group_a, token_a = invite(a, owner_a)
     group_b, token_b = invite(b, owner_b)
     if upgrade:
-        control.execute(upgrade.read_text(encoding="utf-8"))
-    versions = control.execute(
+        for migration in upgrade:
+            sql = migration.read_text(encoding="utf-8")
+            control.execute(sql)
+    signals = control.execute(
         "select account_id, version from public.group_sync_signals where account_id = any(%s)",
         ([owner_a, owner_b],),
-    ).fetchall()
+    )
+    versions = signals.fetchall()
     assert len(versions) == 2
     if upgrade:
         assert all(version == 0 for _, version in versions)
@@ -91,15 +102,18 @@ def check(control, a, b, upgrade=None):
             assert result["status"] == "ok", result["status"]
 
     for owner, before in versions:
-        version = control.execute(
+        signal = control.execute(
             "select version from public.group_sync_signals where account_id = %s", (owner,)
-        ).fetchone()[0]
+        )
+        row = signal.fetchone()
+        version = row[0]
         assert version == before + 2, (before, version)
 
     for group in (group_a, group_b):
-        members = control.execute("""
+        membership = control.execute("""
             select user_id from public.group_memberships where group_id = %s order by user_id
-        """, (group,)).fetchall()
+        """, (group,))
+        members = membership.fetchall()
         assert members == [(owner_a,), (owner_b,)], members
 
 
@@ -125,7 +139,10 @@ def main():
                                        dbname="postgres", autocommit=True, options="-c statement_timeout=15000")
 
             with connect() as control, connect() as a, connect() as b:
-                print("PostgreSQL", control.execute("show server_version").fetchone()[0])
+                server = control.execute("show server_version")
+                row = server.fetchone()
+                version = row[0]
+                print("PostgreSQL", version)
                 upgrade = initialize(control)
                 for i in range(4):
                     check(control, a, b, upgrade if i == 0 else None)
