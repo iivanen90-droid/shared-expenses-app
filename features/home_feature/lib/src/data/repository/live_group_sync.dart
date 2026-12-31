@@ -22,7 +22,9 @@ final class LiveGroupSync implements SyncMonitor {
   @override
   SyncPhase get phase {
     final session = _session;
-    if (session == null || !_current(session)) return SyncPhase.idle;
+    if (session == null) return SyncPhase.idle;
+    final isCurrent = _current(session);
+    if (!isCurrent) return SyncPhase.idle;
     return session.phase;
   }
 

@@ -1,5 +1,7 @@
 import 'package:home_feature/src/domain/repository/sync_monitor.dart';
 
+export 'package:home_feature/src/domain/repository/sync_monitor.dart' show SyncPhase;
+
 typedef SyncStatus = ({SyncPhase phase, SyncConflict? conflict});
 
 final class SyncInteractor {

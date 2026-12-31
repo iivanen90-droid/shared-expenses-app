@@ -6,7 +6,6 @@ import 'package:home_feature/src/domain/interactor/group_insights_interactor.dar
 import 'package:home_feature/src/domain/interactor/group_sharing_interactor.dart';
 import 'package:home_feature/src/domain/interactor/home_groups_interactor.dart';
 import 'package:home_feature/src/domain/interactor/sync_interactor.dart';
-import 'package:home_feature/src/domain/repository/sync_monitor.dart';
 import 'package:home_feature/src/ui/add_expense/add_expense_cubit.dart';
 import 'package:home_feature/src/ui/add_expense/expense_categories_cubit.dart';
 import 'package:home_feature/src/ui/create_group/create_group_cubit.dart';
@@ -25,14 +24,13 @@ abstract interface class HomeUiDependencyModuleResolver {
     DependencyProvider.registerFactory<ExpenseCategoriesCubit>(
       () => ExpenseCategoriesCubit(interactor: DependencyProvider.get<ExpenseCategoriesInteractor>()),
     );
-    DependencyProvider.registerFactory<GroupDetailsCubit>(
-      () => GroupDetailsCubit(
-        sync: DependencyProvider.get<SyncMonitor>(),
-        interactor: DependencyProvider.get<HomeGroupsInteractor>(),
-        expenses: DependencyProvider.get<GroupExpensesInteractor>(),
-        balances: DependencyProvider.get<GroupBalancesInteractor>(),
-      ),
-    );
+    DependencyProvider.registerFactory<GroupDetailsCubit>(() {
+      final sync = DependencyProvider.get<SyncInteractor>();
+      final groups = DependencyProvider.get<HomeGroupsInteractor>();
+      final expenses = DependencyProvider.get<GroupExpensesInteractor>();
+      final balances = DependencyProvider.get<GroupBalancesInteractor>();
+      return GroupDetailsCubit(sync: sync, interactor: groups, expenses: expenses, balances: balances);
+    });
     DependencyProvider.registerFactory<AddExpenseCubit>(
       () => AddExpenseCubit(
         groups: DependencyProvider.get<HomeGroupsInteractor>(),
@@ -47,7 +45,7 @@ abstract interface class HomeUiDependencyModuleResolver {
     );
     DependencyProvider.registerFactory<GroupInsightsCubit>(() {
       final interactor = DependencyProvider.get<GroupInsightsInteractor>();
-      final sync = DependencyProvider.get<SyncMonitor>();
+      final sync = DependencyProvider.get<SyncInteractor>();
       return GroupInsightsCubit(interactor: interactor, sync: sync);
     });
     DependencyProvider.registerFactory<JoinGroupCubit>(() {
@@ -65,12 +63,11 @@ abstract interface class HomeUiDependencyModuleResolver {
     DependencyProvider.registerFactory<HomeAnalytics>(
       () => HomeAnalyticsImpl(trackerFactory: DependencyProvider.get<AnalyticsTrackerFactory>()),
     );
-    DependencyProvider.registerFactory<HomeCubit>(
-      () => HomeCubit(
-        sync: DependencyProvider.get<SyncInteractor>(),
-        analytics: DependencyProvider.get<HomeAnalytics>(),
-        interactor: DependencyProvider.get<HomeGroupsInteractor>(),
-      ),
-    );
+    DependencyProvider.registerFactory<HomeCubit>(() {
+      final sync = DependencyProvider.get<SyncInteractor>();
+      final analytics = DependencyProvider.get<HomeAnalytics>();
+      final groups = DependencyProvider.get<HomeGroupsInteractor>();
+      return HomeCubit(sync: sync, analytics: analytics, interactor: groups);
+    });
   }
 }

@@ -5,7 +5,7 @@ import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/domain/interactor/group_balances_interactor.dart';
 import 'package:home_feature/src/domain/interactor/group_expenses_interactor.dart';
 import 'package:home_feature/src/domain/interactor/home_groups_interactor.dart';
-import 'package:home_feature/src/domain/repository/sync_monitor.dart';
+import 'package:home_feature/src/domain/interactor/sync_interactor.dart';
 import 'package:home_feature/src/ui/group/group_details_state.dart';
 
 final class GroupDetailsCubit extends SafeCubitWrapper<GroupDetailsState> {
@@ -16,13 +16,14 @@ final class GroupDetailsCubit extends SafeCubitWrapper<GroupDetailsState> {
   final GroupExpensesInteractor _expenses;
   final GroupBalancesInteractor _balances;
 
-  final SyncMonitor? _sync;
-  StreamSubscription<SyncPhase>? _subscription;
+  final SyncInteractor? _sync;
+  StreamSubscription<SyncStatus>? _subscription;
   int _generation = 0;
   int _selectionGeneration = 0;
 
   bool _sameGroup(HomeGroup? current, HomeGroup expected) {
-    if (current == null || current.id != expected.id) return false;
+    if (current == null) return false;
+    if (current.id != expected.id) return false;
     if (current.stableId != expected.stableId) return false;
     if (current.ownerId != expected.ownerId) return false;
     return current.sharedAccountId == expected.sharedAccountId;
@@ -39,8 +40,9 @@ final class GroupDetailsCubit extends SafeCubitWrapper<GroupDetailsState> {
   Future<void> initialize(int groupId) {
     final sync = _sync;
     if (_subscription == null && sync != null) {
-      final updates = sync.updates;
-      _subscription = updates.listen((phase) {
+      final updates = sync.watch();
+      _subscription = updates.listen((status) {
+        final phase = status.phase;
         if (phase == SyncPhase.syncing) return;
         final reset = phase == SyncPhase.idle;
         final loading = _load(groupId, reset: reset);
@@ -137,11 +139,14 @@ final class GroupDetailsCubit extends SafeCubitWrapper<GroupDetailsState> {
       // A refresh may have reordered participants while the key was being saved.
       while (selection == _selectionGeneration) {
         final snapshot = state.group;
-        if (snapshot == null || !_sameGroup(snapshot, group)) return false;
+        if (snapshot == null) return false;
+        final isSameGroup = _sameGroup(snapshot, group);
+        if (!isSameGroup) return false;
         final generation = _generation;
         final current = await _balances.currentParticipant(snapshot);
         if (selection != _selectionGeneration) return false;
-        if (generation != _generation || snapshot != state.group) continue;
+        if (generation != _generation) continue;
+        if (snapshot != state.group) continue;
         emit(state.copyWith(currentParticipant: current));
         return true;
       }

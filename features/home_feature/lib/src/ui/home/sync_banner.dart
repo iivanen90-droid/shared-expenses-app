@@ -49,10 +49,13 @@ class _SyncBannerState extends State<SyncBanner> {
       ),
     );
     _dialog = dialog;
-    final accepted = await Navigator.of(context, rootNavigator: true).push(dialog);
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final accepted = await navigator.push<bool>(dialog);
     _dialog = null;
-    if (!mounted || accepted != true) return;
-    context.read<HomeCubit>().acceptServer(conflict);
+    if (!mounted) return;
+    if (accepted != true) return;
+    final cubit = context.read<HomeCubit>();
+    cubit.acceptServer(conflict);
   }
 
   @override
@@ -61,8 +64,12 @@ class _SyncBannerState extends State<SyncBanner> {
       listenWhen: (previous, current) => previous.sync != current.sync,
       listener: (context, state) {
         final dialog = _dialog;
-        if (dialog == null || !dialog.isActive) return;
-        if (state.sync?.phase == SyncPhase.idle) dialog.navigator?.removeRoute(dialog);
+        if (dialog == null) return;
+        if (!dialog.isActive) return;
+        final phase = state.sync?.phase;
+        if (phase != SyncPhase.idle) return;
+        final navigator = dialog.navigator;
+        navigator?.removeRoute(dialog);
       },
       buildWhen: (previous, current) => previous.sync != current.sync,
       builder: (context, state) {

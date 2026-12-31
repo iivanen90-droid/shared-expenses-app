@@ -12,6 +12,7 @@ import 'package:home_feature/src/domain/interactor/group_insights_interactor.dar
 import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
 import 'package:home_feature/src/domain/repository/group_expenses_repository.dart';
 import 'package:home_feature/src/domain/repository/home_groups_repository.dart';
+import 'package:home_feature/src/domain/interactor/sync_interactor.dart';
 import 'package:home_feature/src/domain/repository/sync_monitor.dart';
 import 'package:home_feature/src/ui/group_insights/group_insights_cubit.dart';
 import 'package:home_feature/src/ui/group_insights/group_insights_state.dart';
@@ -62,7 +63,7 @@ void main() {
     interactor = GroupInsightsInteractorImpl(groups: groups, expenses: expenses, categories: categories);
   });
 
-  GroupInsightsCubit createCubit({SyncMonitor? sync}) {
+  GroupInsightsCubit createCubit({SyncInteractor? sync}) {
     when(() => groups.getGroupById(1)).thenAnswer((_) async => const Right(_group));
 
     final cubit = GroupInsightsCubit(interactor: interactor, sync: sync);
@@ -185,8 +186,10 @@ void main() {
     final events = StreamController<SyncPhase>.broadcast();
     addTearDown(events.close);
     final sync = _Monitor();
+    when(() => sync.phase).thenReturn(SyncPhase.synced);
     when(() => sync.updates).thenAnswer((_) => events.stream);
-    final cubit = createCubit(sync: sync);
+    final interactor = SyncInteractor(monitor: sync);
+    final cubit = createCubit(sync: interactor);
     final date = DateTime(2024, 2, 5);
     var amount = 100;
     when(() => expenses.load(_group)).thenAnswer((_) async => Right([_expense(date, amount)]));

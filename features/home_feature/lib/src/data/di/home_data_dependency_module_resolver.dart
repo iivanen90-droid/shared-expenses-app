@@ -103,15 +103,21 @@ abstract interface class HomeDataDependencyModuleResolver {
       return LiveGroupSync(database: database, worker: worker, sharing: sharing);
     }, dispose: (sync) => sync.close());
     DependencyProvider.registerLazySingleton<SyncMonitor>(DependencyProvider.get<LiveGroupSync>);
-    DependencyProvider.registerLazySingleton<HomeGroupsRepository>(
-      () => HomeGroupsRepositoryImpl(
-        source: DependencyProvider.get<HomeGroupsSource>(),
-        mapper: DependencyProvider.get<HomeGroupMapper>(),
-        remote: DependencyProvider.get<HomeGroupsRemoteSource>(),
-        sharing: DependencyProvider.get<GroupSharingRepositoryImpl>(),
-        session: DependencyProvider.get<AuthSessionSource>(),
-        sync: DependencyProvider.get<LiveGroupSync>(),
-      ),
-    );
+    DependencyProvider.registerLazySingleton<HomeGroupsRepository>(() {
+      final source = DependencyProvider.get<HomeGroupsSource>();
+      final mapper = DependencyProvider.get<HomeGroupMapper>();
+      final remote = DependencyProvider.get<HomeGroupsRemoteSource>();
+      final sharing = DependencyProvider.get<GroupSharingRepositoryImpl>();
+      final session = DependencyProvider.get<AuthSessionSource>();
+      final sync = DependencyProvider.get<LiveGroupSync>();
+      return HomeGroupsRepositoryImpl(
+        source: source,
+        mapper: mapper,
+        remote: remote,
+        sharing: sharing,
+        session: session,
+        sync: sync,
+      );
+    });
   }
 }

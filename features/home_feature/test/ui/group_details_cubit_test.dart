@@ -7,6 +7,7 @@ import 'package:home_feature/src/domain/interactor/group_balances_interactor.dar
 import 'package:home_feature/src/domain/interactor/group_expenses_interactor.dart';
 import 'package:home_feature/src/domain/interactor/home_groups_interactor.dart';
 import 'package:home_feature/src/domain/repository/group_participant_repository.dart';
+import 'package:home_feature/src/domain/interactor/sync_interactor.dart';
 import 'package:home_feature/src/domain/repository/sync_monitor.dart';
 import 'package:home_feature/src/ui/group/group_details_cubit.dart';
 import 'package:mocktail/mocktail.dart';
@@ -48,6 +49,7 @@ void main() {
       final sync = _Sync();
       final events = StreamController<SyncPhase>();
       addTearDown(events.close);
+      when(() => sync.phase).thenReturn(SyncPhase.synced);
       when(() => sync.updates).thenAnswer((_) => events.stream);
       when(() => groups.getGroupById(1)).thenAnswer((_) async => const Right(original));
       when(() => groups.getGroupById(1, localOnly: true)).thenAnswer((_) async => Right(refreshed));
@@ -61,7 +63,8 @@ void main() {
         return 0;
       });
       final balances = GroupBalancesInteractor(participants: participants);
-      final cubit = GroupDetailsCubit(interactor: groups, expenses: expenses, balances: balances, sync: sync);
+      final interactor = SyncInteractor(monitor: sync);
+      final cubit = GroupDetailsCubit(interactor: groups, expenses: expenses, balances: balances, sync: interactor);
       addTearDown(cubit.close);
       await cubit.initialize(1);
       final selection = cubit.selectParticipant(1);

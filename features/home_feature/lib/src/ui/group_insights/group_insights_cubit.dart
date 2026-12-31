@@ -4,7 +4,7 @@ import 'package:common/common.dart';
 import 'package:home_feature/src/domain/entity/group_insights.dart';
 import 'package:home_feature/src/domain/entity/group_insights_period.dart';
 import 'package:home_feature/src/domain/interactor/group_insights_interactor.dart';
-import 'package:home_feature/src/domain/repository/sync_monitor.dart';
+import 'package:home_feature/src/domain/interactor/sync_interactor.dart';
 import 'package:home_feature/src/ui/group_insights/group_insights_state.dart';
 
 final class GroupInsightsCubit extends SafeCubitWrapper<GroupInsightsState> {
@@ -20,8 +20,8 @@ final class GroupInsightsCubit extends SafeCubitWrapper<GroupInsightsState> {
   final GroupInsightsInteractor _interactor;
   GroupInsightsData? _data;
 
-  final SyncMonitor? _sync;
-  StreamSubscription<SyncPhase>? _subscription;
+  final SyncInteractor? _sync;
+  StreamSubscription<SyncStatus>? _subscription;
   int _generation = 0;
 
   @override
@@ -34,8 +34,9 @@ final class GroupInsightsCubit extends SafeCubitWrapper<GroupInsightsState> {
   Future<void> initialize(int groupId) {
     final sync = _sync;
     if (_subscription == null && sync != null) {
-      final updates = sync.updates;
-      _subscription = updates.listen((phase) {
+      final updates = sync.watch();
+      _subscription = updates.listen((status) {
+        final phase = status.phase;
         if (phase == SyncPhase.syncing) return;
         final reset = phase == SyncPhase.idle;
         final loading = _load(groupId, reset: reset);
