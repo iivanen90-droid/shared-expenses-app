@@ -1,32 +1,43 @@
-import 'package:core/core.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:home_feature/objectbox.g.dart';
 import 'package:home_feature/src/data/model/expense_category_record.dart';
 import 'package:home_feature/src/data/model/group_expense_record.dart';
 import 'package:home_feature/src/data/model/home_group_record.dart';
+import 'package:home_feature/src/data/source/home_groups_source.dart';
 import 'package:home_feature/src/domain/entity/expense_amount.dart';
 import 'package:home_feature/src/domain/entity/expense_category.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 
 abstract interface class GroupExpensesSource {
-  Future<List<GroupExpenseRecord>> load(String groupStableId);
+  Future<List<GroupExpenseRecord>> load(HomeGroup expectedGroup);
   Future<void> insert(HomeGroup expectedGroup, GroupExpenseRecord expense);
 }
 
 final class BoxGroupExpensesSource implements GroupExpensesSource {
-  const BoxGroupExpensesSource({required this._openDatabase});
+  const BoxGroupExpensesSource({required this._groups});
 
-  final Future<ObjectBoxDatabase> Function() _openDatabase;
+  final BoxHomeGroupsSource _groups;
 
   @override
-  Future<List<GroupExpenseRecord>> load(String groupStableId) async {
-    final database = await _openDatabase();
-    final query = database
-        .box<GroupExpenseRecord>()
-        .query(GroupExpenseRecord_.groupStableId.equals(groupStableId))
-        .order(GroupExpenseRecord_.day, flags: Order.descending)
-        .order(GroupExpenseRecord_.id, flags: Order.descending)
-        .build();
+  Future<List<GroupExpenseRecord>> load(HomeGroup expectedGroup) async {
+    final database = await _groups.openDatabase();
+    final groups = database.box<HomeGroupRecord>();
+    final group = groups.get(expectedGroup.id);
+    if (group == null) throw StateError('Expense group changed');
+    if (group.stableId != expectedGroup.stableId) throw StateError('Expense group changed');
+    final accountId = _groups.currentAccount;
+    final hasAccess = group.belongsTo(accountId);
+    if (!hasAccess) {
+      throw StateError('Group unavailable');
+    }
+    if (group.ownerId != expectedGroup.ownerId) throw StateError('Group account changed');
+
+    final expenses = database.box<GroupExpenseRecord>();
+    final condition = GroupExpenseRecord_.groupStableId.equals(group.stableId);
+    final queryBuilder = expenses.query(condition);
+    queryBuilder.order(GroupExpenseRecord_.day, flags: Order.descending);
+    queryBuilder.order(GroupExpenseRecord_.id, flags: Order.descending);
+    final query = queryBuilder.build();
     try {
       return query.find();
     } finally {
@@ -36,16 +47,23 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
 
   @override
   Future<void> insert(HomeGroup expectedGroup, GroupExpenseRecord expense) async {
-    final database = await _openDatabase();
+    final database = await _groups.openDatabase();
     final participants = expectedGroup.participants;
     database.write(() {
       final groups = database.box<HomeGroupRecord>();
       final group = groups.get(expectedGroup.id);
 
-      if (group == null || group.sharedAccountId.isNotEmpty) {
-        throw StateError('Expense group changed');
-      }
+      if (group == null) throw StateError('Expense group changed');
+      if (group.sharedAccountId.isNotEmpty) throw StateError('Expense group changed');
 
+      final accountId = _groups.currentAccount;
+      final hasAccess = group.belongsTo(accountId);
+      if (!hasAccess) {
+        throw StateError('Group unavailable');
+      }
+      if (group.ownerId != expectedGroup.ownerId) {
+        throw StateError('Group account changed');
+      }
       if (group.stableId != expense.groupStableId) {
         throw StateError('Expense group changed');
       }
@@ -97,7 +115,8 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
       }
       final categoryId = expense.categoryId;
       if (categoryId != null) {
-        final category = database.box<ExpenseCategoryRecord>().get(categoryId);
+        final categories = database.box<ExpenseCategoryRecord>();
+        final category = categories.get(categoryId);
         if (category == null || category.isRemoved) {
           expense.categoryId = null;
           expense.categoryEmoji = uncategorizedExpenseEmoji;
@@ -105,7 +124,12 @@ final class BoxGroupExpensesSource implements GroupExpensesSource {
           expense.categoryEmoji = category.emoji;
         }
       }
-      database.box<GroupExpenseRecord>().put(expense, mode: PutMode.insert);
+      final expenses = database.box<GroupExpenseRecord>();
+      expenses.put(expense, mode: PutMode.insert);
+      if (group.ownerId.isNotEmpty) {
+        group.markPending();
+        groups.put(group, mode: PutMode.update);
+      }
     });
   }
 }

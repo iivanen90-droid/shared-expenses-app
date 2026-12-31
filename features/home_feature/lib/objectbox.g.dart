@@ -23,7 +23,7 @@ final _entities = <obx_int.ModelEntity>[
   obx_int.ModelEntity(
     id: const obx_int.IdUid(1, 6336814861840697651),
     name: 'HomeGroupRecord',
-    lastPropertyId: const obx_int.IdUid(16, 2106899652140065315),
+    lastPropertyId: const obx_int.IdUid(17, 5630754132029135561),
     flags: 0,
     properties: <obx_int.ModelProperty>[
       obx_int.ModelProperty(id: const obx_int.IdUid(1, 6004446118698529974), name: 'id', type: 6, flags: 1),
@@ -70,6 +70,12 @@ final _entities = <obx_int.ModelEntity>[
         id: const obx_int.IdUid(16, 2106899652140065315),
         name: 'sharedParticipantKey',
         type: 6,
+        flags: 0,
+      ),
+      obx_int.ModelProperty(
+        id: const obx_int.IdUid(17, 5630754132029135561),
+        name: 'pendingChangeId',
+        type: 9,
         flags: 0,
       ),
     ],
@@ -231,7 +237,8 @@ obx_int.ModelDefinition getObjectBoxModel() {
         final remoteStateOffset = fbb.writeString(object.remoteState);
         final participantKeysOffset = fbb.writeListInt32(object.participantKeys);
         final sharedAccountIdOffset = fbb.writeString(object.sharedAccountId);
-        fbb.startTable(17);
+        final pendingChangeIdOffset = object.pendingChangeId == null ? null : fbb.writeString(object.pendingChangeId!);
+        fbb.startTable(18);
         fbb.addInt64(0, object.id);
         fbb.addOffset(1, nameOffset);
         fbb.addOffset(2, emojiOffset);
@@ -248,6 +255,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
         fbb.addInt64(13, object.sharedRevision);
         fbb.addBool(14, object.sharedAdmin);
         fbb.addInt64(15, object.sharedParticipantKey);
+        fbb.addOffset(16, pendingChangeIdOffset);
         fbb.finish(fbb.endTable());
         return object.id;
       },
@@ -273,6 +281,8 @@ obx_int.ModelDefinition getObjectBoxModel() {
         final adminParticipantKeyParam = const fb.Int64Reader().vTableGetNullable(buffer, rootOffset, 24);
         final sharedAccountIdParam = const fb.StringReader(asciiOptimization: true)
             .vTableGet(buffer, rootOffset, 26, '');
+        final pendingChangeIdParam = const fb.StringReader(asciiOptimization: true)
+            .vTableGetNullable(buffer, rootOffset, 36);
         final isSharedParam = const fb.BoolReader().vTableGet(buffer, rootOffset, 28, false);
         final sharedRevisionParam = const fb.Int64Reader().vTableGet(buffer, rootOffset, 30, 0);
         final sharedAdminParam = const fb.BoolReader().vTableGet(buffer, rootOffset, 32, false);
@@ -290,6 +300,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
           nextParticipantKey: nextParticipantKeyParam,
           adminParticipantKey: adminParticipantKeyParam,
           sharedAccountId: sharedAccountIdParam,
+          pendingChangeId: pendingChangeIdParam,
           isShared: isSharedParam,
           sharedRevision: sharedRevisionParam,
           sharedAdmin: sharedAdminParam,
@@ -475,6 +486,9 @@ class HomeGroupRecord_ {
 
   /// See [HomeGroupRecord.sharedParticipantKey].
   static final sharedParticipantKey = obx.QueryIntegerProperty<HomeGroupRecord>(_entities[0].properties[15]);
+
+  /// See [HomeGroupRecord.pendingChangeId].
+  static final pendingChangeId = obx.QueryStringProperty<HomeGroupRecord>(_entities[0].properties[16]);
 }
 
 /// [GroupExpenseRecord] entity fields to define ObjectBox queries.

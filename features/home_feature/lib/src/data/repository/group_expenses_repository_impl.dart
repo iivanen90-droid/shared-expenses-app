@@ -17,13 +17,10 @@ final class GroupExpensesRepositoryImpl implements GroupExpensesRepository {
   @override
   Future<Either<ExpensesStorageFailure, List<GroupExpense>>> load(HomeGroup group) async {
     final sharing = _sharing;
-    final accountId = group.sharedAccountId;
-
-    if (accountId.isNotEmpty) {
-      final currentUserId = sharing?.currentUserId;
-      if (currentUserId != accountId) {
-        return const Left(ExpensesStorageFailure());
-      }
+    final accountId = sharing?.currentUserId;
+    final hasAccess = group.belongsTo(accountId);
+    if (!hasAccess) {
+      return const Left(ExpensesStorageFailure());
     }
 
     if (group.isShared) {
@@ -32,9 +29,15 @@ final class GroupExpensesRepositoryImpl implements GroupExpensesRepository {
     }
     if (group.stableId.isEmpty) return const Right([]);
     try {
-      final records = await _source.load(group.stableId);
-      final expenses = records.map((record) => _mapper.toDomain(group, record));
-      return Right(List<GroupExpense>.unmodifiable(expenses));
+      final records = await _source.load(group);
+      final currentAccountId = sharing?.currentUserId;
+      final stillHasAccess = group.belongsTo(currentAccountId);
+      if (!stillHasAccess) {
+        return const Left(ExpensesStorageFailure());
+      }
+      final mappedExpenses = records.map((record) => _mapper.toDomain(group, record));
+      final expenses = List<GroupExpense>.unmodifiable(mappedExpenses);
+      return Right(expenses);
     } on Object {
       return const Left(ExpensesStorageFailure());
     }
@@ -42,6 +45,11 @@ final class GroupExpensesRepositoryImpl implements GroupExpensesRepository {
 
   @override
   Future<Either<ExpensesStorageFailure, Unit>> add(HomeGroup group, NewGroupExpense expense) async {
+    final accountId = _sharing?.currentUserId;
+    final hasAccess = group.belongsTo(accountId);
+    if (!hasAccess) {
+      return const Left(ExpensesStorageFailure());
+    }
     if (group.sharingPending) return const Left(ExpensesStorageFailure());
     if (group.isShared) {
       final sharing = _sharing;

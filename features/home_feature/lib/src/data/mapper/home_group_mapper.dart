@@ -20,6 +20,7 @@ final class HomeGroupMapper {
     currencyCode: group.currencyCode,
     participants: List.of(group.participants),
     stableId: group.stableId,
+    ownerId: group.ownerId,
     remoteState: group.remoteState.name,
     participantKeys: List.of(group.participantKeys),
     nextParticipantKey: group.nextParticipantKey,
@@ -41,6 +42,7 @@ final class HomeGroupMapper {
     sharedRevision: record.sharedRevision,
     sharedAdmin: record.sharedAdmin,
     sharedParticipantKey: record.sharedParticipantKey,
+    ownerId: record.ownerId,
     sharedAccountId: record.sharedAccountId,
     remoteState: GroupRemoteState.values.firstWhere(
       (value) => value.name == record.remoteState,

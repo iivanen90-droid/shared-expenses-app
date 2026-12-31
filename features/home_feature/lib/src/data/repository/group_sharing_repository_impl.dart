@@ -126,6 +126,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         categories = await _categoryCatalog();
       }
 
+      if (currentUserId != account) return const Left(GroupSharingFailure.signedOut);
       final publication = await _local.beginPublication(group.id, account);
       final snapshot = _groupsMapper.toDomain(publication.group);
       final payload = _mapper.groupPayload(publication.group);

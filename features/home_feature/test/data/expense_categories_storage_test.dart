@@ -62,7 +62,10 @@ void main() {
     for (final order in invalidOrders) {
       final result = await categories.reorder(order);
       expect(result.match((failure) => failure, (_) => null), ExpenseCategoriesFailure.orderChanged);
-      expect(_success(await categories.load()).map((category) => category.id), reordered);
+      final current = await categories.load();
+      final currentCategories = _success(current);
+      final currentIds = currentCategories.map((category) => category.id);
+      expect(currentIds, reordered);
     }
 
     final group = await writer.insert(
@@ -82,26 +85,32 @@ void main() {
       currencyCode: 'UAH',
       splitParticipantIndices: [0],
     );
-    final writeExpenses = BoxGroupExpensesSource(openDatabase: writer.openDatabase);
+    final writeExpenses = BoxGroupExpensesSource(groups: writer);
     await writeExpenses.insert(savedGroup, expense('linked', coffee.id));
     await writeExpenses.insert(savedGroup, expense('same-emoji', tea.id));
     await writeExpenses.insert(savedGroup, expense('legacy', null));
-    expect(
-      _success(await categories.remove(coffee.id, confirmUsed: false)),
-      CategoryRemovalResult.confirmationRequired,
-    );
-    expect(
-      (await writeExpenses.load(group.stableId)).singleWhere((item) => item.stableId == 'linked').categoryId,
-      coffee.id,
-    );
+    final unconfirmed = await categories.remove(coffee.id, confirmUsed: false);
+    final unconfirmedResult = _success(unconfirmed);
+    expect(unconfirmedResult, CategoryRemovalResult.confirmationRequired);
+
+    final beforeRemoval = await writeExpenses.load(savedGroup);
+    final linked = beforeRemoval.singleWhere((item) => item.stableId == 'linked');
+    expect(linked.categoryId, coffee.id);
     await writer.close();
 
     final reopened = BoxExpenseCategoriesRepository(groupsSource: reader);
-    expect(_success(await reopened.load()).map((category) => category.id), reordered);
-    expect(_success(await reopened.remove(coffee.id, confirmUsed: true)), CategoryRemovalResult.removed);
-    final readExpenses = BoxGroupExpensesSource(openDatabase: reader.openDatabase);
+    final restored = await reopened.load();
+    final restoredCategories = _success(restored);
+    final restoredIds = restoredCategories.map((category) => category.id);
+    expect(restoredIds, reordered);
+
+    final confirmed = await reopened.remove(coffee.id, confirmUsed: true);
+    final confirmedResult = _success(confirmed);
+    expect(confirmedResult, CategoryRemovalResult.removed);
+    final readExpenses = BoxGroupExpensesSource(groups: reader);
     await readExpenses.insert(savedGroup, expense('stale-selection', coffee.id));
-    final stored = {for (final item in await readExpenses.load(group.stableId)) item.stableId: item};
+    final records = await readExpenses.load(savedGroup);
+    final stored = {for (final item in records) item.stableId: item};
     expect(stored['linked']!.categoryId, isNull);
     expect(stored['linked']!.categoryEmoji, uncategorizedExpenseEmoji);
     expect(stored['linked']!.amountInMinorUnits, 4199);
@@ -111,10 +120,16 @@ void main() {
     expect(stored['stale-selection']!.categoryId, isNull);
     expect(stored['stale-selection']!.categoryEmoji, uncategorizedExpenseEmoji);
 
-    expect(_success(await reopened.remove(tea.id, confirmUsed: true)), CategoryRemovalResult.removed);
+    final teaRemoval = await reopened.remove(tea.id, confirmUsed: true);
+    final teaResult = _success(teaRemoval);
+    expect(teaResult, CategoryRemovalResult.removed);
     for (final category in defaults) {
-      expect(_success(await reopened.remove(category.id, confirmUsed: false)), CategoryRemovalResult.removed);
+      final removal = await reopened.remove(category.id, confirmUsed: false);
+      final removalResult = _success(removal);
+      expect(removalResult, CategoryRemovalResult.removed);
     }
-    expect(_success(await reopened.load()), isEmpty);
+    final remaining = await reopened.load();
+    final remainingCategories = _success(remaining);
+    expect(remainingCategories, isEmpty);
   }, skip: Platform.environment['TRICOUNT_TEST_OBJECTBOX'] != '1');
 }

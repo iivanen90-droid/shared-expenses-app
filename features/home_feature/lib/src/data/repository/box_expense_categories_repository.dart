@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:home_feature/objectbox.g.dart';
 import 'package:home_feature/src/data/model/expense_category_record.dart';
 import 'package:home_feature/src/data/model/group_expense_record.dart';
+import 'package:home_feature/src/data/model/home_group_record.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
 import 'package:home_feature/src/domain/entity/expense_category.dart';
 import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
@@ -22,6 +23,10 @@ const _builtInCategories = {
   'expenseCategoryOther': '✋',
 };
 
+final class _CategoryInUseElsewhere implements Exception {
+  const _CategoryInUseElsewhere();
+}
+
 final class _CategoryOrderChanged implements Exception {
   const _CategoryOrderChanged();
 }
@@ -32,6 +37,7 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
   final BoxHomeGroupsSource _groupsSource;
 
   ExpenseCategoriesFailure? _databaseFailure(Object error) => switch (error) {
+    _CategoryInUseElsewhere() => ExpenseCategoriesFailure.storage,
     _CategoryOrderChanged() => ExpenseCategoriesFailure.orderChanged,
     ObjectBoxException() || IOException() || PlatformException() => ExpenseCategoriesFailure.storage,
     _ => null,
@@ -146,13 +152,21 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
         }
 
         final expenses = database.box<GroupExpenseRecord>();
-        final query = expenses.query(GroupExpenseRecord_.categoryId.equals(id)).build();
+        final condition = GroupExpenseRecord_.categoryId.equals(id);
+        final queryBuilder = expenses.query(condition);
+        final query = queryBuilder.build();
         try {
-          if (!confirmUsed && query.count() > 0) {
-            return CategoryRemovalResult.confirmationRequired;
-          }
-          if (confirmUsed) {
-            _clearCategoryFromExpenses(expenses, query.find());
+          final linked = query.find();
+          if (linked.isNotEmpty) {
+            final groups = database.box<HomeGroupRecord>();
+            final affected = _affectedGroups(groups, linked);
+            if (!confirmUsed) return CategoryRemovalResult.confirmationRequired;
+
+            _clearCategoryFromExpenses(expenses, linked);
+            for (final group in affected) {
+              group.markPending();
+            }
+            groups.putMany(affected, mode: PutMode.update);
           }
         } finally {
           query.close();
@@ -167,6 +181,38 @@ final class BoxExpenseCategoriesRepository implements ExpenseCategoriesRepositor
       if (failure == null) rethrow;
       return Left(failure);
     }
+  }
+
+  List<HomeGroupRecord> _affectedGroups(Box<HomeGroupRecord> groups, List<GroupExpenseRecord> expenses) {
+    final ids = expenses.map((expense) => expense.groupStableId).toSet();
+    final groupIds = ids.toList();
+    final condition = HomeGroupRecord_.stableId.oneOf(groupIds, caseSensitive: true);
+    final queryBuilder = groups.query(condition);
+    final query = queryBuilder.build();
+    final List<HomeGroupRecord> affected;
+    try {
+      affected = query.find();
+    } finally {
+      query.close();
+    }
+
+    if (affected.length != ids.length) throw const _CategoryInUseElsewhere();
+    for (final group in affected) {
+      // A duplicate ID must not hide a missing group.
+      final removed = ids.remove(group.stableId);
+      if (!removed) {
+        throw const _CategoryInUseElsewhere();
+      }
+      // Keep the snapshot frozen until publication finishes.
+      final publicationPending = group.sharedAccountId.isNotEmpty && !group.isShared;
+      if (publicationPending) throw const _CategoryInUseElsewhere();
+      final accountId = _groupsSource.currentAccount;
+      final hasAccess = group.belongsTo(accountId);
+      if (!hasAccess) {
+        throw const _CategoryInUseElsewhere();
+      }
+    }
+    return affected;
   }
 
   void _clearCategoryFromExpenses(Box<GroupExpenseRecord> expenses, List<GroupExpenseRecord> linkedExpenses) {

@@ -2,6 +2,7 @@ import 'package:home_feature/objectbox.g.dart';
 import 'package:home_feature/src/data/model/group_expense_record.dart';
 import 'package:home_feature/src/data/model/home_group_record.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
+import 'package:home_feature/src/domain/entity/home_group.dart';
 
 final class PublicationPermissionFailure implements Exception {
   const PublicationPermissionFailure();
@@ -19,6 +20,9 @@ final class SharedGroupsLocalSource {
   Future<GroupPublication> beginPublication(int groupId, String account) async {
     final database = await _groups.openDatabase();
     return database.write(() {
+      final currentAccount = _groups.currentAccount;
+      if (currentAccount != account) throw const PublicationPermissionFailure();
+
       final box = database.box<HomeGroupRecord>();
       final group = box.get(groupId);
       if (group == null) throw StateError('Group missing');
@@ -32,15 +36,17 @@ final class SharedGroupsLocalSource {
         final expenseBox = database.box<GroupExpenseRecord>();
         final groupStableId = group.stableId;
         final condition = GroupExpenseRecord_.groupStableId.equals(groupStableId);
-        final query = expenseBox.query(condition).build();
+        final queryBuilder = expenseBox.query(condition);
+        final query = queryBuilder.build();
         try {
-          operations.addAll(query.find());
+          final records = query.find();
+          operations.addAll(records);
         } finally {
           query.close();
         }
         group.ownerId = account;
         group.sharedAccountId = account;
-        group.remoteState = 'pending';
+        group.remoteState = GroupRemoteState.pending.name;
         box.put(group, mode: PutMode.update);
       }
       return (group: group, operations: operations);
@@ -52,21 +58,33 @@ final class SharedGroupsLocalSource {
     return database.write(() {
       if (!isCurrentAccount()) throw const PublicationPermissionFailure();
       final box = database.box<HomeGroupRecord>();
-      final query = box.query(HomeGroupRecord_.stableId.equals(remoteGroup.stableId)).build();
+      final condition = HomeGroupRecord_.stableId.equals(remoteGroup.stableId);
+      final queryBuilder = box.query(condition);
+      final query = queryBuilder.build();
       try {
         final existing = query.findUnique();
         if (existing != null) {
-          if (existing.ownerId.isEmpty || existing.ownerId != remoteGroup.ownerId) {
+          if (existing.ownerId.isEmpty) {
             throw StateError('Group identity conflict');
           }
-          if (existing.isShared &&
-              existing.sharedAccountId == remoteGroup.sharedAccountId &&
-              existing.sharedRevision > remoteGroup.sharedRevision) {
+          if (existing.ownerId != remoteGroup.ownerId) {
+            throw StateError('Group identity conflict');
+          }
+          final sameAccount = existing.sharedAccountId == remoteGroup.sharedAccountId;
+          final hasNewerRevision = existing.sharedRevision > remoteGroup.sharedRevision;
+          if (existing.isShared && sameAccount && hasNewerRevision) {
             return existing;
+          }
+          final pending = existing.pendingChangeId;
+          final isPersonal = existing.sharedAccountId.isEmpty;
+          final hasPendingChanges = pending != null && pending.isNotEmpty;
+          if (isPersonal && hasPendingChanges) {
+            throw StateError('Local changes pending');
           }
           remoteGroup.id = existing.id;
         }
-        remoteGroup.id = box.put(remoteGroup);
+        final storedId = box.put(remoteGroup);
+        remoteGroup.id = storedId;
         return remoteGroup;
       } finally {
         query.close();

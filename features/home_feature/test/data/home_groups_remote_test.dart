@@ -25,14 +25,20 @@ void main() {
     repository = HomeGroupsRepositoryImpl(source: local, mapper: const HomeGroupMapper(), remote: remote);
   });
 
-  test('anonymous creation stays local and is never claimed on later sign-in', () async {
+  Future<HomeGroup> createGroup() async {
+    final result = await repository.create(draft);
+    return result.getOrElse((_) => throw StateError('save'));
+  }
+
+  test('sign-in claims guest groups locally without calling the create RPC', () async {
     when(() => database.currentUserId).thenReturn(null);
-    final saved = (await repository.create(draft)).getOrElse((_) => throw StateError('save'));
+    final saved = await createGroup();
     expect(saved.remoteState, GroupRemoteState.localOnly);
     expect(saved.stableId, matches(RegExp(r'^[0-9a-f-]{36}$')));
     when(() => database.currentUserId).thenReturn('owner-a');
     await repository.watchGroups().first;
-    expect(local.records.single.ownerId, isEmpty);
+    expect(local.records.single.ownerId, 'owner-a');
+    expect(local.records.single.stableId, saved.stableId);
     verifyNever(
       () => database.call(
         function: any(named: 'function'),
@@ -56,9 +62,9 @@ void main() {
       expect(local.records.single.ownerId, values['p_owner_id']);
       return Right(values['p_id']);
     });
-    final saved = (await repository.create(draft)).getOrElse((_) => throw StateError('save'));
+    final saved = await createGroup();
     expect(saved.remoteState, GroupRemoteState.uploaded);
-    expect(local.records.single.remoteState, 'uploaded');
+    expect(local.records.single.remoteState, GroupRemoteState.uploaded.name);
     await remote.create(local.records.single);
     expect(payloads, hasLength(2));
     expect(payloads[0], payloads[1]);
@@ -71,17 +77,19 @@ void main() {
         parameters: any(named: 'parameters'),
       ),
     ).thenAnswer((_) async => const Left(DatabaseFailure(DatabaseFailureKind.connection)));
-    final saved = (await repository.create(draft)).getOrElse((_) => throw StateError('save'));
+    final saved = await createGroup();
     expect(saved.remoteState, GroupRemoteState.notConfirmed);
     expect(local.records.single.participants, draft.participants);
-    final reread = (await repository.getGroupById(saved.id)).getOrElse((_) => null);
+    final lookup = await repository.getGroupById(saved.id);
+    final reread = lookup.getOrElse((_) => null);
     expect(reread?.stableId, saved.stableId);
     expect(reread?.remoteState, GroupRemoteState.notConfirmed);
   });
 
   test('failed local save performs no server write', () async {
     local.failInsert = true;
-    expect((await repository.create(draft)).isLeft(), isTrue);
+    final result = await repository.create(draft);
+    expect(result.isLeft(), isTrue);
     verifyNever(
       () => database.call(
         function: any(named: 'function'),
@@ -92,7 +100,7 @@ void main() {
 
   test('account switch during local save cannot upload under the new user', () async {
     local.afterInsert = () => when(() => database.currentUserId).thenReturn('owner-b');
-    final saved = (await repository.create(draft)).getOrElse((_) => throw StateError('save'));
+    final saved = await createGroup();
     expect(saved.remoteState, GroupRemoteState.notConfirmed);
     expect(local.records.single.ownerId, 'owner-a');
     verifyNever(
@@ -111,10 +119,10 @@ void main() {
         parameters: any(named: 'parameters'),
       ),
     ).thenAnswer((call) async => Right((call.namedArguments[#parameters] as DatabaseRow)['p_id']));
-    final saved = (await repository.create(draft)).getOrElse((_) => throw StateError('save'));
+    final saved = await createGroup();
     expect(saved.remoteState, GroupRemoteState.notConfirmed);
     expect(local.records, hasLength(1));
-    expect(local.records.single.remoteState, 'pending');
+    expect(local.records.single.remoteState, GroupRemoteState.pending.name);
   });
 
   test('unexpected server response never marks a group uploaded', () async {
@@ -124,13 +132,21 @@ void main() {
         parameters: any(named: 'parameters'),
       ),
     ).thenAnswer((_) async => const Right('different-id'));
-    final saved = (await repository.create(draft)).getOrElse((_) => throw StateError('save'));
+    final saved = await createGroup();
     expect(saved.remoteState, GroupRemoteState.notConfirmed);
   });
 }
 
 class _Local implements HomeGroupsSource {
   final records = <HomeGroupRecord>[];
+
+  @override
+  Future<void> claimGuestGroups(String account) async {
+    for (final record in records) {
+      if (record.ownerId.isEmpty) record.ownerId = account;
+    }
+  }
+
   bool failInsert = false;
   bool failUpdate = false;
   void Function()? afterInsert;
