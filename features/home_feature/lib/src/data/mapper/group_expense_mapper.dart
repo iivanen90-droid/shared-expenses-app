@@ -7,24 +7,29 @@ import 'package:uuid/uuid.dart';
 final class GroupExpenseMapper {
   const GroupExpenseMapper();
 
-  GroupExpenseRecord toRecord(HomeGroup group, NewGroupExpense expense) => GroupExpenseRecord(
-    stableId: expense.operationId ?? const Uuid().v4(),
-    groupStableId: group.stableId,
-    categoryEmoji: expense.categoryEmoji,
-    categoryId: expense.categoryId,
-    title: expense.title,
-    payerIndex: expense.payerIndex,
-    payerName: group.participants[expense.payerIndex],
-    day: DateTime.utc(expense.date.year, expense.date.month, expense.date.day),
-    amountInMinorUnits: expense.amountInMinorUnits,
-    currencyCode: group.currencyCode,
-    splitParticipantIndices: expense.splitIndices,
-    transferRecipientIndex: expense.transferRecipientIndex,
-    transferRecipientName: switch (expense.transferRecipientIndex) {
-      final int index => group.participants[index],
-      null => null,
-    },
-  );
+  GroupExpenseRecord toRecord(HomeGroup group, NewGroupExpense expense) {
+    final operationId = expense.operationId ?? const Uuid().v4();
+    final date = expense.date;
+    final day = DateTime.utc(date.year, date.month, date.day);
+    return GroupExpenseRecord(
+      stableId: operationId,
+      groupStableId: group.stableId,
+      categoryEmoji: expense.categoryEmoji,
+      categoryId: expense.categoryId,
+      title: expense.title,
+      payerIndex: expense.payerIndex,
+      payerName: group.participants[expense.payerIndex],
+      day: day,
+      amountInMinorUnits: expense.amountInMinorUnits,
+      currencyCode: group.currencyCode,
+      splitParticipantIndices: expense.splitIndices,
+      transferRecipientIndex: expense.transferRecipientIndex,
+      transferRecipientName: switch (expense.transferRecipientIndex) {
+        final int index => group.participants[index],
+        null => null,
+      },
+    );
+  }
 
   GroupExpense toDomain(HomeGroup group, GroupExpenseRecord expense) {
     final day = expense.day.toUtc();
