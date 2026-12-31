@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:core/core.dart';
-import 'package:home_feature/src/data/repository/group_sync.dart';
 import 'package:home_feature/src/data/repository/group_sharing_repository_impl.dart';
+import 'package:home_feature/src/data/repository/live_group_sync.dart';
 import 'package:home_feature/src/domain/entity/group_edit.dart';
 import 'package:home_feature/src/data/mapper/home_group_mapper.dart';
 import 'package:home_feature/src/data/model/home_group_record.dart';
@@ -26,7 +26,7 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
   final HomeGroupsRemoteSource? _remote;
   final GroupSharingRepositoryImpl? _sharing;
   final AuthSessionSource? _session;
-  final GroupSync? _sync;
+  final LiveGroupSync? _sync;
 
   String? get _account => _sharing?.currentUserId ?? _remote?.currentUserId;
 
@@ -76,21 +76,25 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
 
   Stream<Either<GroupsStorageFailure, List<HomeGroup>>> _watchLocalGroups() async* {
     final account = _account;
+    void Function()? detach;
     try {
       if (account != null) {
         await _source.claimGuestGroups(account);
         if (_account != account) return;
-        final refresh = _sharing?.refreshGroups();
-        unawaited(refresh);
+        if (_sync != null) {
+          detach = _sync.attach(account);
+        } else {
+          final refresh = _sharing?.refreshGroups();
+          unawaited(refresh);
+        }
       }
 
       final groups = _source.watchGroups();
-      final requested = <int, String>{};
       var initial = true;
       final visible = groups.map((records) {
         if (account != _account) return const <HomeGroup>[];
         if (account != null && _sync != null) {
-          _sync.requestForChanges(account, records, requested, initial: initial);
+          _sync.requestForChanges(account, records, initial: initial);
           initial = false;
         }
         return _visibleGroups(records);
@@ -109,6 +113,8 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
       );
     } on Object {
       yield const Left(GroupsStorageFailure());
+    } finally {
+      detach?.call();
     }
   }
 
@@ -174,7 +180,7 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
   }
 
   @override
-  Future<Either<GroupsStorageFailure, HomeGroup?>> getGroupById(int id) async {
+  Future<Either<GroupsStorageFailure, HomeGroup?>> getGroupById(int id, {bool localOnly = false}) async {
     try {
       final record = await _source.getGroupById(id);
       if (record == null) return const Right(null);
@@ -183,7 +189,7 @@ final class HomeGroupsRepositoryImpl implements HomeGroupsRepository {
       if (!hasAccess) {
         return const Right(null);
       }
-      if (record.sharedAccountId.isNotEmpty) {
+      if (!localOnly && record.sharedAccountId.isNotEmpty) {
         final sharing = _sharing;
         if (sharing == null) return const Right(null);
         final refreshed = await sharing.refreshGroup(record);

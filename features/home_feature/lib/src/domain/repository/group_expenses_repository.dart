@@ -11,6 +11,6 @@ final class ExpensesStorageFailure extends Failure {
 }
 
 abstract interface class GroupExpensesRepository {
-  Future<Either<ExpensesStorageFailure, List<GroupExpense>>> load(HomeGroup group);
+  Future<Either<ExpensesStorageFailure, List<GroupExpense>>> load(HomeGroup group, {bool localOnly = false});
   Future<Either<ExpensesStorageFailure, Unit>> add(HomeGroup group, NewGroupExpense expense);
 }

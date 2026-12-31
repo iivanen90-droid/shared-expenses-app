@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:core/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:home_feature/src/domain/entity/expense_amount.dart';
@@ -10,9 +12,13 @@ import 'package:home_feature/src/domain/interactor/group_insights_interactor.dar
 import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
 import 'package:home_feature/src/domain/repository/group_expenses_repository.dart';
 import 'package:home_feature/src/domain/repository/home_groups_repository.dart';
+import 'package:home_feature/src/domain/interactor/sync_interactor.dart';
+import 'package:home_feature/src/domain/repository/sync_monitor.dart';
 import 'package:home_feature/src/ui/group_insights/group_insights_cubit.dart';
 import 'package:home_feature/src/ui/group_insights/group_insights_state.dart';
 import 'package:mocktail/mocktail.dart';
+
+class _Monitor extends Mock implements SyncMonitor {}
 
 class _Groups extends Mock implements HomeGroupsRepository {}
 
@@ -57,10 +63,10 @@ void main() {
     interactor = GroupInsightsInteractorImpl(groups: groups, expenses: expenses, categories: categories);
   });
 
-  GroupInsightsCubit createCubit() {
+  GroupInsightsCubit createCubit({SyncInteractor? sync}) {
     when(() => groups.getGroupById(1)).thenAnswer((_) async => const Right(_group));
 
-    final cubit = GroupInsightsCubit(interactor: interactor);
+    final cubit = GroupInsightsCubit(interactor: interactor, sync: sync);
     addTearDown(cubit.close);
     return cubit;
   }
@@ -174,6 +180,39 @@ void main() {
     expect(cubit.state.period.mode, InsightsPeriodMode.custom);
     expect(cubit.state.summary?.total, 200);
     verify(() => expenses.load(_group)).called(1);
+  });
+
+  test('sync reloads Insights without losing the chosen period and clears revoked data', () async {
+    final events = StreamController<SyncPhase>.broadcast();
+    addTearDown(events.close);
+    final sync = _Monitor();
+    when(() => sync.phase).thenReturn(SyncPhase.synced);
+    when(() => sync.updates).thenAnswer((_) => events.stream);
+    final interactor = SyncInteractor(monitor: sync);
+    final cubit = createCubit(sync: interactor);
+    final date = DateTime(2024, 2, 5);
+    var amount = 100;
+    when(() => expenses.load(_group)).thenAnswer((_) async => Right([_expense(date, amount)]));
+    when(categories.load).thenAnswer((_) async => const Right(_categories));
+    await cubit.initialize(1);
+    cubit.selectRange(date, date);
+    expect(cubit.state.summary?.total, 100);
+
+    when(() => groups.getGroupById(1, localOnly: true)).thenAnswer((_) async => const Right(_group));
+    when(() => expenses.load(_group, localOnly: true)).thenAnswer((_) async => Right([_expense(date, amount)]));
+    amount = 200;
+    final refreshed = cubit.stream.first;
+    events.add(SyncPhase.synced);
+    final state = await refreshed;
+    expect(state.period.mode, InsightsPeriodMode.custom);
+    expect(state.summary?.total, 200);
+
+    when(() => groups.getGroupById(1, localOnly: true)).thenAnswer((_) async => const Right(null));
+    final revoked = cubit.stream.first;
+    events.add(SyncPhase.synced);
+    final hidden = await revoked;
+    expect(hidden.status, GroupInsightsStatus.loadFailed);
+    expect(hidden.summary, isNull);
   });
 
   test('Cubit retries after category loading fails', () async {

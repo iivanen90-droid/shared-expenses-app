@@ -8,9 +8,51 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 final class SupabaseDatabase implements RemoteDatabase {
   SupabaseDatabase({required this._client});
   final SupabaseClient? Function() _client;
+  int _channelId = 0;
 
   @override
   String? get currentUserId => _client()?.auth.currentSession?.user.id;
+
+  @override
+  Stream<bool> watchSyncSignals(String account) {
+    final client = _client();
+    if (client == null) return const Stream.empty();
+    if (currentUserId != account) return const Stream.empty();
+
+    final events = StreamController<bool>();
+    _channelId++;
+    final channel = client.channel('sync-signals:$_channelId');
+    void notify(bool available) {
+      if (events.isClosed) return;
+      if (currentUserId != account) return;
+      events.add(available);
+    }
+
+    events.onListen = () {
+      final filter = PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'account_id', value: account);
+      for (final event in [PostgresChangeEvent.insert, PostgresChangeEvent.update]) {
+        channel.onPostgresChanges(
+          event: event,
+          schema: 'public',
+          table: 'group_sync_signals',
+          filter: filter,
+          callback: (_) => notify(true),
+        );
+      }
+      channel.subscribe((status, error) {
+        final subscribed = status == RealtimeSubscribeStatus.subscribed;
+        notify(subscribed);
+      });
+    };
+    events.onCancel = () async {
+      try {
+        await client.removeChannel(channel);
+      } on Object {
+        // The socket may already be closed when the account signs out.
+      }
+    };
+    return events.stream;
+  }
 
   Future<Either<DatabaseFailure, T>> _run<T>(Future<T> Function(SupabaseClient) operation) async {
     final client = _client();

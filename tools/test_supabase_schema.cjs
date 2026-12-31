@@ -83,7 +83,11 @@ async function main() {
     await db.exec('reset role');
     await executeSqlFile('migrations/20261220114000_group_sharing.sql');
     await executeSqlFile('migrations/20261230071846_group_sync.sql');
+    await db.exec('create publication supabase_realtime');
+    await executeSqlFile('migrations/20261230071847_group_sync_signals.sql');
     await executeSqlFile('migrations/20261230071848_operation_validation.sql');
+    await executeSqlFile('tests/group_sync_signals.sql');
+    console.log('Passed sync signal delivery, revocation and isolation.');
     await executeSqlFile('tests/operation_validation.sql');
     console.log('Passed paired personal and shared operation validation.');
     await executeSqlFile('tests/group_sync.sql');

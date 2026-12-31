@@ -1,3 +1,4 @@
+import 'package:home_feature/src/data/repository/live_group_sync.dart';
 import 'package:core/core.dart';
 import 'package:home_feature/src/data/repository/group_sync.dart';
 import 'package:home_feature/src/data/source/group_sync_source.dart';
@@ -20,6 +21,7 @@ import 'package:home_feature/src/data/repository/home_groups_repository_impl.dar
 import 'package:home_feature/src/data/source/home_groups_source.dart';
 import 'package:home_feature/src/data/source/home_groups_remote_source.dart';
 import 'package:home_feature/src/domain/repository/home_groups_repository.dart';
+import 'package:home_feature/src/domain/repository/sync_monitor.dart';
 
 abstract interface class HomeDataDependencyModuleResolver {
   static void register() {
@@ -100,15 +102,28 @@ abstract interface class HomeDataDependencyModuleResolver {
         sharedMapper: sharedMapper,
       );
     });
-    DependencyProvider.registerLazySingleton<HomeGroupsRepository>(
-      () => HomeGroupsRepositoryImpl(
-        source: DependencyProvider.get<HomeGroupsSource>(),
-        mapper: DependencyProvider.get<HomeGroupMapper>(),
-        remote: DependencyProvider.get<HomeGroupsRemoteSource>(),
-        sharing: DependencyProvider.get<GroupSharingRepositoryImpl>(),
-        session: DependencyProvider.get<AuthSessionSource>(),
-        sync: DependencyProvider.get<GroupSync>(),
-      ),
-    );
+    DependencyProvider.registerLazySingleton<LiveGroupSync>(() {
+      final database = DependencyProvider.get<RemoteDatabase>();
+      final worker = DependencyProvider.get<GroupSync>();
+      final sharing = DependencyProvider.get<GroupSharingRepositoryImpl>();
+      return LiveGroupSync(database: database, worker: worker, sharing: sharing);
+    }, dispose: (sync) => sync.close());
+    DependencyProvider.registerLazySingleton<SyncMonitor>(DependencyProvider.get<LiveGroupSync>);
+    DependencyProvider.registerLazySingleton<HomeGroupsRepository>(() {
+      final source = DependencyProvider.get<HomeGroupsSource>();
+      final mapper = DependencyProvider.get<HomeGroupMapper>();
+      final remote = DependencyProvider.get<HomeGroupsRemoteSource>();
+      final sharing = DependencyProvider.get<GroupSharingRepositoryImpl>();
+      final session = DependencyProvider.get<AuthSessionSource>();
+      final sync = DependencyProvider.get<LiveGroupSync>();
+      return HomeGroupsRepositoryImpl(
+        source: source,
+        mapper: mapper,
+        remote: remote,
+        sharing: sharing,
+        session: session,
+        sync: sync,
+      );
+    });
   }
 }

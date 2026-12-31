@@ -14,7 +14,7 @@ typedef _PreparedParticipants = ({
 abstract interface class HomeGroupsInteractor {
   Stream<Either<GroupsStorageFailure, List<HomeGroup>>> watchGroups();
   Future<Either<GroupsStorageFailure, HomeGroup>> create(NewGroup group);
-  Future<Either<GroupsStorageFailure, HomeGroup?>> getGroupById(int id);
+  Future<Either<GroupsStorageFailure, HomeGroup?>> getGroupById(int id, {bool localOnly = false});
   Future<Either<GroupEditFailure, HomeGroup>> saveEdit(HomeGroup original, GroupEdit edit);
 }
 
@@ -30,7 +30,8 @@ final class HomeGroupsInteractorImpl implements HomeGroupsInteractor {
   Future<Either<GroupsStorageFailure, HomeGroup>> create(NewGroup group) => _repository.create(group);
 
   @override
-  Future<Either<GroupsStorageFailure, HomeGroup?>> getGroupById(int id) => _repository.getGroupById(id);
+  Future<Either<GroupsStorageFailure, HomeGroup?>> getGroupById(int id, {bool localOnly = false}) =>
+      _repository.getGroupById(id, localOnly: localOnly);
 
   @override
   Future<Either<GroupEditFailure, HomeGroup>> saveEdit(HomeGroup original, GroupEdit edit) async {

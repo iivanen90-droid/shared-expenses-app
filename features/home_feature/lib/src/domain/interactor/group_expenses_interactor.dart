@@ -9,7 +9,7 @@ import 'package:home_feature/src/domain/repository/group_expenses_repository.dar
 enum ExpenseField { title, amount, payer, split, recipient, currency }
 
 abstract interface class GroupExpensesInteractor {
-  Future<Either<ExpensesStorageFailure, List<GroupExpense>>> load(HomeGroup group);
+  Future<Either<ExpensesStorageFailure, List<GroupExpense>>> load(HomeGroup group, {bool localOnly = false});
   Future<Either<ExpensesStorageFailure, Unit>> add(HomeGroup group, NewGroupExpense expense);
   Either<Set<ExpenseField>, NewGroupExpense> prepare(HomeGroup group, ExpenseDraft draft, int fractionDigits);
   Either<Set<ExpenseField>, NewGroupExpense> prepareTransfer(
@@ -27,7 +27,8 @@ final class GroupExpensesInteractorImpl implements GroupExpensesInteractor {
   final GroupExpensesRepository _repository;
 
   @override
-  Future<Either<ExpensesStorageFailure, List<GroupExpense>>> load(HomeGroup group) => _repository.load(group);
+  Future<Either<ExpensesStorageFailure, List<GroupExpense>>> load(HomeGroup group, {bool localOnly = false}) =>
+      _repository.load(group, localOnly: localOnly);
 
   @override
   Future<Either<ExpensesStorageFailure, Unit>> add(HomeGroup group, NewGroupExpense expense) =>

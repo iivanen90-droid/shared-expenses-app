@@ -7,6 +7,16 @@ abstract class LocaleKeys {
   static const appTitle = 'appTitle';
   static const startupError = 'startupError';
   static const retry = 'retry';
+  static const syncRunning = 'syncRunning';
+  static const syncComplete = 'syncComplete';
+  static const syncFailed = 'syncFailed';
+  static const syncWaiting = 'syncWaiting';
+  static const syncConflict = 'syncConflict';
+  static const syncBlocked = 'syncBlocked';
+  static const syncReview = 'syncReview';
+  static const syncReplaceWarning = 'syncReplaceWarning';
+  static const syncKeep = 'syncKeep';
+  static const syncReplace = 'syncReplace';
   static const homeTab = 'homeTab';
   static const profileTab = 'profileTab';
   static const newGroup = 'newGroup';

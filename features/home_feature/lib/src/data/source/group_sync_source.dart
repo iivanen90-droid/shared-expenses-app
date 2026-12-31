@@ -78,6 +78,7 @@ final class GroupSyncSource {
     required int revision,
     required String? changeId,
     required GroupSnapshot? snapshot,
+    String? replaceChange,
   }) async {
     final database = await _groups.openDatabase();
     database.write(() {
@@ -96,7 +97,8 @@ final class GroupSyncSource {
       if (stored != null) {
         if (stored.ownerId != account) return;
         if (stored.sharedAccountId.isNotEmpty) return;
-        if (stored.pendingChangeId != '') {
+        final approved = replaceChange != null && stored.pendingChangeId == replaceChange;
+        if (!approved && stored.pendingChangeId != '') {
           // Recover an acknowledgement lost before a newer local edit or restart.
           if (changeId == null) return;
           if (changeId != stored.inFlightChangeId) return;

@@ -6,6 +6,7 @@ Groups, expenses, transfers, balances and insights work with local ObjectBox dat
 After deploying the sharing backend, signed-in users can share groups by invitation,
 join from another device and read or record shared expenses online. Full offline
 synchronization remains a separate stage. See [database setup and offline findings](docs/supabase-database.md).
+For the optional concurrent join test, see [PostgreSQL verification](docs/supabase-database.md#realtime-and-verification).
 
 ## Structure
 

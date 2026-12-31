@@ -1,11 +1,12 @@
 import 'package:common/common.dart';
-import 'package:core/core.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
+import 'package:home_feature/src/ui/di/home_ui_dependency_module_resolver.dart';
 import 'package:home_feature/src/ui/home/add_group_sheet.dart';
 import 'package:home_feature/src/ui/home/state/home_cubit.dart';
+import 'package:home_feature/src/ui/home/sync_banner.dart';
 import 'package:router/router.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -14,7 +15,7 @@ class HomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocProvider<HomeCubit>(
-    create: (_) => DependencyProvider.get<HomeCubit>()..initialize(),
+    create: (_) => HomeUiDependencyModuleResolver.createHomeCubit()..initialize(),
     child: const _HomeView(),
   );
 }
@@ -83,6 +84,7 @@ class _HomeView extends StatelessWidget {
               ),
             ),
           ),
+          const SyncBanner(),
           Expanded(
             child: BlocBuilder<HomeCubit, HomeState>(
               builder: (context, state) => switch (state.status) {

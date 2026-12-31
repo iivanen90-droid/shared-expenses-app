@@ -10,7 +10,7 @@ import 'package:home_feature/src/domain/repository/home_groups_repository.dart';
 enum GroupInsightsFailure { load, invalidAmounts }
 
 abstract interface class GroupInsightsInteractor {
-  Future<Either<GroupInsightsFailure, GroupInsightsData>> load(int groupId);
+  Future<Either<GroupInsightsFailure, GroupInsightsData>> load(int groupId, {bool localOnly = false});
   Either<GroupInsightsFailure, GroupInsights> calculate(GroupInsightsData data, GroupInsightsPeriod period);
 }
 
@@ -22,12 +22,12 @@ final class GroupInsightsInteractorImpl implements GroupInsightsInteractor {
   final ExpenseCategoriesRepository _categories;
 
   @override
-  Future<Either<GroupInsightsFailure, GroupInsightsData>> load(int groupId) async {
-    final groupResult = await _groups.getGroupById(groupId);
+  Future<Either<GroupInsightsFailure, GroupInsightsData>> load(int groupId, {bool localOnly = false}) async {
+    final groupResult = await _groups.getGroupById(groupId, localOnly: localOnly);
     final group = groupResult.getOrElse((_) => null);
     if (group == null) return const Left(GroupInsightsFailure.load);
 
-    final expensesResult = await _expenses.load(group);
+    final expensesResult = await _expenses.load(group, localOnly: localOnly);
     if (expensesResult.isLeft()) return const Left(GroupInsightsFailure.load);
 
     if (group.isShared) {
