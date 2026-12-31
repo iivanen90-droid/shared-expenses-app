@@ -85,6 +85,29 @@ void main() {
       sharing = _sharing(database, source, categories);
     });
 
+    test('revocation rejects a foreign group and ignores a late success after sign-out', () async {
+      String? account = 'other';
+      when(() => database.currentUserId).thenAnswer((_) => account);
+      var calls = 0;
+      when(
+        () => database.call(
+          function: 'revoke_group_invitations',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((_) async {
+        calls++;
+        account = null;
+        return const Right({'status': 'ok'});
+      });
+      final denied = await sharing.revokeInvitations(sharedGroup);
+      expect(denied.isLeft(), isTrue);
+      expect(calls, 0);
+      account = 'owner';
+      final late = await sharing.revokeInvitations(sharedGroup);
+      expect(late.isLeft(), isTrue);
+      expect(calls, 1);
+    });
+
     const failures = {
       'history': GroupEditFailure.participantHasHistory,
       'occupied': GroupEditFailure.participantOccupied,
