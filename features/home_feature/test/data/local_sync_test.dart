@@ -32,6 +32,8 @@ class _Analytics extends Mock implements HomeAnalytics {}
 
 class _Database extends Mock implements RemoteDatabase {}
 
+enum _PublicationScenario { confirmed, newEdit, offline, revoked, staleRevision, accountSwitch }
+
 void main() {
   group('personal group outbox', () {
     late Directory directory;
@@ -536,7 +538,7 @@ void main() {
         detach();
       });
 
-      Completer<void> publishOnOtherDevice(HomeGroup group, String scenario) {
+      Completer<void> publishOnOtherDevice(HomeGroup group, _PublicationScenario scenario) {
         final row = <String, dynamic>{
           'id': group.stableId,
           'owner_id': 'a',
@@ -566,14 +568,18 @@ void main() {
         final switched = Completer<void>();
         final parameters = {'p_group_id': group.stableId};
         when(() => remote.call(function: 'get_shared_group', parameters: parameters)).thenAnswer((_) async {
-          if (scenario == 'stale revision') return Right({...row, 'revision': 1});
-          if (scenario == 'revoked') return const Left(DatabaseFailure(DatabaseFailureKind.permission));
+          if (scenario == _PublicationScenario.staleRevision) return Right({...row, 'revision': 1});
+          if (scenario == _PublicationScenario.revoked) {
+            return const Left(DatabaseFailure(DatabaseFailureKind.permission));
+          }
           return Right(row);
         });
         when(() => remote.call(function: 'load_shared_operations', parameters: parameters)).thenAnswer((_) async {
-          if (scenario == 'offline') return const Left(DatabaseFailure(DatabaseFailureKind.connection));
-          if (scenario == 'new edit') await addExpense(group);
-          if (scenario == 'account switch') {
+          if (scenario == _PublicationScenario.offline) {
+            return const Left(DatabaseFailure(DatabaseFailureKind.connection));
+          }
+          if (scenario == _PublicationScenario.newEdit) await addExpense(group);
+          if (scenario == _PublicationScenario.accountSwitch) {
             account = 'b';
             switched.complete();
           }
@@ -587,7 +593,7 @@ void main() {
         test('published tombstone: $outcome', () async {
           final group = await create();
           await addExpense(group);
-          publishOnOtherDevice(group, 'confirmed');
+          publishOnOtherDevice(group, _PublicationScenario.confirmed);
           if (!stale) await local.deletePersonalGroup(group);
 
           final sync = liveSync();
@@ -639,10 +645,10 @@ void main() {
         });
       }
 
-      for (final scenario in ['confirmed', 'new edit', 'offline', 'revoked', 'stale revision', 'account switch']) {
-        test('personal group published elsewhere: $scenario', () async {
+      for (final scenario in _PublicationScenario.values) {
+        test('personal group published elsewhere: ${scenario.name}', () async {
           final group = await create();
-          if (scenario != 'new edit') await addExpense(group);
+          if (scenario != _PublicationScenario.newEdit) await addExpense(group);
           final switched = publishOnOtherDevice(group, scenario);
           final sync = liveSync();
           final detach = sync.attach('a');
@@ -653,14 +659,14 @@ void main() {
           expect(choice, isNotNull);
           final completed = sync.updates.firstWhere((phase) => phase != SyncPhase.syncing);
           sync.acceptServer(choice!);
-          if (scenario == 'account switch') {
+          if (scenario == _PublicationScenario.accountSwitch) {
             await switched.future.timeout(const Duration(seconds: 3));
             await Future<void>.delayed(Duration.zero);
             expect(account, 'b');
             account = 'a';
           } else {
             final phase = await completed.timeout(const Duration(seconds: 3));
-            if (scenario == 'confirmed') expect(phase, SyncPhase.synced);
+            if (scenario == _PublicationScenario.confirmed) expect(phase, SyncPhase.synced);
           }
           detach();
           final stored = await source.getGroupById(group.id);
@@ -668,14 +674,14 @@ void main() {
           final restored = stored!;
           final database = await source.openDatabase();
           final records = database.box<GroupExpenseRecord>();
-          if (scenario == 'confirmed') {
+          if (scenario == _PublicationScenario.confirmed) {
             expect(restored.isShared, isTrue);
             expect(restored.sharedOperations, contains('coffee'));
             expect(records.count(), 0);
           } else {
             expect(restored.isShared, isFalse);
             expect(restored.pendingChangeId, isNotEmpty);
-            if (scenario == 'new edit') expect(restored.pendingChangeId, isNot(choice.changeId));
+            if (scenario == _PublicationScenario.newEdit) expect(restored.pendingChangeId, isNot(choice.changeId));
             expect(records.count(), 1);
           }
         });

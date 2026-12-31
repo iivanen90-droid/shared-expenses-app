@@ -86,6 +86,46 @@ final class SharedGroupsLocalSource {
     });
   }
 
+  void _validatePublication(
+    HomeGroupRecord? existing,
+    HomeGroupRecord remoteGroup,
+    String personalChange,
+    List<DatabaseRow>? publishedOperations,
+  ) {
+    final account = remoteGroup.sharedAccountId;
+    if (existing == null) throw StateError('Personal group missing');
+    if (existing.stableId != remoteGroup.stableId) throw StateError('Group changed');
+    if (existing.ownerId != account) throw const PublicationPermissionFailure();
+    if (existing.isShared) throw StateError('Already shared');
+    if (personalChange.isEmpty) throw StateError('Missing change identity');
+    if (existing.sharedAccountId.isNotEmpty) throw StateError('Publication in progress');
+    if (existing.pendingChangeId != personalChange) throw StateError('Local edit changed');
+    if (account != _groups.currentAccount) throw const PublicationPermissionFailure();
+    if (remoteGroup.ownerId != account) throw const PublicationPermissionFailure();
+    if (!remoteGroup.sharedAdmin) throw const PublicationPermissionFailure();
+    if (publishedOperations == null) throw StateError('Missing operations');
+    final queued = operations(existing.queuedOperations);
+    if (queued.isNotEmpty) throw StateError('Queued operations');
+  }
+
+  // Both the operation removal and the group update run in the caller's write transaction.
+  void _replacePersonalOperations(
+    Box<GroupExpenseRecord> expenses,
+    HomeGroupRecord remoteGroup,
+    List<DatabaseRow>? publishedOperations,
+  ) {
+    final id = remoteGroup.stableId;
+    remoteGroup.sharedOperations = jsonEncode(publishedOperations);
+    final byGroup = GroupExpenseRecord_.groupStableId.equals(id, caseSensitive: true);
+    final builder = expenses.query(byGroup);
+    final personalExpenses = builder.build();
+    try {
+      personalExpenses.remove();
+    } finally {
+      personalExpenses.close();
+    }
+  }
+
   Future<HomeGroupRecord> cache(
     HomeGroupRecord remoteGroup, {
     required bool Function() isCurrentAccount,
@@ -114,17 +154,7 @@ final class SharedGroupsLocalSource {
         }).toList();
         final existing = candidates.isEmpty ? null : candidates.single;
         if (personalChange != null) {
-          if (existing == null) throw StateError('Personal group missing');
-          if (existing.isShared) throw StateError('Already shared');
-          if (personalChange.isEmpty) throw StateError('Missing change identity');
-          if (existing.sharedAccountId.isNotEmpty) throw StateError('Publication in progress');
-          if (existing.pendingChangeId != personalChange) throw StateError('Local edit changed');
-          if (account != _groups.currentAccount) throw const PublicationPermissionFailure();
-          if (remoteGroup.ownerId != account) throw const PublicationPermissionFailure();
-          if (!remoteGroup.sharedAdmin) throw const PublicationPermissionFailure();
-          if (publishedOperations == null) throw StateError('Missing operations');
-          final queued = operations(existing.queuedOperations);
-          if (queued.isNotEmpty) throw StateError('Queued operations');
+          _validatePublication(existing, remoteGroup, personalChange, publishedOperations);
         }
         if (existing != null) {
           final deletedPersonal = existing.deleted && !existing.isShared;
@@ -147,16 +177,8 @@ final class SharedGroupsLocalSource {
           final hasPendingChanges = pending != null && pending.isNotEmpty;
           if (isPersonal && hasPendingChanges) {
             if (personalChange == null) throw StateError('Local changes pending');
-            remoteGroup.sharedOperations = jsonEncode(publishedOperations);
             final expenses = database.box<GroupExpenseRecord>();
-            final byGroup = GroupExpenseRecord_.groupStableId.equals(id, caseSensitive: true);
-            final builder = expenses.query(byGroup);
-            final personalExpenses = builder.build();
-            try {
-              personalExpenses.remove();
-            } finally {
-              personalExpenses.close();
-            }
+            _replacePersonalOperations(expenses, remoteGroup, publishedOperations);
           }
           if (existing.isShared) {
             // Queued operations can refer to participants that exist only in the local edit.
