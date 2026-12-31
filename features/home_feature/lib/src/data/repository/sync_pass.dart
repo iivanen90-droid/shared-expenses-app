@@ -12,6 +12,11 @@ final class SyncPass {
   bool incomplete = false;
   bool blocked = false;
 
+  void deferRefresh() {
+    incomplete = true;
+    retryable = true;
+  }
+
   void reportFailure(GroupSharingFailure? failure) {
     incomplete = true;
     if (failure == GroupSharingFailure.connection) retryable = true;

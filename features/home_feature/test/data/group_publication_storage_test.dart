@@ -174,6 +174,109 @@ void main() {
       });
     }
 
+    for (final detail in [false, true]) {
+      final origin = detail ? 'detail' : 'list';
+      test('a delayed $origin never replays a direct edit in flight', () async {
+        final started = Completer<void>();
+        final release = Completer<void>();
+        final editing = Completer<void>();
+        final commit = Completer<void>();
+        final function = detail ? 'get_shared_group' : 'list_shared_groups';
+        final old = membership(0);
+        final updated = membership(1);
+        updated['name'] = 'Updated';
+        when(
+          () => database.call(
+            function: function,
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async {
+          if (!started.isCompleted) started.complete();
+          await release.future;
+          if (detail) return Right(old);
+          return Right([old]);
+        });
+        var requests = 0;
+        when(
+          () => database.call(
+            function: 'edit_shared_group',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async {
+          requests++;
+          if (requests > 1) return const Right({'status': 'conflict'});
+          editing.complete();
+          await commit.future;
+          return Right({'status': 'ok', 'group': updated});
+        });
+
+        final record = await source.getGroupById(sharedGroup.id);
+        expect(record, isNotNull);
+        final background = detail ? sharing.refreshGroup(record!) : sharing.refreshGroups();
+        await started.future;
+        final saving = sharing.saveEdit(sharedGroup, edit);
+        await editing.future;
+        release.complete();
+        await background;
+        commit.complete();
+        final result = await saving;
+        expect(requests, 1);
+        final saved = result.getOrElse((_) => throw StateError('Direct edit failed'));
+        expect(saved.name, 'Updated');
+        final stored = await source.getGroupById(sharedGroup.id);
+        expect(stored, isNotNull);
+        final group = stored!;
+        expect(group.sharedRevision, 1);
+        expect(group.name, 'Updated');
+        expect(group.pendingChangeId, isEmpty);
+      });
+    }
+
+    test('a stale list entry retries without skipping the next group', () async {
+      final started = Completer<void>();
+      final release = Completer<void>();
+      final first = membership(0);
+      final second = membership(1);
+      second['id'] = 'other';
+      second['name'] = 'Other';
+      when(() => database.call(function: 'list_shared_groups', parameters: {})).thenAnswer((_) async {
+        started.complete();
+        await release.future;
+        return Right([first, second]);
+      });
+      when(
+        () => database.call(
+          function: 'get_shared_group',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((_) async => Right(membership(2)));
+      when(
+        () => database.call(
+          function: 'load_shared_operations',
+          parameters: any(named: 'parameters'),
+        ),
+      ).thenAnswer((_) async => const Right([]));
+
+      final pass = SyncPass();
+      final listing = sharing.refreshGroups(pass: pass);
+      await started.future;
+      final record = await source.getGroupById(sharedGroup.id);
+      final refreshed = await sharing.refreshGroup(record!);
+      expect(refreshed, isNotNull);
+      expect(refreshed!.sharedRevision, 2);
+      release.complete();
+      await listing;
+
+      final databaseStore = await source.openDatabase();
+      final box = databaseStore.box<HomeGroupRecord>();
+      final groups = box.getAll();
+      final other = groups.singleWhere((group) => group.stableId == 'other');
+      expect(other.name, 'Other');
+      expect(other.sharedOperations, '[]');
+      expect(pass.incomplete, isTrue);
+      expect(pass.retryable, isTrue);
+    });
+
     test('an offline edit cannot return a group after an account switch', () async {
       final started = Completer<void>();
       final response = Completer<void>();

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:core/core.dart';
@@ -38,6 +39,8 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
   final SharedGroupMapper _mapper;
   final GroupInviteLink _links;
   int _activeWrites = 0;
+  // Direct edits wait for the previous writer. Background readers defer only this group.
+  final _edits = <(String, String), Completer<void>>{};
 
   String? get currentUserId => _remote.currentUserId;
 
@@ -138,14 +141,18 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
   Future<void> refreshGroups({SyncPass? pass}) async {
     final account = currentUserId;
     if (account == null) return;
-    // A background list must not supersede the response of a direct edit or join.
+    // Publishing, joining and adding operations can change membership or the outbox.
     if (_activeWrites > 0) {
-      pass?.retryable = true;
-      pass?.incomplete = true;
+      pass?.deferRefresh();
       return;
     }
     final request = _local.beginRequest();
     final result = await _remote.groups();
+    if (currentUserId != account) return;
+    if (_activeWrites > 0) {
+      pass?.deferRefresh();
+      return;
+    }
     final rows = result.toNullable();
     if (rows == null) {
       final failureResult = result.swap();
@@ -153,7 +160,6 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
       pass?.reportFailure(failure);
       return;
     }
-    if (account != currentUserId) return;
     if (rows.every((row) => row['id'] is String)) {
       final activeIds = rows.map((row) => row['id'] as String).toSet();
       try {
@@ -165,8 +171,16 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     }
     for (final row in rows) {
       if (account != currentUserId) return;
+      final id = row['id'];
+      if (id is! String) {
+        pass?.incomplete = true;
+        continue;
+      }
+      if (_edits.containsKey((account, id))) {
+        pass?.deferRefresh();
+        continue;
+      }
       try {
-        final id = row['id'] as String;
         final choice = pass?.publicationFor(account, id);
         if (pass != null && choice != null) {
           final revision = row['revision'] as int;
@@ -175,17 +189,34 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         }
         final replaceChange = pass?.replacementFor(account, id, shared: true);
         final group = await _cache(row, account, request: request, replaceChange: replaceChange);
+        if (currentUserId != account) return;
         final refreshed = await _flushShared(group, request, pass: pass);
+        if (currentUserId != account) return;
+        final staleRequest = _local.isStale(account, id, request);
+        if (staleRequest) {
+          pass?.deferRefresh();
+          continue;
+        }
         if (refreshed == null) {
           pass?.incomplete = true;
-          return;
+          continue;
         }
         final loaded = await loadExpenses(refreshed, pass: pass);
-        if (loaded.isLeft()) pass?.incomplete = true;
+        if (currentUserId != account) return;
+        if (loaded.isLeft()) {
+          final superseded = _local.isStale(account, id, request);
+          if (superseded) pass?.deferRefresh();
+          pass?.incomplete = true;
+        }
       } on Object {
-        // One malformed or stale group must not hide the remaining local groups.
-        pass?.incomplete = true;
-        continue;
+        if (currentUserId != account) return;
+        // A newer detail response may supersede one row without invalidating the list.
+        final staleRequest = _local.isStale(account, id, request);
+        if (staleRequest) {
+          pass?.deferRefresh();
+        } else {
+          pass?.incomplete = true;
+        }
       }
     }
   }
@@ -211,6 +242,14 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
       },
       (row) async {
         try {
+          if (_edits.containsKey((account, record.stableId))) {
+            final expected = _groupsMapper.toDomain(record);
+            final stored = await _local.readShared(expected);
+            if (currentUserId != account) return null;
+            final staleRequest = _local.isStale(account, record.stableId, request);
+            if (staleRequest) return null;
+            return _groupsMapper.toDomain(stored);
+          }
           final group = await _cache(row, account, request: request);
           final refreshed = await _flushShared(group, request);
           final staleRequest = _local.isStale(account, record.stableId, request);
@@ -349,21 +388,37 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     final account = _accountForGroup(group);
     if (account == null) return null;
 
-    final stored = await _local.readShared(group);
-    if (currentUserId != account) return null;
-    final staleRequest = _local.isStale(account, group.stableId, request);
-    if (staleRequest) return null;
-
-    final editId = stored.pendingChangeId;
-    if (editId != null && editId.isNotEmpty) {
-      final updated = await _flushSharedEdit(stored, editId, request, pass);
+    final key = (account, group.stableId);
+    if (_edits.containsKey(key)) {
+      pass?.deferRefresh();
+      return null;
+    }
+    final writer = Completer<void>();
+    _edits[key] = writer;
+    final HomeGroupRecord stored;
+    try {
+      stored = await _local.readShared(group);
       if (currentUserId != account) return null;
-      // Queued operations may reference participants created by the pending edit.
-      if (updated == null) {
-        pass?.incomplete = true;
-        return group;
+      final staleRequest = _local.isStale(account, group.stableId, request);
+      if (staleRequest) {
+        pass?.deferRefresh();
+        return null;
       }
-      group = updated;
+
+      final editId = stored.pendingChangeId;
+      if (editId != null && editId.isNotEmpty) {
+        final updated = await _flushSharedEdit(stored, editId, request, pass);
+        if (currentUserId != account) return null;
+        // Queued operations may reference participants created by the pending edit.
+        if (updated == null) {
+          pass?.incomplete = true;
+          return group;
+        }
+        group = updated;
+      }
+    } finally {
+      _edits.remove(key);
+      writer.complete();
     }
 
     final pending = _local.operations(stored.queuedOperations);
@@ -560,12 +615,22 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
 
   Future<Either<GroupEditFailure, HomeGroup>> saveEdit(HomeGroup original, PreparedGroupEdit edit) async {
     final account = _accountForGroup(original);
-    if (account == null || !original.sharedAdmin) {
+    if (account == null) return const Left(GroupEditFailure.unavailable);
+    if (!original.sharedAdmin) {
       return const Left(GroupEditFailure.unavailable);
     }
-    _activeWrites++;
+    final key = (account, original.stableId);
+    var active = _edits[key];
+    while (active != null) {
+      await active.future;
+      active = _edits[key];
+      if (currentUserId != account) return const Left(GroupEditFailure.unavailable);
+    }
+    final writer = Completer<void>();
+    _edits[key] = writer;
     try {
       final previous = await _local.readShared(original);
+      if (currentUserId != account) return const Left(GroupEditFailure.unavailable);
       final record = await _local.queueEdit(original, edit.updatedGroup);
       if (currentUserId != account) return const Left(GroupEditFailure.unavailable);
       final payload = _mapper.groupPayload(record);
@@ -593,14 +658,29 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         },
         (row) async {
           final groupData = row['group'] as DatabaseRow;
-          final group = await _cache(groupData, account, request: request, acknowledgedEdit: record.pendingChangeId);
+          var acknowledgment = request;
+          // An overlapping list may have advanced the generation while skipping this edit.
+          if (_local.isStale(account, original.stableId, request)) {
+            acknowledgment = _local.beginRequest();
+            final current = await _local.readShared(original);
+            if (current.pendingChangeId != record.pendingChangeId) {
+              return const Left(GroupEditFailure.conflict);
+            }
+          }
+          final group = await _cache(
+            groupData,
+            account,
+            request: acknowledgment,
+            acknowledgedEdit: record.pendingChangeId,
+          );
           return Right(group);
         },
       );
     } on Object {
       return const Left(GroupEditFailure.unavailable);
     } finally {
-      _activeWrites--;
+      _edits.remove(key);
+      writer.complete();
     }
   }
 }
