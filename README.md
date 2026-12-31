@@ -1,10 +1,12 @@
 # Tricount — Shared expenses
 
-Flutter application for Android/iOS. The implemented shell includes splash with readiness checks
-and retry after failure, a home screen, two tabs with independent stacks, and Ukrainian/English localization.
-Groups can be created and listed locally. New signed-in groups can also be uploaded
-to Supabase after deploying the database migration. Full synchronization, expense
-tracking and balances remain planned. See [database setup and offline findings](docs/supabase-database.md).
+Flutter app for tracking and splitting shared expenses on Android and iOS.
+Supports local expense groups, participant transfers, balance calculations, and
+spending insights by category and date range. Uses ObjectBox for local persistence.
+The interface is available in Ukrainian and English.
+
+Invitation-based sharing and cross-device synchronization are currently in development.
+See [database setup and offline findings](docs/supabase-database.md).
 
 ## Structure
 
