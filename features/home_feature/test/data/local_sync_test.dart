@@ -1,3 +1,5 @@
+import 'package:home_feature/src/data/repository/live_group_sync.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -19,6 +21,7 @@ import 'package:home_feature/src/data/source/home_groups_source.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/domain/entity/new_group_expense.dart';
 import 'package:home_feature/src/domain/interactor/home_groups_interactor.dart';
+import 'package:home_feature/src/domain/repository/sync_monitor.dart';
 import 'package:home_feature/src/ui/home/home_analytics.dart';
 import 'package:home_feature/src/ui/home/state/home_cubit.dart';
 import 'package:mocktail/mocktail.dart';
@@ -348,7 +351,15 @@ void main() {
         );
       }
 
+      LiveGroupSync liveSync() {
+        final sharing = sharingFixture(remote, source, categories);
+        final sync = LiveGroupSync(database: remote, worker: worker, sharing: sharing);
+        addTearDown(sync.close);
+        return sync;
+      }
+
       void connect() {
+        when(() => remote.watchSyncSignals('a')).thenAnswer((_) => const Stream.empty());
         createWorker();
         when(() => remote.call(function: 'list_personal_groups', parameters: {'p_account': 'a'}))
             .thenAnswer((_) async => Right(rows));
@@ -372,6 +383,123 @@ void main() {
         connect();
       });
 
+      Future<void> addExpense(HomeGroup group) async {
+        final result = await expenses.add(group, expense);
+        expect(result.isRight(), isTrue);
+      }
+
+      Future<SyncPhase> nextPhase(LiveGroupSync sync, SyncPhase expected) {
+        final matching = sync.updates.firstWhere((phase) => phase == expected);
+        return matching.timeout(const Duration(seconds: 8));
+      }
+
+      test('reconnect coalesces notifications and retries the same pending change', () async {
+        await create();
+        final feed = StreamController<bool>.broadcast();
+        addTearDown(feed.close);
+        when(() => remote.watchSyncSignals('a')).thenAnswer((_) => feed.stream);
+        final sync = liveSync();
+        final detach = sync.attach('a');
+        final second = sync.attach('a');
+        second();
+        expect(feed.hasListener, isTrue);
+
+        reply = (_) async => const Left(DatabaseFailure(DatabaseFailureKind.connection));
+        final waiting = nextPhase(sync, SyncPhase.waiting);
+        sync.retry();
+        await waiting;
+        final failedUpload = uploads.single;
+
+        reply = (_) async => const Right(1);
+        final completed = nextPhase(sync, SyncPhase.synced);
+        feed.add(false);
+        feed.add(true);
+        feed.add(true);
+        await completed;
+        expect(uploads, [failedUpload, failedUpload]);
+
+        detach();
+        expect(feed.hasListener, isFalse);
+        expect(sync.phase, SyncPhase.idle);
+      });
+
+      test('retry timer uploads offline work without a Realtime signal', () async {
+        await create();
+        final sync = liveSync();
+        final detach = sync.attach('a');
+        final completed = nextPhase(sync, SyncPhase.synced);
+        reply = (_) async {
+          if (uploads.length == 1) return const Left(DatabaseFailure(DatabaseFailureKind.connection));
+          return const Right(1);
+        };
+        sync.retry();
+        await completed;
+        expect(uploads, hasLength(2));
+        detach();
+      });
+
+      test('an old session cannot complete a pass after switching accounts', () async {
+        await create();
+        final sync = liveSync();
+        final started = Completer<void>();
+        final response = Completer<void>();
+        reply = (_) async {
+          started.complete();
+          await response.future;
+          return const Right(1);
+        };
+        final detach = sync.attach('a');
+        sync.retry();
+        await started.future;
+        account = 'b';
+        detach();
+        response.complete();
+        await Future<void>.delayed(Duration.zero);
+        expect(sync.phase, SyncPhase.idle);
+        account = 'a';
+        final pending = await singlePendingGroup('a');
+        expect(pending.syncRevision, 0);
+      });
+
+      test('server replacement requires confirmation for the exact pending edit', () async {
+        final group = await create();
+        final sync = liveSync();
+        final detach = sync.attach('a');
+        reply = (_) async => const Left(DatabaseFailure(DatabaseFailureKind.conflict));
+        final conflict = nextPhase(sync, SyncPhase.conflict);
+        sync.retry();
+        await conflict;
+        final originalChoice = sync.conflict!;
+        final request = uploads.single;
+        final payload = request['p_snapshot'] as DatabaseRow;
+        final details = payload['group'] as DatabaseRow;
+        rows.add({
+          ...payload,
+          'group': {...details, 'name': 'Other device'},
+          'id': group.stableId,
+          'revision': 1,
+          'deleted': false,
+          'change_id': 'other',
+        });
+
+        await addExpense(group);
+        final changed = nextPhase(sync, SyncPhase.conflict);
+        sync.acceptServer(originalChoice);
+        await changed;
+        final pending = await singlePendingGroup('a');
+        expect(pending.name, 'Trip');
+        expect(pending.pendingChangeId, isNot(originalChoice.changeId));
+
+        final completed = nextPhase(sync, SyncPhase.synced);
+        sync.acceptServer(sync.conflict!);
+        await completed;
+        final restored = await source.getGroupById(group.id);
+        expect(restored?.name, 'Other device');
+        expect(restored?.pendingChangeId, '');
+        expect(sync.conflict, isNull);
+        detach();
+      });
+
       test('opening Home after sign-in delivers guest history automatically', () async {
         account = null;
         final guest = await create();
@@ -385,7 +513,7 @@ void main() {
           mapper: const HomeGroupMapper(),
           sharing: sharingFixture(remote, source, categories),
           session: session,
-          sync: worker,
+          sync: liveSync(),
         );
         final events = repository.watchGroups();
         final visible = events.map((result) => result.getOrElse((_) => throw StateError('Read failed')));
@@ -404,11 +532,6 @@ void main() {
       Future<void> expectSync({required bool success}) async {
         final completed = await worker.synchronize('a');
         expect(completed, success);
-      }
-
-      Future<void> addExpense(HomeGroup group) async {
-        final result = await expenses.add(group, expense);
-        expect(result.isRight(), isTrue);
       }
 
       test('a lost response replays the same snapshot after restart', () async {

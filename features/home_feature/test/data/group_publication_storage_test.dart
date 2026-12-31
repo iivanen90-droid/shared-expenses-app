@@ -11,6 +11,7 @@ import 'package:home_feature/src/data/repository/box_expense_categories_reposito
 import 'package:home_feature/src/data/repository/group_expenses_repository_impl.dart';
 import 'package:home_feature/src/data/repository/group_sharing_repository_impl.dart';
 import 'package:home_feature/src/data/repository/home_groups_repository_impl.dart';
+import 'package:home_feature/src/data/repository/sync_pass.dart';
 import 'package:home_feature/src/data/source/group_expenses_source.dart';
 import 'package:home_feature/src/data/source/home_groups_source.dart';
 import 'package:home_feature/src/domain/entity/group_edit.dart';
@@ -111,6 +112,65 @@ void main() {
 
     const offline = Left<DatabaseFailure, Object?>(DatabaseFailure(DatabaseFailureKind.connection));
     const edit = PreparedGroupEdit(updatedGroup: sharedGroup, updatedIndices: {});
+
+    for (final enqueue in [false, true]) {
+      final outcome = enqueue ? 'protects a newly queued expense' : 'accepts the server version';
+      test('confirming a shared edit conflict $outcome', () async {
+        var online = false;
+        final row = membership(1);
+        row['name'] = 'Remote';
+        when(
+          () => database.call(
+            function: 'edit_shared_group',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async {
+          if (!online) return offline;
+          return const Right({'status': 'conflict'});
+        });
+        when(() => database.call(function: 'list_shared_groups', parameters: {})).thenAnswer((_) async => Right([row]));
+        when(
+          () => database.call(
+            function: 'get_shared_group',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async => Right(row));
+        when(
+          () => database.call(
+            function: 'load_shared_operations',
+            parameters: any(named: 'parameters'),
+          ),
+        ).thenAnswer((_) async => const Right([]));
+
+        final saved = await sharing.saveEdit(sharedGroup, edit);
+        expect(saved.isRight(), isTrue);
+        online = true;
+        final first = SyncPass();
+        await sharing.refreshGroups(pass: first);
+        expect(first.conflict, isNotNull);
+
+        if (enqueue) {
+          final expense = _coffeeExpense(100);
+          final added = await sharing.addExpense(sharedGroup, expense);
+          expect(added.isRight(), isTrue);
+        }
+
+        final confirmation = SyncPass(confirmed: first.conflict);
+        await sharing.refreshGroups(pass: confirmation);
+        final stored = await source.getGroupById(sharedGroup.id);
+        expect(stored, isNotNull);
+        if (enqueue) {
+          expect(confirmation.blocked, isTrue);
+          expect(stored!.name, 'Trip');
+          expect(stored.pendingChangeId, first.conflict!.changeId);
+          expect(stored.queuedOperations, contains('Coffee'));
+        } else {
+          expect(confirmation.incomplete, isFalse);
+          expect(stored!.name, 'Remote');
+          expect(stored.pendingChangeId, anyOf(isNull, isEmpty));
+        }
+      });
+    }
 
     test('an offline edit cannot return a group after an account switch', () async {
       final started = Completer<void>();

@@ -1,3 +1,4 @@
+import 'package:home_feature/src/domain/repository/sync_monitor.dart';
 import 'package:common/common.dart';
 import 'package:core/core.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:home_feature/src/domain/entity/home_group.dart';
 import 'package:home_feature/src/ui/home/add_group_sheet.dart';
 import 'package:home_feature/src/ui/home/state/home_cubit.dart';
+import 'package:home_feature/src/ui/home/sync_banner.dart';
 import 'package:router/router.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -83,6 +85,7 @@ class _HomeView extends StatelessWidget {
               ),
             ),
           ),
+          if (DependencyProvider.getOrNull<SyncMonitor>() case final monitor?) SyncBanner(monitor: monitor),
           Expanded(
             child: BlocBuilder<HomeCubit, HomeState>(
               builder: (context, state) => switch (state.status) {

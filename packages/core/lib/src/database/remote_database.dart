@@ -13,6 +13,10 @@ final class DatabaseFailure extends Failure {
 /// Online access only. Callers own table names, mapping and synchronization policy.
 abstract interface class RemoteDatabase {
   String? get currentUserId;
+
+  /// True on subscription, reconnection or change. False when the feed is interrupted.
+  Stream<bool> watchSyncSignals(String account);
+
   Future<Either<DatabaseFailure, List<DatabaseRow>>> read({
     required String table,
     Map<String, Object> equals = const {},

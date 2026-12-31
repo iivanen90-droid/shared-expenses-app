@@ -1483,7 +1483,7 @@ class _ExpensesRepository implements GroupExpensesRepository {
   }
 
   @override
-  Future<Either<ExpensesStorageFailure, List<GroupExpense>>> load(HomeGroup group) async {
+  Future<Either<ExpensesStorageFailure, List<GroupExpense>>> load(HomeGroup group, {bool localOnly = false}) async {
     final latest = saved;
     if (latest == null) return const Right([]);
     final expenses = [latest, ..._earlier];
@@ -1545,7 +1545,7 @@ class _GroupsRepository implements HomeGroupsRepository {
   }
 
   @override
-  Future<Either<GroupsStorageFailure, HomeGroup?>> getGroupById(int id) async {
+  Future<Either<GroupsStorageFailure, HomeGroup?>> getGroupById(int id, {bool localOnly = false}) async {
     groupReads++;
     for (final group in groups) {
       if (group.id == id) return Right(group);

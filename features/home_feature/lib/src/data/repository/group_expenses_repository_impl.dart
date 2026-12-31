@@ -15,7 +15,7 @@ final class GroupExpensesRepositoryImpl implements GroupExpensesRepository {
   final GroupSharingRepositoryImpl? _sharing;
 
   @override
-  Future<Either<ExpensesStorageFailure, List<GroupExpense>>> load(HomeGroup group) async {
+  Future<Either<ExpensesStorageFailure, List<GroupExpense>>> load(HomeGroup group, {bool localOnly = false}) async {
     final sharing = _sharing;
     final accountId = sharing?.currentUserId;
     final hasAccess = group.belongsTo(accountId);
@@ -25,7 +25,7 @@ final class GroupExpensesRepositoryImpl implements GroupExpensesRepository {
 
     if (group.isShared) {
       if (sharing == null) return const Left(ExpensesStorageFailure());
-      return sharing.loadExpenses(group);
+      return sharing.loadExpenses(group, localOnly: localOnly);
     }
     if (group.stableId.isEmpty) return const Right([]);
     try {

@@ -1,9 +1,7 @@
-import 'dart:async';
-
 import 'package:core/core.dart';
 import 'package:home_feature/src/data/mapper/group_sync_mapper.dart';
 import 'package:home_feature/src/data/mapper/shared_group_mapper.dart';
-import 'package:home_feature/src/data/model/home_group_record.dart';
+import 'package:home_feature/src/data/repository/sync_pass.dart';
 import 'package:home_feature/src/data/source/group_sync_source.dart';
 import 'package:home_feature/src/domain/entity/expense_category.dart';
 import 'package:home_feature/src/domain/repository/expense_categories_repository.dart';
@@ -23,52 +21,7 @@ final class GroupSync {
   final GroupSyncMapper _mapper;
   final SharedGroupMapper _sharedMapper;
 
-  final _running = <String>{};
-  final _requested = <String>{};
-
-  void requestForChanges(
-    String account,
-    List<HomeGroupRecord> records,
-    Map<int, String> requested, {
-    required bool initial,
-  }) {
-    var changed = initial;
-    for (final record in records) {
-      if (record.ownerId != account) continue;
-      if (record.sharedAccountId.isNotEmpty) continue;
-      final change = record.pendingChangeId;
-      if (change == null || change.isEmpty) continue;
-      final previousChange = requested[record.id];
-      if (previousChange == change) continue;
-      requested[record.id] = change;
-      changed = true;
-    }
-    if (changed) request(account);
-  }
-
-  void request(String account) {
-    if (account != _database.currentUserId) return;
-    _requested.add(account);
-    final started = _running.add(account);
-    if (started) {
-      final draining = _drain(account);
-      unawaited(draining);
-    }
-  }
-
-  Future<void> _drain(String account) async {
-    try {
-      while (_requested.contains(account)) {
-        _requested.remove(account);
-        if (account != _database.currentUserId) return;
-        await synchronize(account);
-      }
-    } finally {
-      _running.remove(account);
-    }
-  }
-
-  Future<bool> synchronize(String account) async {
+  Future<bool> synchronize(String account, {SyncPass? pass}) async {
     if (account != _database.currentUserId) return false;
     try {
       final result = await _categories.load();
@@ -80,9 +33,9 @@ final class GroupSync {
         final key = _sharedMapper.categoryKeyFor(category, account);
         categoryIds[key] = category.id;
       }
-      final pulled = await _pull(account, categoryIds);
+      final pulled = await _pull(account, categoryIds, pass);
       if (_database.currentUserId != account) return false;
-      final pushed = await _push(account, categories);
+      final pushed = await _push(account, categories, pass);
       if (_database.currentUserId != account) return false;
       return pulled && pushed;
     } on Object {
@@ -91,7 +44,7 @@ final class GroupSync {
     }
   }
 
-  Future<bool> _push(String account, Map<int, ExpenseCategory> categories) async {
+  Future<bool> _push(String account, Map<int, ExpenseCategory> categories, SyncPass? pass) async {
     final pending = await _local.pendingGroups(account);
     if (_database.currentUserId != account) return false;
     var complete = true;
@@ -117,6 +70,16 @@ final class GroupSync {
           },
         );
         if (_database.currentUserId != account) return false;
+        final failure = result.swap().toNullable();
+        if (failure?.kind == DatabaseFailureKind.conflict && pass != null) {
+          pass.conflict ??= (
+            account: account,
+            id: group.stableId,
+            name: group.name,
+            changeId: group.pendingChangeId!,
+            shared: false,
+          );
+        }
         final revision = result.toNullable();
         final expectedRevision = group.syncRevision + 1;
         if (revision is! int || revision != expectedRevision) {
@@ -133,7 +96,7 @@ final class GroupSync {
     return complete;
   }
 
-  Future<bool> _pull(String account, Map<String, int> categoryIds) async {
+  Future<bool> _pull(String account, Map<String, int> categoryIds, SyncPass? pass) async {
     if (_database.currentUserId != account) return false;
     final result = await _database.call(function: 'list_personal_groups', parameters: {'p_account': account});
     if (_database.currentUserId != account) return false;
@@ -152,7 +115,15 @@ final class GroupSync {
           snapshot = _mapper.decode(row, account, categoryIds);
         }
         final changeId = row['change_id'] as String?;
-        await _local.apply(account: account, id: id, revision: revision, changeId: changeId, snapshot: snapshot);
+        final replaceChange = pass?.replacementFor(account, id, shared: false);
+        await _local.apply(
+          account: account,
+          id: id,
+          revision: revision,
+          changeId: changeId,
+          snapshot: snapshot,
+          replaceChange: replaceChange,
+        );
       } on Object {
         complete = false;
       }

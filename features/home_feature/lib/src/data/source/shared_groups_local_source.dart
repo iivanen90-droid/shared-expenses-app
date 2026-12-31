@@ -91,6 +91,7 @@ final class SharedGroupsLocalSource {
     required bool Function() isCurrentAccount,
     required int request,
     String? acknowledgedEdit,
+    String? replaceChange,
   }) async {
     final database = await _groups.openDatabase();
     final account = remoteGroup.sharedAccountId;
@@ -130,7 +131,10 @@ final class SharedGroupsLocalSource {
             throw StateError('Local changes pending');
           }
           if (existing.isShared) {
-            if (hasPendingChanges && pending != acknowledgedEdit) {
+            // Queued operations can refer to participants that exist only in the local edit.
+            final confirmed = replaceChange != null && pending == replaceChange;
+            final approved = confirmed && operations(existing.queuedOperations).isEmpty;
+            if (hasPendingChanges && pending != acknowledgedEdit && !approved) {
               if (existing.deleted) {
                 existing.deleted = false;
                 box.put(existing, mode: PutMode.update);

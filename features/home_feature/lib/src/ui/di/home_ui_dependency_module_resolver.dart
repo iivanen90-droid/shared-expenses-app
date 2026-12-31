@@ -1,5 +1,6 @@
 import 'package:core/core.dart';
 import 'package:home_feature/src/domain/interactor/group_sharing_interactor.dart';
+import 'package:home_feature/src/domain/repository/sync_monitor.dart';
 import 'package:home_feature/src/ui/group_share/group_share_cubit.dart';
 import 'package:home_feature/src/domain/interactor/expense_categories_interactor.dart';
 import 'package:home_feature/src/domain/interactor/group_balances_interactor.dart';
@@ -23,6 +24,7 @@ abstract interface class HomeUiDependencyModuleResolver {
     );
     DependencyProvider.registerFactory<GroupDetailsCubit>(
       () => GroupDetailsCubit(
+        sync: DependencyProvider.get<SyncMonitor>(),
         interactor: DependencyProvider.get<HomeGroupsInteractor>(),
         expenses: DependencyProvider.get<GroupExpensesInteractor>(),
         balances: DependencyProvider.get<GroupBalancesInteractor>(),
@@ -42,7 +44,8 @@ abstract interface class HomeUiDependencyModuleResolver {
     );
     DependencyProvider.registerFactory<GroupInsightsCubit>(() {
       final interactor = DependencyProvider.get<GroupInsightsInteractor>();
-      return GroupInsightsCubit(interactor: interactor);
+      final sync = DependencyProvider.get<SyncMonitor>();
+      return GroupInsightsCubit(interactor: interactor, sync: sync);
     });
     DependencyProvider.registerFactory<JoinGroupCubit>(() {
       final sharing = DependencyProvider.get<GroupSharingInteractor>();

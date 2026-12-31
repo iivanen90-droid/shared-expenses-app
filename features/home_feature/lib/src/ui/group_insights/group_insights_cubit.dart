@@ -1,11 +1,14 @@
+import 'dart:async';
+
 import 'package:common/common.dart';
 import 'package:home_feature/src/domain/entity/group_insights.dart';
 import 'package:home_feature/src/domain/entity/group_insights_period.dart';
 import 'package:home_feature/src/domain/interactor/group_insights_interactor.dart';
+import 'package:home_feature/src/domain/repository/sync_monitor.dart';
 import 'package:home_feature/src/ui/group_insights/group_insights_state.dart';
 
 final class GroupInsightsCubit extends SafeCubitWrapper<GroupInsightsState> {
-  GroupInsightsCubit({required this._interactor})
+  GroupInsightsCubit({required this._interactor, this._sync})
     : super(
         GroupInsightsState(
           // Open Insights on the current calendar month.
@@ -17,16 +20,40 @@ final class GroupInsightsCubit extends SafeCubitWrapper<GroupInsightsState> {
   final GroupInsightsInteractor _interactor;
   GroupInsightsData? _data;
 
-  Future<void> initialize(int groupId) async {
-    _data = null;
+  final SyncMonitor? _sync;
+  StreamSubscription<SyncPhase>? _subscription;
+  int _generation = 0;
+
+  @override
+  Future<void> close() async {
+    _generation++;
+    await _subscription?.cancel();
+    await super.close();
+  }
+
+  Future<void> initialize(int groupId) {
+    _subscription ??= _sync?.updates.listen((phase) {
+      if (phase == SyncPhase.syncing) return;
+      final reset = phase == SyncPhase.idle;
+      unawaited(_load(groupId, reset: reset));
+    });
+    return _load(groupId, reset: true);
+  }
+
+  Future<void> _load(int groupId, {required bool reset}) async {
+    final generation = ++_generation;
+    if (reset) {
+      _data = null;
+      final loadingState = GroupInsightsState(period: state.period, status: GroupInsightsStatus.loading);
+      emit(loadingState);
+    }
+
+    final result = await _interactor.load(groupId, localOnly: !reset);
+    if (_generation != generation) return;
     final period = state.period;
-    final loadingState = GroupInsightsState(period: period, status: GroupInsightsStatus.loading);
-
-    emit(loadingState);
-
-    final result = await _interactor.load(groupId);
     result.match(
       (_) {
+        _data = null;
         final failedState = GroupInsightsState(period: period, status: GroupInsightsStatus.loadFailed);
         emit(failedState);
       },
