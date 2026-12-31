@@ -156,7 +156,8 @@ module as described above to verify both migrations and sharing rules.
 Apply `20261230071846_group_sync.sql` after the two previous migrations before
 using this client. Keep `group_sharing_private` out of the Data API exposed
 schemas. Run `node tools/test_supabase_schema.cjs` with PGlite as described above.
-The script runs all three migrations and the sharing and synchronization fixtures
+Apply `20261230071848_operation_validation.sql` after the preceding migrations.
+The script runs the migrations and the sharing and synchronization fixtures
 in an isolated database. It never connects to a live project.
 
 The Home subscription starts a pass for the signed-in account after guest

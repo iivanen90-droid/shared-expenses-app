@@ -39,6 +39,9 @@ final class SharedGroupsLocalSource {
   Future<GroupPublication> beginPublication(int groupId, String account) async {
     final database = await _groups.openDatabase();
     return database.write(() {
+      final currentAccount = _groups.currentAccount;
+      if (currentAccount != account) throw const PublicationPermissionFailure();
+
       final box = database.box<HomeGroupRecord>();
       final group = box.get(groupId);
       if (group == null) throw StateError('Group missing');
@@ -272,22 +275,76 @@ final class SharedGroupsLocalSource {
     return rows.cast<DatabaseRow>().toList();
   }
 
-  Future<HomeGroupRecord> _updateShared(HomeGroup group, void Function(HomeGroupRecord) update) async {
+  Future<HomeGroupRecord> _updateShared(
+    HomeGroup group,
+    void Function(HomeGroupRecord, ObjectBoxDatabase) update,
+  ) async {
     final database = await _groups.openDatabase();
     return database.write(() {
       final box = database.box<HomeGroupRecord>();
       final record = box.get(group.id);
       final stored = _requireMembership(group, record);
-      update(stored);
+      update(stored, database);
       box.put(stored, mode: PutMode.update);
       return stored;
     });
   }
 
-  Future<List<DatabaseRow>> cacheOperations(HomeGroup group, List<DatabaseRow> rows) async {
+  void _removePublishedHistory(ObjectBoxDatabase database, HomeGroupRecord record, List<DatabaseRow> rows) {
+    if (!record.sharedAdmin || record.ownerId != record.sharedAccountId) return;
+    if (record.pendingChangeId != '') return;
+
+    final expenses = database.box<GroupExpenseRecord>();
+    final condition = GroupExpenseRecord_.groupStableId.equals(record.stableId, caseSensitive: true);
+    final builder = expenses.query(condition);
+    final query = builder.build();
+    try {
+      final personal = query.find();
+      if (personal.isEmpty) return;
+      // Personal operations have no owner column. Never delete ambiguous history.
+      final groups = database.box<HomeGroupRecord>();
+      final sameId = HomeGroupRecord_.stableId.equals(record.stableId, caseSensitive: true);
+      final ownerQuery = groups.query(sameId);
+      final owners = ownerQuery.build();
+      try {
+        if (owners.count() != 1) return;
+      } finally {
+        owners.close();
+      }
+      final published = <String, DatabaseRow>{};
+      for (final row in rows) {
+        final id = row['id'] as String;
+        published[id] = row;
+      }
+      if (published.length != rows.length) return;
+      for (final expense in personal) {
+        final row = published[expense.stableId];
+        if (row == null) return;
+        if (row['amount'] != expense.amountInMinorUnits) return;
+        if (row['currency_code'] != expense.currencyCode) return;
+        if (row['title'] != expense.title) return;
+        final utcDay = expense.day.toUtc();
+        final isoDate = utcDay.toIso8601String();
+        final day = isoDate.substring(0, 10);
+        if (row['day'] != day) return;
+        if (row['category_emoji'] != expense.categoryEmoji) return;
+        if (expense.categoryKey != null && expense.categoryKey != row['category_key']) return;
+        if (expense.categoryId != null && row['category_key'] == null) return;
+        final isTransfer = expense.transferRecipientIndex != null;
+        final hasRecipient = row['recipient_key'] != null;
+        if (isTransfer != hasRecipient) return;
+      }
+      final ids = personal.map((expense) => expense.id).toList();
+      expenses.removeMany(ids);
+    } finally {
+      query.close();
+    }
+  }
+
+  Future<List<DatabaseRow>> cacheOperations(HomeGroup group, List<DatabaseRow> rows, {required int request}) async {
     final receivedIds = rows.map((row) => row['id']).toSet();
     final additional = <DatabaseRow>[];
-    await _updateShared(group, (record) {
+    await _updateShared(group, (record, database) {
       // Shared operations are append-only. Preserve acknowledgements and refreshes
       // committed after this request started, including their offline representation.
       final cached = operations(record.sharedOperations);
@@ -298,6 +355,10 @@ final class SharedGroupsLocalSource {
       final merged = [...newer, ...rows];
       final encodedOperations = jsonEncode(merged);
       record.sharedOperations = encodedOperations;
+      final stale = isStale(record.sharedAccountId, record.stableId, request);
+      if (!stale && newer.isEmpty) {
+        _removePublishedHistory(database, record, rows);
+      }
 
       final pending = operations(record.queuedOperations);
       additional.addAll(pending);
@@ -307,7 +368,7 @@ final class SharedGroupsLocalSource {
   }
 
   Future<HomeGroupRecord> queueOperation(HomeGroup group, DatabaseRow row) {
-    return _updateShared(group, (record) {
+    return _updateShared(group, (record, _) {
       final pending = operations(record.queuedOperations);
       final duplicate = pending.any((item) => item['id'] == row['id']);
       if (duplicate) throw StateError('Duplicate operation');
@@ -318,7 +379,7 @@ final class SharedGroupsLocalSource {
   }
 
   Future<void> finishOperation(HomeGroup group, DatabaseRow row, {required bool accepted}) async {
-    await _updateShared(group, (record) {
+    await _updateShared(group, (record, _) {
       // Until the first full snapshot exists, keep the durable copy for idempotent
       // replay. A single confirmed operation cannot stand in for the whole history.
       if (accepted && record.sharedOperations == null) return;
@@ -357,7 +418,7 @@ final class SharedGroupsLocalSource {
   }
 
   Future<HomeGroupRecord> queueEdit(HomeGroup original, HomeGroup updated) {
-    return _updateShared(original, (record) {
+    return _updateShared(original, (record, _) {
       if (!record.sharedAdmin) throw const PublicationPermissionFailure();
       record.name = updated.name;
       record.emoji = updated.emoji;

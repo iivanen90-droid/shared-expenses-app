@@ -42,6 +42,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
   // Direct edits wait for the previous writer. Background readers defer only this group.
   final _edits = <(String, String), Completer<void>>{};
 
+  @override
   String? get currentUserId => _remote.currentUserId;
 
   @override
@@ -275,6 +276,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         categories = await _categoryCatalog();
       }
 
+      if (currentUserId != account) return const Left(GroupSharingFailure.signedOut);
       final publication = await _local.beginPublication(group.id, account);
       final snapshot = _groupsMapper.toDomain(publication.group);
       final payload = _mapper.groupPayload(publication.group);
@@ -298,6 +300,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         operations: operations,
         targetKey: targetKey,
       );
+      if (currentUserId != account) return const Left(GroupSharingFailure.signedOut);
       return await result.match(
         (failure) async {
           if (!snapshot.isShared && failure == GroupSharingFailure.conflict) {
@@ -335,8 +338,11 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
 
   @override
   SharingResult<Unit> revokeInvitations(HomeGroup group) async {
-    if (!isSignedIn) return const Left(GroupSharingFailure.signedOut);
+    final account = currentUserId;
+    if (account == null) return const Left(GroupSharingFailure.signedOut);
+    if (group.sharedAccountId != account) return const Left(GroupSharingFailure.permission);
     final result = await _remote.revoke(group.stableId);
+    if (currentUserId != account) return const Left(GroupSharingFailure.signedOut);
     return result.map((_) => unit);
   }
 
@@ -367,6 +373,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     try {
       final request = _local.beginRequest();
       final result = await _remote.join(token, name);
+      if (currentUserId != account) return const Left(GroupSharingFailure.signedOut);
       return await result.match(
         (failure) async {
           return Left(failure);
@@ -515,6 +522,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
     if (account == null) return const Left(ExpensesStorageFailure());
 
     try {
+      final request = _local.beginRequest();
       List<DatabaseRow>? rows;
       if (!localOnly) {
         final result = await _remote.operations(group.stableId);
@@ -529,6 +537,7 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
       }
 
       final List<DatabaseRow> localRows;
+      final categories = <String, ExpenseCategory>{};
       final received = <GroupExpense>[];
       if (rows == null) {
         final stored = await _local.readShared(group);
@@ -538,20 +547,16 @@ final class GroupSharingRepositoryImpl implements GroupSharingRepository {
         localRows = [...pending, ...cached];
       } else {
         // Validate the response before replacing a usable offline cache.
-        for (final row in rows) {
-          final expense = _mapper.fromOperation(group, row);
-          received.add(expense);
-        }
-        localRows = await _local.cacheOperations(group, rows);
+        final mapped = _mapper.fromOperations(group, rows, categories);
+        received.addAll(mapped);
+        localRows = await _local.cacheOperations(group, rows, request: request);
       }
       if (currentUserId != account) return const Left(ExpensesStorageFailure());
 
+      final localExpenses = _mapper.fromOperations(group, localRows, categories);
       final expenses = <String, GroupExpense>{};
-      for (final row in localRows) {
-        final expense = _mapper.fromOperation(group, row);
-        expenses[expense.stableId] = expense;
-      }
-      for (final expense in received) {
+      final combined = [...localExpenses, ...received];
+      for (final expense in combined) {
         expenses[expense.stableId] = expense;
       }
       final resultExpenses = List<GroupExpense>.unmodifiable(expenses.values);

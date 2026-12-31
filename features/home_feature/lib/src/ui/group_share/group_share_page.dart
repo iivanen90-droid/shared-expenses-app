@@ -54,8 +54,12 @@ class _GroupShareViewState extends State<_GroupShareView> {
   }
 
   Future<void> _copy(GroupInvitation invitation) async {
+    final cubit = context.read<GroupShareCubit>();
+    if (!cubit.canShare(invitation)) return;
     try {
-      await Clipboard.setData(ClipboardData(text: invitation.link.toString()));
+      final link = invitation.link.toString();
+      final data = ClipboardData(text: link);
+      await Clipboard.setData(data);
       if (!mounted) return;
       _message(LocaleKeys.inviteCopied);
     } on Object {
@@ -65,17 +69,23 @@ class _GroupShareViewState extends State<_GroupShareView> {
 
   void _message(String key) {
     final message = key.tr(context: context);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    final messenger = ScaffoldMessenger.of(context);
+    final snackBar = SnackBar(content: Text(message));
+    messenger.showSnackBar(snackBar);
   }
 
   Future<void> _share(BuildContext buttonContext, GroupInvitation invitation) async {
+    final cubit = context.read<GroupShareCubit>();
+    if (!cubit.canShare(invitation)) return;
     try {
       final renderObject = buttonContext.findRenderObject();
       Rect? origin;
       if (renderObject is RenderBox) {
-        origin = renderObject.localToGlobal(Offset.zero) & renderObject.size;
+        final position = renderObject.localToGlobal(Offset.zero);
+        origin = position & renderObject.size;
       }
-      final params = ShareParams(text: invitation.link.toString(), sharePositionOrigin: origin);
+      final link = invitation.link.toString();
+      final params = ShareParams(text: link, sharePositionOrigin: origin);
       await SharePlus.instance.share(params);
     } on Object {
       if (mounted) _message(LocaleKeys.inviteShareFailed);

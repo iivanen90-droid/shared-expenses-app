@@ -19,6 +19,7 @@ class _AppState extends State<App> {
   final _theme = AppTheme.main();
   StreamSubscription<Uri>? _inviteSubscription;
   Uri? _pendingInvitation;
+  bool _navigationScheduled = false;
 
   @override
   void initState() {
@@ -63,12 +64,21 @@ class _AppState extends State<App> {
   }
 
   void _openPendingInvitation() {
-    final invitation = _pendingInvitation;
-    if (!mounted || invitation == null) return;
-    if (_router.routeInformationProvider.value.uri.path == SplashRoute.path) return;
-    _pendingInvitation = null;
+    if (!mounted || _pendingInvitation == null) return;
+    if (_navigationScheduled) return;
+    final routeInfo = _router.routeInformationProvider.value;
+    final currentPath = routeInfo.uri.path;
+    if (currentPath == SplashRoute.path) return;
+
+    _navigationScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _navigationScheduled = false;
       if (!mounted) return;
+      final invitation = _pendingInvitation;
+      if (invitation == null) return;
+      final routeInfo = _router.routeInformationProvider.value;
+      if (routeInfo.uri.path == SplashRoute.path) return;
+      _pendingInvitation = null;
       final route = JoinGroupRoute(link: invitation.toString());
       _router.go(route.location);
     });
